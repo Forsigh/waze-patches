@@ -1,3 +1,8 @@
+## [0.30.68-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.68-dev.1) (2026-11-27)
+
+### Fixed
+* **Waze moods resetting on restart**: the "Keep my mood after a restart" switch was re-applying the pick before Waze's own native refresh wrote the profile mood back, so the mood still reset on a tester's phone. The pick is now kept in a separate preferences file and re-applied after the native refresh and twice more on a delay, so it lands last. Still experimental until someone with a non-owned mood confirms a restart keeps it.
+
 ## [0.30.67](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.67) (2026-11-27)
 
 Stable build for Waze **5.28.4.900**. Both additions are off by default, so an existing setup
