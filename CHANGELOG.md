@@ -1,3 +1,8 @@
+## [0.30.68-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.68-dev.3) (2026-11-27)
+
+### Changed
+* **No duplicate car alerts** is now marked experimental in the Manager. Morphe carries the flag on the app target, not on the row, so the row ships with its own compatibility block for Waze 5.28.4.900 flagged experimental; every other row stays on the verified target.
+
 ## [0.30.68-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.68-dev.2) (2026-11-27)
 
 ### New

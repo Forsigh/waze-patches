@@ -29,4 +29,22 @@ object WazeConstants {
             AppTarget(version = "5.28.4.900"),
         ),
     )
+
+    /**
+     * Identical compatibility, but the target is flagged experimental.
+     *
+     * Morphe has no per-row experimental flag - `isExperimental` lives on the app target - so a row
+     * that is not ready to be trusted gets its own Compatibility with the same package and version
+     * and the flag set. The Manager then shows that row's version as experimental instead of
+     * advertising it like the verified ones.
+     */
+    val COMPATIBILITY_WAZE_EXPERIMENTAL = Compatibility(
+        name = "Waze",
+        packageName = "com.waze",
+        apkFileType = ApkFileType.APKM,
+        appIconColor = 0x33CCFF,
+        targets = listOf(
+            AppTarget(version = "5.28.4.900", isExperimental = true),
+        ),
+    )
 }

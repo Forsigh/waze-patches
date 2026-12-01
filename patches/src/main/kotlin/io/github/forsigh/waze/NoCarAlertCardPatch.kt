@@ -4,7 +4,7 @@ import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_EXPERIMENTAL
 
 /**
  * No car alert card (opt-in, default off).
@@ -14,6 +14,9 @@ import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
  * card of its own. AARE adds a third presentation of the same alert when the app's screen is not the
  * one on display (`CarRuntime.alertChanged` lifts it to a heads-up notice for `com.waze`), which is
  * the one that covers the screen while driving from the dashboard.
+ *
+ * Marked experimental on purpose: the row encodes a trade-off (no alert card anywhere) that has
+ * been verified in the dex but not yet on the road.
  *
  * This row removes the second one at its source: `showAlert` returns immediately, so the app never
  * asks the host for an alert card. The alert drawn by Waze on the map is untouched, because it is
@@ -30,7 +33,7 @@ val noCarAlertCardPatch = bytecodePatch(
     description = "Keeps alerts on the map only, without the car alert card.",
     default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE)
+    compatibleWith(COMPATIBILITY_WAZE_EXPERIMENTAL)
     category("Android Auto")
 
     execute {
