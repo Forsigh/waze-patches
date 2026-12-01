@@ -1,3 +1,8 @@
+## [0.30.68-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.68-dev.2) (2026-11-27)
+
+### New
+* **No duplicate car alerts** (new row, off by default): Waze draws police and hazard alerts on its map and also raises a Car App Library alert, which the host shows as a card of its own; AARE shows that alert a third time as a heads-up when Waze is not the screen on display. The row makes the car alert call return immediately, so only the alert on Waze's map remains. Cost: on Google's Android Auto the alert banner is gone as well.
+
 ## [0.30.68-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.68-dev.1) (2026-11-27)
 
 ### Fixed
