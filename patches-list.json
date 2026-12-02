@@ -212,7 +212,7 @@
     },
     {
       "name": "Any audio app as a Waze audio partner",
-      "description": "Adds a music app of your choice to Waze's audio player, even though it does not ship Waze's SDK. It only needs a media browser service, like Android Auto. Default: BitChord.",
+      "description": "Lets you add any music app to Waze's audio player from inside Waze: an \"Add app\" tile in the player opens a list of the media apps on your phone. The app only needs a media browser service, like Android Auto.",
       "default": false,
       "category": "Audio & Partners",
       "dependencies": [
@@ -238,26 +238,7 @@
           ]
         }
       ],
-      "options": [
-        {
-          "key": "audioApp",
-          "title": "Audio app package name",
-          "description": "Package of the app Waze should offer. It must expose a media browser service, the same one Android Auto uses (BitChord, myspoti and other media clients do).",
-          "required": true,
-          "type": "kotlin.String",
-          "default": "com.music.bitchord",
-          "values": null
-        },
-        {
-          "key": "audioAppName",
-          "title": "Audio app name",
-          "description": "Name Waze shows for that app.",
-          "required": true,
-          "type": "kotlin.String",
-          "default": "BitChord",
-          "values": null
-        }
-      ]
+      "options": []
     },
     {
       "name": "Auto zoom",
