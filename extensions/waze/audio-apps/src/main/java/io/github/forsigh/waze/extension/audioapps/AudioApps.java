@@ -12,6 +12,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.util.Log;
 
 import java.lang.reflect.Constructor;
 import java.util.Collections;
@@ -37,6 +38,7 @@ public final class AudioApps {
     /** Audio-only scope flag (no transport bits, so no partner consent dialog). */
     private static final int SCOPE_AUDIO = 0x200000;
 
+    private static final String TAG = "AudioApps";
     private static final String PREFS = "forsigh_audio_apps";
     private static final String KEY_PACKAGES = "packages";
     static final String MEDIA_BROWSER_ACTION = "android.media.browse.MediaBrowserService";
@@ -71,6 +73,30 @@ public final class AudioApps {
         prefs(context).edit().putStringSet(KEY_PACKAGES, set).apply();
     }
 
+    /**
+     * Settings-page list: the "Add app" tile belongs to the audio panel only, and a tile that does
+     * nothing there would only confuse, so it is dropped from the list the page is about to show.
+     * Never throws.
+     */
+    @SuppressWarnings("rawtypes")
+    public static void hideTile(List list) {
+        if (list == null) {
+            return;
+        }
+        try {
+            for (int i = list.size() - 1; i >= 0; i--) {
+                Object entry = list.get(i);
+                java.lang.reflect.Field packageName = entry.getClass().getDeclaredField("a");
+                packageName.setAccessible(true);
+                if (ADD_ENTRY.equals(packageName.get(entry))) {
+                    list.remove(i);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not hide the Add app tile", t);
+        }
+    }
+
     /** Whether this package is one of ours: a picked app, or the "Add app" row. */
     public static boolean isCustom(String packageName) {
         if (packageName == null) {
@@ -79,8 +105,12 @@ public final class AudioApps {
         if (ADD_ENTRY.equals(packageName)) {
             return true;
         }
-        Context context = appContext();
-        return context != null && enabled(context).contains(packageName);
+        try {
+            Context context = appContext();
+            return context != null && enabled(context).contains(packageName);
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     static String labelOf(Context context, String packageName) {
@@ -92,14 +122,17 @@ public final class AudioApps {
         }
     }
 
-    /** Put every picked app, then the "Add app" row, into Waze's partner map. */
+    /**
+     * Put every picked app, then the "Add app" tile, into Waze's partner map. Never throws: this runs
+     * inside Waze's own list building, so a failure here must cost the entries, not the app.
+     */
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static void addTo(Map map) {
-        Context context = appContext();
-        if (context == null || map == null) {
-            return;
-        }
         try {
+            Context context = appContext();
+            if (context == null || map == null) {
+                return;
+            }
             for (String packageName : enabled(context)) {
                 if (!isInstalled(context, packageName)) {
                     continue;
@@ -108,8 +141,8 @@ public final class AudioApps {
                         "https://play.google.com/store/apps/details?id=" + packageName));
             }
             map.put(ADD_ENTRY, newEntry(ADD_ENTRY, Texts.addTile(), ""));
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Waze's partner entry class changed", e);
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not add the audio apps to Waze's partner list", t);
         }
     }
 
@@ -157,12 +190,17 @@ public final class AudioApps {
         if (!ADD_ENTRY.equals(packageName)) {
             return false;
         }
-        Context context = appContext();
-        if (context != null) {
-            Intent intent = new Intent(context, AudioAppPickerActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
+        try {
+            Context context = appContext();
+            if (context != null) {
+                Intent intent = new Intent(context, AudioAppPickerActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not open the audio app picker", t);
         }
+        // Ours either way: the tile must never be handed to Waze's connect code.
         return true;
     }
 
@@ -188,10 +226,14 @@ public final class AudioApps {
 
     /** Icon for a row of ours, or null to let Waze draw its own. */
     public static Drawable iconFor(Context context, String packageName) {
-        if (!isCustom(packageName)) {
+        try {
+            if (!isCustom(packageName)) {
+                return null;
+            }
+            return ADD_ENTRY.equals(packageName) ? addTileIcon(context) : launcherIcon(context, packageName);
+        } catch (Throwable t) {
             return null;
         }
-        return ADD_ENTRY.equals(packageName) ? addTileIcon(context) : launcherIcon(context, packageName);
     }
 
     /**

@@ -220,6 +220,15 @@ private object AudioPanelTileComparatorFingerprint : Fingerprint(
     parameters = listOf("Ljava/lang/Object;", "Ljava/lang/Object;"),
 )
 
+/** `d.c()`: builds the list the settings page shows, straight from `getPartnerAudioApps(ctx, true)`. */
+private object SettingsAudioListFingerprint : Fingerprint(
+    definingClass = "Lcom/waze/sdk/d;",
+    name = "c",
+    isStatic = false,
+    returnType = "V",
+    parameters = listOf(),
+)
+
 private fun MethodReference.toSmali() =
     "$definingClass->$name(${parameterTypes.joinToString("")})$returnType"
 
@@ -291,6 +300,7 @@ val customAudioAppPatch = bytecodePatch(
             """.trimIndent(),
         )
         println("customAudioAppPatch: picked apps join the audio partner list itself")
+
 
         // endregion
 
@@ -473,6 +483,31 @@ val customAudioAppPatch = bytecodePatch(
             )
         }
         println("customAudioAppPatch: picked apps use their own icon")
+
+        // endregion
+
+        // region 5b: the settings page has no use for the Add app tile.
+
+        // The caller (not getPartnerAudioApps itself) is the place to drop it: that method reuses its
+        // boolean parameter's register for other values, so the flag cannot be read back at the return.
+        val settingsMethod = SettingsAudioListFingerprint.method
+        val settingsInstructions = settingsMethod.implementation!!.instructions
+        val partnersCall = settingsInstructions.indexOfFirst { instruction ->
+            (instruction as? ReferenceInstruction)?.reference?.toString()
+                ?.contains("getPartnerAudioApps") == true
+        }
+        if (partnersCall < 0 || settingsInstructions[partnersCall + 1].opcode != Opcode.MOVE_RESULT_OBJECT) {
+            throw PatchException("customAudioAppPatch: the settings list no longer comes from getPartnerAudioApps()")
+        }
+        val settingsList = settingsMethod.getInstruction<OneRegisterInstruction>(partnersCall + 1).registerA
+        if (settingsList > 15) throw PatchException(
+            "customAudioAppPatch: the settings list sits in v$settingsList, out of reach"
+        )
+        settingsMethod.addInstructions(
+            partnersCall + 2,
+            "invoke-static { v$settingsList }, $AUDIO_APPS->hideTile(Ljava/util/List;)V",
+        )
+        println("customAudioAppPatch: the Add app tile is hidden from the settings page")
 
         // endregion
 
