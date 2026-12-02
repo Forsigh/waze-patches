@@ -33,7 +33,8 @@ import org.w3c.dom.Element
  *     that will never come;
  *  4. a synthetic "Add app" tile sits in the audio panel and opens the picker;
  *  5. their icons come from the phone, not from Waze's server;
- *  6. the tile is ordered after every app.
+ *  6. the tile is ordered after every app;
+ *  7. a picked app whose process died is reconnected (and so restarted) when its tile is tapped.
  *
  * Playback then rides on the app's own `MediaBrowserService`, the same path Android Auto uses, so the
  * app needs nothing from Waze.
@@ -224,6 +225,35 @@ private object AudioPanelTileComparatorFingerprint : Fingerprint(
 private object SettingsAudioListFingerprint : Fingerprint(
     definingClass = "Lcom/waze/sdk/d;",
     name = "c",
+    isStatic = false,
+    returnType = "V",
+    parameters = listOf(),
+)
+
+/** `onConnected()` of the media browser callback Waze keeps per non-Spotify app (`com.waze.sdk.a.b`). */
+private object MediaBrowserConnectedFingerprint : Fingerprint(
+    name = "onConnected",
+    isStatic = false,
+    returnType = "V",
+    parameters = listOf(),
+    filters = listOf(string("WazeSdk: Connected to media browser service: ")),
+)
+
+/**
+ * Same class: the app's media service went away (process killed). Waze only drops the media controller
+ * here and keeps the dead browser, so it still counts as connected and is never reconnected:
+ *
+ * ```java
+ * public final void onConnectionSuspended() {
+ *     i connection = this.a;
+ *     i.C(connection, null); // controller
+ *     i.H(connection, null); // transport controls
+ * }
+ * ```
+ */
+private object MediaBrowserSuspendedFingerprint : Fingerprint(
+    classFingerprint = MediaBrowserConnectedFingerprint,
+    name = "onConnectionSuspended",
     isStatic = false,
     returnType = "V",
     parameters = listOf(),
@@ -558,6 +588,94 @@ val customAudioAppPatch = bytecodePatch(
             )
         }
         println("customAudioAppPatch: the Add app tile is ordered last in the panel")
+
+        // endregion
+
+        // region 7: reconnect a picked app whose process died.
+
+        // An SDK partner comes back through its own ACTION_INIT broadcast; ours never would. When the
+        // media service of a picked app dies, tear the browser down with Waze's own teardown: the
+        // connection then reads as not connected, and the next time Waze asks for it (a tap on the
+        // app's tile, below) it builds a fresh browser, whose bind starts the app again.
+        val callbackClass = MediaBrowserSuspendedFingerprint.originalClassDef
+        val connectionField = callbackClass.fields.singleOrNull { field ->
+            !AccessFlags.STATIC.isSet(field.accessFlags)
+        } ?: throw PatchException("customAudioAppPatch: the media callback no longer holds one connection")
+        val connectionClass = mutableClassDefBy(connectionField.type)
+        val packageField = connectionClass.fields.singleOrNull { field ->
+            !AccessFlags.STATIC.isSet(field.accessFlags) && field.type == "Ljava/lang/String;"
+        } ?: throw PatchException("customAudioAppPatch: the media connection no longer holds its package")
+        // Waze's teardown: disconnects the browser, drops the controller and forgets the connection
+        // through the cache's remove(String).
+        val teardown = connectionClass.methods.singleOrNull { method ->
+            !method.isStaticMethod() && method.parameterTypes.isEmpty() && method.returnType == "V" &&
+                method.implementation?.instructions?.any { instruction ->
+                    val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                    reference != null && reference.definingClass != connectionClass.type &&
+                        reference.parameterTypes.map { it.toString() } == listOf("Ljava/lang/String;") &&
+                        reference.returnType == "V"
+                } == true
+        } ?: throw PatchException("customAudioAppPatch: the media connection teardown is missing")
+        if (AccessFlags.PRIVATE.isSet(connectionField.accessFlags) ||
+            AccessFlags.PRIVATE.isSet(teardown.accessFlags)
+        ) throw PatchException("customAudioAppPatch: the media connection members are private")
+        // The package field is private; the callback sits in the same package, so package access is
+        // enough to read it. Widening a field changes no existing access.
+        packageField.accessFlags = packageField.accessFlags and AccessFlags.PRIVATE.value.inv()
+
+        // Two registers: `iget-object p0, p0, a` loads the connection over `this`, then `const/4 v0, 0x0`
+        // feeds the static setters that null the controller. The hook goes between the two: the
+        // connection is in the first register, the second is still free.
+        val suspendedInstructions = MediaBrowserSuspendedFingerprint.originalMethod.implementation
+            ?.instructions?.toList()
+            ?: throw PatchException("customAudioAppPatch: onConnectionSuspended has no body")
+        val loadConnection = suspendedInstructions.getOrNull(0)
+        val clearRegister = suspendedInstructions.getOrNull(1)
+        if (loadConnection?.opcode != Opcode.IGET_OBJECT ||
+            (loadConnection as ReferenceInstruction).reference.toString() !=
+            "${callbackClass.type}->${connectionField.name}:${connectionField.type}" ||
+            clearRegister?.opcode != Opcode.CONST_4 ||
+            (clearRegister as OneRegisterInstruction).registerA ==
+            (loadConnection as OneRegisterInstruction).registerA
+        ) throw PatchException("customAudioAppPatch: onConnectionSuspended changed shape")
+        val connection = loadConnection.registerA
+        val free = clearRegister.registerA
+        MediaBrowserSuspendedFingerprint.method.apply {
+            addInstructionsWithLabels(
+                1,
+                """
+                    iget-object v$free, v$connection, ${connectionClass.type}->${packageField.name}:Ljava/lang/String;
+                    invoke-static { v$free }, $AUDIO_APPS->isCustom(Ljava/lang/String;)Z
+                    move-result v$free
+                    if-eqz v$free, :original
+                    invoke-virtual { v$connection }, ${connectionClass.type}->${teardown.name}()V
+                """.trimIndent(),
+                ExternalLabel("original", getInstruction(1)),
+            )
+        }
+
+        // Nothing in Waze asks for the connection again on its own: a tap on the app's tile does.
+        // `bf.c()` hands out the current app's connection and, finding it torn down, rebuilds it.
+        val currentConnection = sdkManagerClass.methods.singleOrNull { method ->
+            !method.isStaticMethod() && method.parameterTypes.isEmpty() &&
+                method.returnType in connectionClass.interfaces
+        } ?: throw PatchException("customAudioAppPatch: the SDK manager no longer hands out the connection")
+        PartnerRowClickFingerprint.method.apply {
+            addInstructionsWithLabels(
+                0,
+                """
+                    iget-object v0, p0, Lcom/waze/sdk/u;->d:Ljava/lang/String;
+                    invoke-static { v0 }, $AUDIO_APPS->isCustom(Ljava/lang/String;)Z
+                    move-result v0
+                    if-eqz v0, :original
+                    invoke-static { }, ${sdkManagerGetter.toSmali()}
+                    move-result-object v0
+                    invoke-virtual { v0 }, ${currentConnection.toSmali()}
+                """.trimIndent(),
+                ExternalLabel("original", getInstruction(0)),
+            )
+        }
+        println("customAudioAppPatch: a picked app reconnects after its process dies")
 
         // endregion
     }
