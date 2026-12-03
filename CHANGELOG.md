@@ -1,3 +1,8 @@
+## [0.30.69-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.2) (2026-12-03)
+
+### Fixed
+* **Waze no longer crashes on launch with the Theme row selected.** The resource-extractor hook assumed 5.28's register layout (buffer v0, length v9, ZipEntry v7). 5.29 keeps the first two but leaves the entry in v6 and puts the destination path in v7, so the hook called `ZipEntry.getName()` on a String and the verifier rejected `com.waze.resources.g` at class load (`VerifyError ... String not instance of ZipEntry`). The hook now reads the buffer, length and entry registers out of the copy loop itself and passes the entry through, so it no longer carries a layout assumption; the patcher refuses to install it if the loop cannot be identified.
+
 ## [0.30.69-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.1) (2026-12-03)
 
 ### Changed
