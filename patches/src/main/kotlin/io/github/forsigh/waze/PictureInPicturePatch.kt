@@ -9,7 +9,7 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_528
 
 /**
  * Picture-in-picture — EXPERIMENTAL, and the description says why.
@@ -59,7 +59,7 @@ val pictureInPicturePatch = bytecodePatch(
         "work on the floating window, and the UI does not scale down.",
     default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE)
+    compatibleWith(COMPATIBILITY_WAZE_528)
     category("Experimental")
 
     dependsOn(pipManifestPatch)

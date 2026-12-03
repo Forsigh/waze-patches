@@ -26,7 +26,7 @@ object WazeConstants {
         // When a new Waze version is verified, cut a new bundle and move this line with it - never
         // widen the list to cover builds nobody tested.
         targets = listOf(
-            AppTarget(version = "5.28.4.900"),
+            AppTarget(version = "5.29.0.0"),
         ),
     )
 
@@ -44,7 +44,23 @@ object WazeConstants {
         apkFileType = ApkFileType.APKM,
         appIconColor = 0x33CCFF,
         targets = listOf(
-            AppTarget(version = "5.28.4.900", isExperimental = true),
+            AppTarget(version = "5.29.0.0", isExperimental = true),
+        ),
+    )
+    /**
+     * The 5.28.4.900 target, kept for the rows that have not been re-anchored on 5.29 yet.
+     *
+     * Those rows stay declared against the build they were verified on, so Morphe reports them as
+     * incompatible with 5.29 and skips them, instead of applying half a change or failing the whole
+     * build. Move each row onto COMPATIBILITY_WAZE once its fingerprints are re-derived.
+     */
+    val COMPATIBILITY_WAZE_528 = Compatibility(
+        name = "Waze",
+        packageName = "com.waze",
+        apkFileType = ApkFileType.APKM,
+        appIconColor = 0x33CCFF,
+        targets = listOf(
+            AppTarget(version = "5.28.4.900"),
         ),
     )
 }

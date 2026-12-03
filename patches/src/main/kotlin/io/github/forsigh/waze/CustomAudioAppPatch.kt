@@ -20,7 +20,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_528
 import org.w3c.dom.Element
 
 /**
@@ -208,7 +208,7 @@ val customAudioAppPatch = bytecodePatch(
         "ship Waze's SDK. It only needs a media browser service, like Android Auto. Default: BitChord.",
     default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE)
+    compatibleWith(COMPATIBILITY_WAZE_528)
     category("Audio & Partners")
     dependsOn(audioAppVisibilityPatch)
     dependsOn(configOverridesPatch)

@@ -2,7 +2,7 @@ package io.github.forsigh.waze
 
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.resourcePatch
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_528
 
 /**
  * Picture-in-picture, resource half: flags the three activities that can float.
@@ -15,7 +15,7 @@ import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
  */
 @Suppress("unused")
 internal val pipManifestPatch = resourcePatch {
-    compatibleWith(COMPATIBILITY_WAZE)
+    compatibleWith(COMPATIBILITY_WAZE_528)
 
     execute {
         val targets = setOf("UidFragmentActivity", "FreeMapAppActivity", "MainActivity")
