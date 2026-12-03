@@ -1,13 +1,13 @@
 ## [0.30.69-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.1) (2026-12-03)
 
 ### Changed
-* **Target moved to Waze 5.29.0.0 (1030757).** 36 of 39 rows apply, 0 failures, 0 broken branch targets, 50 out-of-frame register references (the stock APK's own), 83/83 config keys written natively.
+* **Target moved to Waze 5.29.0.0 (1030757).** All 39 rows apply, 0 failures, 0 broken branch targets, 50 out-of-frame register references (the stock APK's own), 83/83 config keys written natively.
 * **Config overrides survive a server sync again.** 5.29 removed `ConfigManager.onConfigSyncedFromServer`; the re-apply hook now attaches to `ConfigManagerBase.onConfigSyncedFromServerJNI` as well and hooks whichever sync callbacks the build actually has (2 on 5.29).
 * **Unlock driver moods works on 5.29.** The baby flag is still read by `MoodManager.p()`, but the read moved from `invoke-direct` to `invoke-virtual`; the patch now finds the call by its target and zeroes the result register whatever opcode carries it. The mood-memory option reads `Context` through the new `lo.a() -> lf.a()` chain; the delayed re-posts are gone because 5.29 dropped `com/waze/s;->k`.
 
-### Known gaps on 5.29
-* **Three rows stay pinned to 5.28.4.900 and are skipped on 5.29**: Any audio app as a Waze audio partner and YouTube Music as a Waze audio partner (both anchored on `com/waze/sdk/SdkConfiguration`, which 5.29 obfuscated to `com/waze/sdk/aw`, where partners are now `com/waze/sdk/av` objects in a map built from a `com/waze/sdk/at` list), and Skip sign-in (the age-state factory no longer returns `com.waze.b.e` from any `(Z, Z, UserProfile, …)` method).
-* **Hide recent destinations and Picture-in-picture were re-anchored for 5.29**: the recents read now lives in `com.waze.main_screen.p.ac.invoke()`, and the free-map activity hook is optional because `FreeMapAppActivity` is gone (the manifest flag goes on `UidFragmentActivity` and `MainActivity`).
+### Rebuilt for 5.29
+* **Audio partners.** 5.29 replaced `com.waze.sdk.SdkConfiguration` with `com.waze.sdk.aw`, whose partner map is built from `com.waze.sdk.at` descriptors in `aw.h`. Both audio rows now append descriptors to a mutable copy of that list at the top of `aw.q()`, so the partner map, the persisted `com.waze.sdk.scopes` entry and the render path all see the app exactly as they do for a server-listed partner. Verified at dex level only — not yet exercised on a device.
+* **Skip sign-in.** The consent anchors moved again (`bl/b` → `bm/b`, `bc/a` → `bd/a`) and are re-derived. The age-state factory is gone in 5.29: `com.waze.b.e` is now a `kotlinx.coroutines` flow interface and nothing returns it from a `(Z, Z, UserProfile)` factory, so the age gate is **not** pinned on this build. The welcome, age-request, ND4C and privacy-select screens and the GUEST default result are still bypassed.
 * `CONFIG_VALUE_CAR_LIB_ALERTS_USING_NOTIFICATION` no longer exists in 5.29's `ConfigValues`, so the car-alert notification row has no key to force there.
 
 ## [0.30.68-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.68-dev.3) (2026-11-27)

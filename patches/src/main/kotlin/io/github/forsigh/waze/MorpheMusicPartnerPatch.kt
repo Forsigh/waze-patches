@@ -19,7 +19,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction11x
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_528
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
 import org.w3c.dom.Element
 
 /**
@@ -134,7 +134,7 @@ val morpheMusicSupportPatch = resourcePatch(
         "YouTube Music as a Waze audio partner\".",
     default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE_528)
+    compatibleWith(COMPATIBILITY_WAZE)
     category("Audio & Partners")
 
     execute {
@@ -168,7 +168,7 @@ val morpheMusicPartnerPatch = bytecodePatch(
     description = "Lets Morphe YouTube Music and stock YouTube Music play through Waze's audio player.",
     default = true,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE_528)
+    compatibleWith(COMPATIBILITY_WAZE)
     category("Audio & Partners")
 
     dependsOn(morpheMusicSupportPatch)
@@ -177,6 +177,13 @@ val morpheMusicPartnerPatch = bytecodePatch(
     dependsOn(configOverridesPatch)
 
     execute {
+        // 5.29 replaced SdkConfiguration with the obfuscated com.waze.sdk.aw model; register there
+        // and skip the array appends below, which no longer have a class to attach to.
+        if (registerPartners529(PARTNER_ENTRIES, PARTNER_SCOPE)) {
+            println("morpheMusicPartnerPatch: ${PARTNER_ENTRIES.size} partners registered on the 5.29 model")
+            return@execute
+        }
+
         // The append runs after Waze's own null checks on the four server arrays: at cold start they
         // are still null and getPartners()/updateAppList() treat that as "no roster yet". Writing
         // before those checks is what crashed 0.30.63-dev.4 on launch.

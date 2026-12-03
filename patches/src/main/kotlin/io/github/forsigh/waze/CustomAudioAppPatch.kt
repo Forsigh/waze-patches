@@ -20,7 +20,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_528
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
 import org.w3c.dom.Element
 
 /**
@@ -208,7 +208,7 @@ val customAudioAppPatch = bytecodePatch(
         "ship Waze's SDK. It only needs a media browser service, like Android Auto. Default: BitChord.",
     default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE_528)
+    compatibleWith(COMPATIBILITY_WAZE)
     category("Audio & Partners")
     dependsOn(audioAppVisibilityPatch)
     dependsOn(configOverridesPatch)
@@ -219,6 +219,13 @@ val customAudioAppPatch = bytecodePatch(
     execute {
         val packageName = audioAppPackageOption.value!!
         val appName = audioAppNameOption.value!!
+
+        // 5.29 replaced SdkConfiguration with the obfuscated com.waze.sdk.aw model; register there
+        // and skip the array appends below, which no longer have a class to attach to.
+        if (registerPartners529(listOf(packageName to appName), SCOPE_AUDIO)) {
+            println("customAudioAppPatch: $packageName registered on the 5.29 partner model")
+            return@execute
+        }
 
         // region 1: append the package to the arrays Waze turns into partner entries.
 

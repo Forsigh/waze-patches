@@ -1,0 +1,102 @@
+package io.github.forsigh.waze
+
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.BytecodePatchContext
+import app.morphe.patcher.patch.PatchException
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+
+/**
+ * Partner registration for Waze 5.29 and later.
+ *
+ * 5.28 exposed `com.waze.sdk.SdkConfiguration` with `PackageNames` / `AppNames` / `Scopes` arrays
+ * plus an `appConfigs` map; both audio rows appended to those. 5.29 replaced that class with the
+ * obfuscated `com.waze.sdk.aw`, which builds its partner map from a list of `com.waze.sdk.at`
+ * descriptors:
+ *
+ *     aw.h : List<at>            // inputs, assembled once by aw.p()
+ *     aw.d : Map<String, av>     // what the rest of the app reads, keyed by package
+ *
+ * `aw.p()` wraps that input list in `DesugarCollections.unmodifiableList`, so appending to it at
+ * runtime throws. `aw.q()` is the method that walks `aw.h`, builds `aw.d` and writes the per-package
+ * scopes into the `com.waze.sdk.scopes` preferences. The registration therefore makes a mutable
+ * copy of `aw.h` at the top of `q()` and appends the descriptors to the copy: everything downstream
+ * (map entry, scope preference, the render path) then behaves exactly as it does for a server-listed
+ * partner, and nothing writes to Waze's own unmodifiable list.
+ *
+ * `at` is a public final class with a public constructor:
+ *     at(String packageName, String appName, int scope, String extra)
+ * `av` is built inside `q()` from the same fields, with the icon byte[] left null as Waze does for
+ * server entries.
+ */
+private const val AW = "Lcom/waze/sdk/aw;"
+private const val AT = "Lcom/waze/sdk/at;"
+private const val AT_CTOR = "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)V"
+
+/** True when this build carries the 5.29 partner model. */
+internal fun BytecodePatchContext.hasPartnerModel529() = runCatching { mutableClassDefBy(AW) }.isSuccess
+
+/**
+ * Registers [partners] (package to display name) on 5.29's `aw.h` list, with the given scope.
+ *
+ * Returns false when the build has no `aw` class, so callers can fall back to the 5.28 path.
+ * Throws when the class exists but the shape moved, rather than silently registering nothing.
+ */
+internal fun BytecodePatchContext.registerPartners529(partners: List<Pair<String, String>>, scope: Int): Boolean {
+    if (!hasPartnerModel529()) return false
+    if (partners.isEmpty()) throw PatchException("partner registration 5.29: no partners given")
+
+    val aw = mutableClassDefBy(AW)
+    val q = aw.methods.firstOrNull { method ->
+        method.parameterTypes.isEmpty() && method.returnType == "V" &&
+            method.implementation?.instructions?.any { instruction ->
+                (instruction as? ReferenceInstruction)?.reference?.toString()
+                    ?.contains("$AW->h:Ljava/util/List;") == true
+            } == true
+    } ?: throw PatchException(
+        "partner registration 5.29: no method in $AW reads the partner input list - refusing to guess"
+    )
+
+    val implementation = q.implementation
+        ?: throw PatchException("partner registration 5.29: ${q.name}() has no body")
+    val instructions = implementation.instructions.toList()
+
+    // Insert immediately before the loop that walks the partner list. Two reasons:
+    //  - the null check on aw.h has already run there, so v2 is non-null without a branch of our own;
+    //  - a later row inserting at the same anchor lands before this block, and each block ends by
+    //    moving its copy into v2, so repeated registrations stack instead of overwriting each other.
+    val insertIndex = instructions.indexOfFirst { instruction ->
+        instruction.opcode == Opcode.INVOKE_INTERFACE &&
+            (instruction as? ReferenceInstruction)?.reference?.toString() ==
+            "Ljava/util/List;->iterator()Ljava/util/Iterator;"
+    }
+    if (insertIndex < 0) {
+        throw PatchException(
+            "partner registration 5.29: ${q.name}() no longer iterates the partner list - " +
+                "refusing to guess"
+        )
+    }
+
+    val tag = partners.joinToString("_") { it.first }.replace(Regex("[^A-Za-z0-9_]"), "_")
+    val snippet = buildString {
+        append("new-instance v3, Ljava/util/ArrayList;\n\n")
+        append("invoke-direct {v3, v2}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V\n\n")
+        for ((packageName, appName) in partners) {
+            append("new-instance v4, $AT\n\n")
+            append("const-string v5, \"$packageName\"\n\n")
+            append("const-string v6, \"${appName.replace("\"", "\\\"")}\"\n\n")
+            append("const v7, 0x${scope.toString(16)}\n\n")
+            append("const-string v8, \"\"\n\n")
+            append("invoke-direct {v4, v5, v6, v7, v8}, $AT-><init>$AT_CTOR\n\n")
+            append("invoke-virtual {v3, v4}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z\n\n")
+        }
+        append("move-object v2, v3\n")
+    }
+    q.addInstructions(insertIndex, snippet)
+    println(
+        "partner registration 5.29: ${partners.size} partner(s) appended in ${q.name}() " +
+            "(${partners.joinToString { it.first }})"
+    )
+    return true
+}
