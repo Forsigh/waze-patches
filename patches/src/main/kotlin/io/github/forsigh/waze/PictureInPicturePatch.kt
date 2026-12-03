@@ -9,7 +9,7 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_528
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
 
 /**
  * Picture-in-picture — EXPERIMENTAL, and the description says why.
@@ -59,7 +59,7 @@ val pictureInPicturePatch = bytecodePatch(
         "work on the floating window, and the UI does not scale down.",
     default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE_528)
+    compatibleWith(COMPATIBILITY_WAZE)
     category("Experimental")
 
     dependsOn(pipManifestPatch)
@@ -119,7 +119,12 @@ val pictureInPicturePatch = bytecodePatch(
 
         // FreeMapAppActivity can be the first activity when Waze opens straight into the map. It has
         // no onResume of its own in 5.26.0.0, so one is added that defers to the superclass first.
-        val freeMap = mutableClassDefBy(FREE_MAP_ACTIVITY)
+        val freeMap = classDefByOrNull(FREE_MAP_ACTIVITY)?.let { mutableClassDefBy(FREE_MAP_ACTIVITY) }
+        if (freeMap == null) {
+            // 5.29.0.0 removed/renamed the free-map activity; the map screen is hosted by
+            // MainActivity there, which already carries the hook, so this block is optional.
+            println("pictureInPicturePatch: $FREE_MAP_ACTIVITY is not in this build - skipping its hook")
+        } else {
         // The superclass is obfuscated and moves between Waze releases (com/waze/bv on 5.26.5.0,
         // com/waze/bq on 5.27.9x). A hardcoded descriptor makes the injected onResume invoke-super a
         // class that is not this activity's super, which ART rejects at class load - the startup crash
@@ -149,6 +154,7 @@ val pictureInPicturePatch = bytecodePatch(
                 """.trimIndent(),
             )
             freeMap.methods.add(override)
+        }
         }
 
         // onUserLeaveHint fires exactly when the user leaves Waze, which is the cleanest moment to

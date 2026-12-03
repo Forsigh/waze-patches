@@ -720,12 +720,12 @@
           "packageName": "com.waze",
           "name": "Waze",
           "description": null,
-          "apkFileType": null,
-          "appIconColor": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1040,7 +1040,7 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
