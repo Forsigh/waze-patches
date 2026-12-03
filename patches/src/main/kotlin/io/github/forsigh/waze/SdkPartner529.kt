@@ -80,6 +80,11 @@ internal fun BytecodePatchContext.registerPartners529(partners: List<Pair<String
 
     val tag = partners.joinToString("_") { it.first }.replace(Regex("[^A-Za-z0-9_]"), "_")
     val snippet = buildString {
+        // No null guard here on purpose: q() checks the list itself before the loop
+        // (`if-nez v2` -> build, null -> log and return), so this point is only reached with a
+        // live list. Adding a branch of our own made the patcher resolve its label into the wrong
+        // region when two rows inserted at the same anchor, which produced a jump into the middle
+        // of an instruction - so the block stays branch-free.
         append("new-instance v3, Ljava/util/ArrayList;\n\n")
         append("invoke-direct {v3, v2}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V\n\n")
         for ((packageName, appName) in partners) {
