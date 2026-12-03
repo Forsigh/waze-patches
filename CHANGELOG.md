@@ -1,7 +1,7 @@
 ## [0.30.69-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.1) (2026-12-03)
 
 ### Changed
-* **Target moved to Waze 5.29.0.0 (1030757).** All 39 rows apply, 0 failures, 0 broken branch targets, 50 out-of-frame register references (the stock APK's own), 83/83 config keys written natively.
+* **Target moved to Waze 5.29.0.0 (1030757).** All 39 rows apply, 0 failures, 0 broken branch targets, 50 out-of-frame register references (the stock APK's own), 85/85 config keys written natively.
 * **Config overrides survive a server sync again.** 5.29 removed `ConfigManager.onConfigSyncedFromServer`; the re-apply hook now attaches to `ConfigManagerBase.onConfigSyncedFromServerJNI` as well and hooks whichever sync callbacks the build actually has (2 on 5.29).
 * **Unlock driver moods works on 5.29.** The baby flag is still read by `MoodManager.p()`, but the read moved from `invoke-direct` to `invoke-virtual`; the patch now finds the call by its target and zeroes the result register whatever opcode carries it. The mood-memory option reads `Context` through the new `lo.a() -> lf.a()` chain; the delayed re-posts are gone because 5.29 dropped `com/waze/s;->k`.
 
