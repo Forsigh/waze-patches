@@ -118,7 +118,7 @@ val configOverridesPatch = bytecodePatch(
                     ImmutableMethodImplementation(3, emptyList(), emptyList(), emptyList()),
                 ),
             )
-            helper.addInstructions(0, nativeSyncBlock(natives))
+            helper.addInstructions(0, nativeSyncBlock(natives, configSymbols()))
             manager.methods.add(helper)
             hookSync(NATIVE_HELPER)
             println("configOverridesPatch: ${natives.size} key(s) written to the native config store on every sync")
@@ -138,7 +138,7 @@ val configOverridesPatch = bytecodePatch(
                     ImmutableMethodImplementation(8, emptyList(), emptyList(), emptyList()),
                 ),
             )
-            helper.addInstructions(0, nativeLongSyncBlock(absoluteLongs))
+            helper.addInstructions(0, nativeLongSyncBlock(absoluteLongs, configSymbols()))
             manager.methods.add(helper)
             hookSync(helperName)
             println("configOverridesPatch: ${absoluteLongs.size} long key(s) written to the native config store on every sync")
@@ -158,7 +158,7 @@ val configOverridesPatch = bytecodePatch(
                     ImmutableMethodImplementation(4, emptyList(), emptyList(), emptyList()),
                 ),
             )
-            helper.addInstructions(0, nativeStringSyncBlock(absoluteStrings))
+            helper.addInstructions(0, nativeStringSyncBlock(absoluteStrings, configSymbols()))
             manager.methods.add(helper)
             hookSync(helperName)
             println("configOverridesPatch: ${absoluteStrings.size} string key(s) written to the native config store on every sync")

@@ -1,3 +1,8 @@
+## [0.30.69-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.3) (2026-12-03)
+
+### Fixed
+* **Waze no longer dies when the config syncs after an Android Auto connection.** The native-config helpers called `ConfigManager.isReady()` and `ConfigManager.getInstance()` and wrote through `setConfigValueBool/Long/String`. 5.29 deleted the two getters and re-lettered the setters (`q`, `s`, `t`), so the helper linked at patch time and threw `NoSuchMethodError` on the device as soon as a sync arrived. The helpers now resolve their symbols from the class: the singleton is whichever static field is typed `ConfigManager`, and each setter is the method carrying that key type, so the same generated code links on 5.28 and 5.29.
+
 ## [0.30.69-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.2) (2026-12-03)
 
 ### Fixed
