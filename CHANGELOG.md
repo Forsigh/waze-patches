@@ -1,3 +1,8 @@
+## [0.30.69-dev.4](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.4) (2026-12-04)
+
+### Fixed
+* **Audio partners are detected again on 5.29.** The registration wrote the entries into the scopes preference and the partner map, but 5.29's roster builder (`aw.h`) then drops any partner whose scope fails `aw.t(scope, package)`, which only passes for the `0x10000000` "partner tested" bit or one server-flagged testing package. The audio bit alone therefore looked like "app not installed". Both audio rows now register with `0x10000000` added to the scope (`0x10200000` / `0x10200001`), so the entries survive the filter and reach the audio player list.
+
 ## [0.30.69-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.3) (2026-12-03)
 
 ### Fixed

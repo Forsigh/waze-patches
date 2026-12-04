@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-04T07:33:27",
-  "description": "Waze 5.29.0.0, all 39 rows. dev.3 fixes the crash after an Android Auto connection: the native-config helpers resolve ConfigManager's singleton field and setters from the class instead of calling the removed isReady()/getInstance().",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.69-dev.3/patches-0.30.69-dev.3.mpp",
+  "created_at": "2026-12-04T07:50:29",
+  "description": "Waze 5.29.0.0, all 39 rows. dev.4 fixes audio partner detection: 5.29 drops partners without the 0x10000000 'partner tested' scope bit, so BitChord and YouTube Music never reached the audio player list.",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.69-dev.4/patches-0.30.69-dev.4.mpp",
   "signature_download_url": "",
-  "version": "0.30.69-dev.3",
+  "version": "0.30.69-dev.4",
   "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.68-dev.3"
 }

@@ -34,6 +34,15 @@ private const val AW = "Lcom/waze/sdk/aw;"
 private const val AT = "Lcom/waze/sdk/at;"
 private const val AT_CTOR = "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)V"
 
+/**
+ * "Partner tested" scope bit. 5.29 gates its roster on `aw.t(scope, package)`, which returns true
+ * when the scope carries this bit, and otherwise only for one server-flagged testing package. The
+ * audio bit alone is not enough: entries registered without it are written to the scopes
+ * preference and to the map, then dropped when `aw.h()` builds the list the audio player shows -
+ * which is exactly what "the app is not detected" looks like.
+ */
+private const val SCOPE_PARTNER_TESTED = 0x10000000
+
 /** True when this build carries the 5.29 partner model. */
 internal fun BytecodePatchContext.hasPartnerModel529() = runCatching { mutableClassDefBy(AW) }.isSuccess
 
@@ -91,7 +100,7 @@ internal fun BytecodePatchContext.registerPartners529(partners: List<Pair<String
             append("new-instance v4, $AT\n\n")
             append("const-string v5, \"$packageName\"\n\n")
             append("const-string v6, \"${appName.replace("\"", "\\\"")}\"\n\n")
-            append("const v7, 0x${scope.toString(16)}\n\n")
+            append("const v7, 0x${(scope or SCOPE_PARTNER_TESTED).toString(16)}\n\n")
             append("const-string v8, \"\"\n\n")
             append("invoke-direct {v4, v5, v6, v7, v8}, $AT-><init>$AT_CTOR\n\n")
             append("invoke-virtual {v3, v4}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z\n\n")
