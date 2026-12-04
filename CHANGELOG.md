@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.30.69-dev.6] (2026-12-04)
+
+Launch crash fixed, reproduced and verified on an Android 15 emulator.
+
+- **Fixed: `ClassCastException` on the first server config sync.** "New alert icons" injected
+  `check-cast p0, Lcom/waze/ConfigManager;` at the tail of
+  `ConfigManagerBase.onConfigSyncedFromServerJNI()`, assuming the callback receiver is a
+  `ConfigManager`. On 5.29.0.0 it is not:
+  `java.lang.ClassCastException: com.waze.native_managers.j cannot be cast to com.waze.ConfigManager`.
+  The row now only registers its key in the shared override registry; the existing, tested native
+  writer emits the call. No bespoke smali in that callback any more.
+- **Fixed: `VerifyError` from the stopgap version of the same row.** Resolving the singleton instead
+  of casting still appended a block with an `if-eqz` whose target landed inside an earlier
+  instruction once the block shifted; ART then rejected `ConfigManagerBase` and with it
+  `ConfigManager`. Emission through `configOverridesPatch` avoids appending to that method at all.
+- The row now appears in the per-row accounting (`New alert icons -> 1/1 key(s) written`) instead of
+  silently writing through a path nobody measured.
+
+Verified: merged 5.29.0.0 APK (base + arm64_v8a + xxhdpi + en), 38 rows applied / 0 failed, patched
+and signed, installed on API 35 `google_apis_ps16k` (arm64 translation); three cold starts, live pid
+each time, empty crash buffer, 462,993 methods scanned with 0 broken branch targets. A control build
+without this row also launches clean, so the crash is attributable to this row alone.
+
 > **Dev builds withdrawn (2026-12-04).** The 0.30.69-dev.* builds for Waze 5.29 crash on launch on
 > some devices and are no longer served. Use **0.30.67** for Waze 5.28.4.900 — it is what this
 > source now points at. The dev releases stay visible on the Releases page marked as prereleases so
