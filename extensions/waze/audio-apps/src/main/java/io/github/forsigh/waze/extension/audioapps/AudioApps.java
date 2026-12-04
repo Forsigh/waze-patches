@@ -146,10 +146,10 @@ public final class AudioApps {
         }
     }
 
-    /** Waze's partner entry (com.waze.sdk.aw). Its constructor is package-private, hence reflection. */
+    /** Waze's partner entry (com.waze.sdk.av on 5.29). Its constructor is package-private, hence reflection. */
     private static Object newEntry(String packageName, String appName, String installUrl)
             throws ReflectiveOperationException {
-        Constructor<?> constructor = Class.forName("com.waze.sdk.aw").getDeclaredConstructor(
+        Constructor<?> constructor = Class.forName("com.waze.sdk.av").getDeclaredConstructor(
                 String.class, String.class, int.class, String.class, byte[].class);
         constructor.setAccessible(true);
         return constructor.newInstance(packageName, appName, SCOPE_AUDIO, installUrl, null);
