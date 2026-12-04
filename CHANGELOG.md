@@ -1,3 +1,15 @@
+## [0.30.69-dev.5](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.5) (2026-12-04)
+
+### Fixed
+* **Mood memory now actually restores the saved mood.** The restore ran at the end of native's mood refresh but skipped whenever native's own value differed from the saved one — i.e. exactly the case it exists for — and re-applied the value only when the two already matched. The branch is inverted back. Verified in the built dex: `equals` -> `if-eqz` (skip when equal) -> `s(saved)` when different.
+* **"Car alerts as notifications" no longer pretends to work on 5.29.** `CONFIG_VALUE_CAR_LIB_ALERTS_USING_NOTIFICATION` was removed in 5.29, so the row could only write nothing while reporting success. It is now pinned to 5.28 and Morphe reports `Skipping "Car alerts as notifications": incompatible with com.waze 5.29.0.0`.
+
+### Changed
+* **Per-row config accounting.** The emitter now prints `configOverridesPatch: <row> -> N/M key(s) written` for every row, so a row whose key this Waze version dropped is visible in the build log instead of silently missing. This is what exposed the row above.
+* **Register guards**: the 5.29 partner block refuses to run when `aw.q()` has fewer than 9 registers, and the speedometer block requires at least 4 - both would otherwise write into registers the method does not have.
+* **`New alert icons`** now asserts `ConfigManager extends ConfigManagerBase` before casting the sync callback's receiver, instead of relying on it.
+* Stale comments corrected (`isReady()` references, the age-gate wording, the AAP update-rate line).
+
 ## [0.30.69-dev.4](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.4) (2026-12-04)
 
 ### Fixed

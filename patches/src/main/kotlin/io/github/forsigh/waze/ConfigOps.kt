@@ -91,6 +91,7 @@ internal fun recordBoolean(patchId: String, value: Boolean, vararg keys: String)
     keys.forEach {
         Overrides.booleans[it] = value
         Overrides.nativeBooleans[it] = value
+        Overrides.owners.getOrPut(patchId) { mutableSetOf() } += it
     }
 }
 
@@ -99,6 +100,7 @@ internal fun recordLong(patchId: String, vararg entries: Pair<String, Long>) {
     entries.forEach { (key, value) ->
         Overrides.longs[key] = value
         Overrides.nativeLongs[key] = value
+        Overrides.owners.getOrPut(patchId) { mutableSetOf() } += key
     }
 }
 
@@ -107,6 +109,7 @@ internal fun recordString(patchId: String, vararg entries: Pair<String, String>)
     entries.forEach { (key, value) ->
         Overrides.strings[key] = value
         Overrides.nativeStrings[key] = value
+        Overrides.owners.getOrPut(patchId) { mutableSetOf() } += key
     }
 }
 

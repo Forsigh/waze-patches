@@ -300,10 +300,10 @@ val skipSignInPatch = bytecodePatch(
         )
         println("skipSignInPatch: default result pinned to GUEST")
 
-        // The age gate: every consumer reads the restriction state built by the b/k.g() factory
-        // (b/l.g() on 5.25.90.900). Pin that state to a known adult birth date (01/01/2000) with
-        // no restriction, so neither the ask screen nor the age-block controller ever has a
-        // reason to appear.
+        // The age gate: builds that still carry the state factory get its state pinned to a known
+        // adult birth date (01/01/2000) with no restriction, so neither the ask screen nor the
+        // age-block controller has a reason to appear. 5.29 has no such factory (the state moved
+        // to coroutines flows), and the branch below says so instead of claiming the gate is shut.
         val stateFactory = runCatching {
             resolveAnchor("age-state factory", AadcStateFactoryFingerprint, AadcStateFactoryV2Fingerprint)
         }.getOrNull()

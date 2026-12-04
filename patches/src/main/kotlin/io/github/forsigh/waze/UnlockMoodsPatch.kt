@@ -412,7 +412,11 @@ val unlockMoodsPatch = bytecodePatch(
             if-nez v1, :res_done
             invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
             move-result v1
-            if-nez v1, :res_done
+            # Apply the saved mood only when native's own value differs; when they already match
+            # there is nothing to restore. (This branch used to be inverted, which made the whole
+            # memory a no-op: it re-applied the value Waze had just pushed and skipped the case it
+            # existed for.)
+            if-eqz v1, :res_done
             const/4 v1, 0x0
             const/4 v2, 0x1
             invoke-virtual {p0, v0, v1, v2}, Lcom/waze/MoodManager;->s(Ljava/lang/String;ZZ)V

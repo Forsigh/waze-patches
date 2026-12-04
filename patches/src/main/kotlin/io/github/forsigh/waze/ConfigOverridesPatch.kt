@@ -163,6 +163,20 @@ val configOverridesPatch = bytecodePatch(
             hookSync(helperName)
             println("configOverridesPatch: ${absoluteStrings.size} string key(s) written to the native config store on every sync")
         }
+        // Per row: what actually reached the build. The individual rows print what they asked for,
+        // and this is the line that says whether the build got it - a row whose key this Waze
+        // version dropped is visible here instead of only in the aggregate skip list.
+        Overrides.owners.toSortedMap().forEach { (id, keys) ->
+            val missing = keys.filter { it in skipped }.sorted()
+            if (missing.isEmpty()) {
+                println("configOverridesPatch: $id -> ${keys.size}/${keys.size} key(s) written")
+            } else {
+                println(
+                    "configOverridesPatch: $id -> ${keys.size - missing.size}/${keys.size} key(s) " +
+                        "written, ${missing.size} absent on this build: $missing"
+                )
+            }
+        }
         if (skipped.isNotEmpty()) {
             println("configOverridesPatch: skipped ${skipped.size} key(s) absent on this build: ${skipped.sorted()}")
         }

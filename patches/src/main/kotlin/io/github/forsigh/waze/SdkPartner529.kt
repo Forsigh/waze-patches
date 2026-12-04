@@ -69,6 +69,11 @@ internal fun BytecodePatchContext.registerPartners529(partners: List<Pair<String
 
     val implementation = q.implementation
         ?: throw PatchException("partner registration 5.29: ${q.name}() has no body")
+    // The block owns v3-v8 and reuses v2, which holds the partner list at this point.
+    if (implementation.registerCount < 9) throw PatchException(
+        "partner registration 5.29: ${q.name}() has only ${implementation.registerCount} registers, " +
+            "the registration block needs 9 (v2-v8) - refusing to emit code that would corrupt the method"
+    )
     val instructions = implementation.instructions.toList()
 
     // Insert immediately before the loop that walks the partner list. Two reasons:

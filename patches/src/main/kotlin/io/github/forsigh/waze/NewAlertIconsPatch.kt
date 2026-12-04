@@ -40,6 +40,18 @@ val newAlertIconsPatch = bytecodePatch(
     category("Experimental")
 
     execute {
+        // The injected block casts the callback's receiver to ConfigManager. That is only sound
+        // because ConfigManager extends the class the callback is declared on; assert the hierarchy
+        // instead of trusting it, or the cast becomes a ClassCastException on the first sync.
+        val managerSuper = mutableClassDefBy("Lcom/waze/ConfigManager;").superclass
+        if (managerSuper != "Lcom/waze/ConfigManagerBase;") {
+            throw PatchException(
+                "newAlertIconsPatch: ConfigManager now extends $managerSuper, so casting the sync " +
+                    "callback's receiver to it is no longer safe - refusing to inject a cast that " +
+                    "could throw on the device"
+            )
+        }
+
         val method = ConfigSyncedFingerprint.method
         val implementation = method.implementation
             ?: throw PatchException(

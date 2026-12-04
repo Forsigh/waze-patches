@@ -1,7 +1,7 @@
 package io.github.forsigh.waze
 
 import app.morphe.patcher.patch.bytecodePatch
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_528
 
 /**
  * Alerts as car notifications (opt-in, default off).
@@ -10,6 +10,10 @@ import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
  * (`com.waze.car_lib.a.h`, the notificationManager; presenter wiring in `com.waze.car_lib.a.f`)
  * instead of the in-map-only alert surface. Forcing it on makes police and hazard alerts also
  * arrive as car notifications.
+ *
+ * 5.29 removed the key from ConfigValues, so the switch it flips no longer exists and there is
+ * nothing left to force. The row is pinned to 5.28 rather than shipped as a switch that writes
+ * nothing and still reports success.
  */
 @Suppress("unused")
 val carAlertsNotificationPatch = bytecodePatch(
@@ -17,7 +21,7 @@ val carAlertsNotificationPatch = bytecodePatch(
     description = "Shows car alerts as notifications.",
     default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE)
+    compatibleWith(COMPATIBILITY_WAZE_528)
     category("Android Auto")
 
     dependsOn(configOverridesPatch)
