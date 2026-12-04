@@ -14,6 +14,7 @@ import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
+import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -47,7 +48,15 @@ import org.w3c.dom.Element
 /** Accent Waze paints the entry with; a real value also avoids a resource lookup. */
 private const val THEME_COLOR = 0xFF1DB954.toInt()
 
-private const val SDK_CONFIGURATION = "Lcom/waze/sdk/SdkConfiguration;"
+/**
+ * Waze 5.29 names. 5.28's `SdkConfiguration` became the obfuscated `aw` (static partner map `d`,
+ * roster rebuild `q()`, panel list `h(Context, boolean)`); the partner entry that was `aw` is now `av`
+ * (package in field `a`) and its icon callback `as`.
+ */
+private const val PARTNER_MODEL = "Lcom/waze/sdk/aw;"
+private const val PARTNER_ENTRY = "Lcom/waze/sdk/av;"
+private const val ICON_CALLBACK = "Lcom/waze/sdk/as;"
+private const val PARTNER_MAP = "$PARTNER_MODEL->d:Ljava/util/Map;"
 
 /** The runtime half, shipped as an extension dex (see `extensions/waze/audio-apps`). */
 private const val AUDIO_APPS = "Lio/github/forsigh/waze/extension/audioapps/AudioApps;"
@@ -87,22 +96,6 @@ private val audioAppVisibilityPatch = resourcePatch {
         }
     }
 }
-
-/** `updateAppList()`: rebuilds the partner map from the server arrays; absent on 5.27.9x. */
-private object CustomAppListFingerprint : Fingerprint(
-    definingClass = SDK_CONFIGURATION,
-    name = "updateAppList",
-    returnType = "V",
-    parameters = listOf(),
-)
-
-/** `getPartners()`: assembles the roster on 5.27.9x. */
-private object CustomPartnersFingerprint : Fingerprint(
-    definingClass = SDK_CONFIGURATION,
-    name = "getPartners",
-    returnType = "Ljava/util/List;",
-    parameters = listOf(),
-)
 
 /**
  * Connects to an audio partner:
@@ -157,18 +150,19 @@ private object RegisterAudioPartnerFingerprint : Fingerprint(
         "Landroid/os/Messenger;",
     ),
     filters = listOf(
-        methodCall(definingClass = SDK_CONFIGURATION, name = "getAppConfig"),
-        methodCall(definingClass = SDK_CONFIGURATION, name = "isWhiteListed"),
+        // aw.c(String): the partner entry for this package; aw.w(int): whether its scope is set.
+        methodCall(definingClass = PARTNER_MODEL, name = "c", returnType = PARTNER_ENTRY),
+        methodCall(definingClass = PARTNER_MODEL, name = "w", returnType = "Z"),
     ),
 )
 
 /**
- * `aw.g(Context)`: whether this partner is installed. `getPartnerAudioApps` drops any entry that
+ * `av.g(Context)`: whether this partner is installed. The panel list `aw.h()` drops any entry that
  * answers false here, so a package without Waze's `ACTION_INIT` receiver never reaches the list even
  * when the roster arrays contain it.
  */
 private object PartnerInstalledFingerprint : Fingerprint(
-    definingClass = "Lcom/waze/sdk/aw;",
+    definingClass = PARTNER_ENTRY,
     name = "g",
     isStatic = false,
     returnType = "Z",
@@ -176,22 +170,22 @@ private object PartnerInstalledFingerprint : Fingerprint(
     filters = listOf(string("com.spotify.music")),
 )
 
-/** `getPartnerAudioApps(Context, boolean)`: the list the audio partner screen renders. */
+/** `aw.h(Context, boolean)`: the list the audio partner screen renders. */
 private object AudioAppsListFingerprint : Fingerprint(
-    definingClass = SDK_CONFIGURATION,
-    name = "getPartnerAudioApps",
+    definingClass = PARTNER_MODEL,
+    name = "h",
     isStatic = true,
     returnType = "Ljava/util/List;",
     parameters = listOf("Landroid/content/Context;", "Z"),
 )
 
-/** `aw.d(Context, at)`: loads the partner icon from Waze's server; ours are drawn locally. */
+/** `av.d(Context, as)`: loads the partner icon from Waze's server; ours are drawn locally. */
 private object AudioPartnerIconFingerprint : Fingerprint(
-    definingClass = "Lcom/waze/sdk/aw;",
+    definingClass = PARTNER_ENTRY,
     name = "d",
     isStatic = false,
     returnType = "V",
-    parameters = listOf("Landroid/content/Context;", "Lcom/waze/sdk/at;"),
+    parameters = listOf("Landroid/content/Context;", ICON_CALLBACK),
 )
 
 /** `u.onClick(View)`: a tap on a row of the audio panel; field `d` holds the row's package. */
@@ -203,13 +197,13 @@ private object PartnerRowClickFingerprint : Fingerprint(
     parameters = listOf("Landroid/view/View;"),
 )
 
-/** `d.a(d, aw, aw)`: the comparator that orders the audio panel (connected first, then by name). */
+/** `d.a(d, av, av)`: the comparator that orders the audio panel (connected first, then by name). */
 private object AudioPanelOrderFingerprint : Fingerprint(
     definingClass = "Lcom/waze/sdk/d;",
     name = "a",
     isStatic = true,
     returnType = "I",
-    parameters = listOf("Lcom/waze/sdk/d;", "Lcom/waze/sdk/aw;", "Lcom/waze/sdk/aw;"),
+    parameters = listOf("Lcom/waze/sdk/d;", PARTNER_ENTRY, PARTNER_ENTRY),
 )
 
 /** `j.compare(Object, Object)`: the comparator the audio panel sorts its tiles with. */
@@ -221,7 +215,7 @@ private object AudioPanelTileComparatorFingerprint : Fingerprint(
     parameters = listOf("Ljava/lang/Object;", "Ljava/lang/Object;"),
 )
 
-/** `d.c()`: builds the list the settings page shows, straight from `getPartnerAudioApps(ctx, true)`. */
+/** `d.c()`: builds the list the settings page shows, straight from `aw.h(ctx, true)`. */
 private object SettingsAudioListFingerprint : Fingerprint(
     definingClass = "Lcom/waze/sdk/d;",
     name = "c",
@@ -280,51 +274,71 @@ val customAudioAppPatch = bytecodePatch(
     extendWith("extensions/waze/audio-apps.mpe")
 
     execute {
-        val configClass = mutableClassDefBy(SDK_CONFIGURATION)
+        val modelClass = mutableClassDefBy(PARTNER_MODEL)
 
         // region 1: fill the partner map from the user's picks.
 
-        // updateAppList() rebuilds the map from the server roster; our entries go in right after, just
-        // before the scopes are saved, so they survive every roster refresh.
-        val updateMethod = configClass.methods.firstOrNull { it.name == "updateAppList" }
-            ?: throw PatchException("customAudioAppPatch: updateAppList() is missing")
-        val updateImpl = updateMethod.implementation
-            ?: throw PatchException("customAudioAppPatch: updateAppList() has no body")
-        val putIndex = updateImpl.instructions.indexOfFirst { instruction ->
-            (instruction as? ReferenceInstruction)?.reference?.toString()
-                ?.contains("savePackageScopesToSharedPref") == true
+        // aw.q() rebuilds the map from the server roster, then saves every entry's scope:
+        //     SharedPreferences.Editor e = lo.a().getSharedPreferences("com.waze.sdk.scopes", 0).edit();
+        // Our entries go in just before that save, so they survive every roster refresh. The hook sits on
+        // the "com.waze.sdk.scopes" constant, whose register it is about to overwrite: free there. Not on
+        // the context getter one step earlier: the map loop exits by jumping to that getter, so code
+        // inserted before it would only be reached by falling through from the loop's back-jump, never.
+        val rebuildMethod = modelClass.methods.firstOrNull { method ->
+            method.parameterTypes.isEmpty() && method.returnType == "V" &&
+                method.implementation?.instructions?.any { instruction ->
+                    (instruction as? ReferenceInstruction)?.reference?.toString() == "com.waze.sdk.scopes"
+                } == true
+        } ?: throw PatchException("customAudioAppPatch: no method of $PARTNER_MODEL saves the partner scopes")
+        val rebuildInstructions = rebuildMethod.implementation!!.instructions.toList()
+        val scopesIndex = rebuildInstructions.indexOfFirst { instruction ->
+            (instruction as? ReferenceInstruction)?.reference?.toString() == "com.waze.sdk.scopes"
         }
-        if (putIndex < 0) throw PatchException(
-            "customAudioAppPatch: updateAppList() no longer saves the package scopes"
+        val contextIndex = scopesIndex - 2
+        val contextCall = rebuildInstructions.getOrNull(contextIndex)
+        val contextResult = rebuildInstructions.getOrNull(contextIndex + 1)
+        if (contextCall?.opcode != Opcode.INVOKE_STATIC ||
+            ((contextCall as ReferenceInstruction).reference as MethodReference).parameterTypes.isNotEmpty() ||
+            contextResult?.opcode != Opcode.MOVE_RESULT_OBJECT
+        ) throw PatchException("customAudioAppPatch: ${rebuildMethod.name}() no longer fetches the context before saving the scopes")
+        // No branch may land on the constant itself, or the hook would be skipped the same way.
+        var address = 0
+        val addresses = rebuildInstructions.map { instruction -> address.also { address += instruction.codeUnits } }
+        val scopesAddress = addresses[scopesIndex]
+        if (rebuildInstructions.indices.any { index ->
+                (rebuildInstructions[index] as? OffsetInstruction)
+                    ?.let { addresses[index] + it.codeOffset == scopesAddress } == true
+            }
+        ) throw PatchException("customAudioAppPatch: a branch lands on the scopes save in ${rebuildMethod.name}()")
+        val freeRegister = (rebuildInstructions[scopesIndex] as OneRegisterInstruction).registerA
+        if (freeRegister > 15) throw PatchException(
+            "customAudioAppPatch: the free register v$freeRegister in ${rebuildMethod.name}() is out of reach"
         )
-        if (updateImpl.registerCount <= 3) throw PatchException(
-            "customAudioAppPatch: updateAppList() has only ${updateImpl.registerCount} registers"
-        )
-        updateMethod.addInstructions(
-            putIndex,
+        rebuildMethod.addInstructions(
+            scopesIndex,
             """
-                sget-object v3, $SDK_CONFIGURATION->appConfigs:Ljava/util/Map;
-                invoke-static { v3 }, $AUDIO_APPS->addTo(Ljava/util/Map;)V
+                sget-object v$freeRegister, $PARTNER_MAP
+                invoke-static { v$freeRegister }, $AUDIO_APPS->addTo(Ljava/util/Map;)V
             """.trimIndent(),
         )
         println("customAudioAppPatch: picked apps join the partner map after every roster refresh")
 
         // The list the screen renders. Filling the map here as well means the entries show even when
-        // updateAppList() has not run yet in this process.
+        // the roster rebuild has not run yet in this process.
         val originalList = AudioAppsListFingerprint.originalMethod.implementation
-            ?: throw PatchException("customAudioAppPatch: getPartnerAudioApps() has no body")
+            ?: throw PatchException("customAudioAppPatch: aw.h() has no body")
         // Static method with two parameters: everything above them is a free local.
         if (originalList.registerCount - 2 < 1) throw PatchException(
-            "customAudioAppPatch: getPartnerAudioApps() has no free local register"
+            "customAudioAppPatch: aw.h() has no free local register"
         )
         AudioAppsListFingerprint.method.addInstructions(
             0,
             """
-                sget-object v0, $SDK_CONFIGURATION->appConfigs:Ljava/util/Map;
+                sget-object v0, $PARTNER_MAP
                 if-nez v0, :hasMap
                 new-instance v0, Ljava/util/HashMap;
                 invoke-direct { v0 }, Ljava/util/HashMap;-><init>()V
-                sput-object v0, $SDK_CONFIGURATION->appConfigs:Ljava/util/Map;
+                sput-object v0, $PARTNER_MAP
                 :hasMap
                 invoke-static { v0 }, $AUDIO_APPS->addTo(Ljava/util/Map;)V
             """.trimIndent(),
@@ -374,7 +388,7 @@ val customAudioAppPatch = bytecodePatch(
 
         // region 2b: make the entries survive the list filter.
 
-        // getPartnerAudioApps() drops a partner whose aw.g(Context) is false, and that check looks for
+        // aw.h() drops a partner whose av.g(Context) is false, and that check looks for
         // the ACTION_INIT receiver. We bypass it for our packages.
         val installedFrameAw = PartnerInstalledFingerprint.originalMethod.implementation?.registerCount
             ?: throw PatchException("customAudioAppPatch: partner installed check has no body")
@@ -385,7 +399,7 @@ val customAudioAppPatch = bytecodePatch(
             addInstructionsWithLabels(
                 0,
                 """
-                    iget-object v0, p0, Lcom/waze/sdk/aw;->a:Ljava/lang/String;
+                    iget-object v0, p0, $PARTNER_ENTRY->a:Ljava/lang/String;
                     invoke-static { v0 }, $AUDIO_APPS->isCustom(Ljava/lang/String;)Z
                     move-result v0
                     if-eqz v0, :original
@@ -502,11 +516,11 @@ val customAudioAppPatch = bytecodePatch(
             addInstructionsWithLabels(
                 0,
                 """
-                    iget-object v0, p0, Lcom/waze/sdk/aw;->a:Ljava/lang/String;
+                    iget-object v0, p0, $PARTNER_ENTRY->a:Ljava/lang/String;
                     invoke-static { p1, v0 }, $AUDIO_APPS->iconFor(Landroid/content/Context;Ljava/lang/String;)Landroid/graphics/drawable/Drawable;
                     move-result-object v0
                     if-eqz v0, :original
-                    invoke-interface { p2, v0 }, Lcom/waze/sdk/at;->a(Landroid/graphics/drawable/Drawable;)V
+                    invoke-interface { p2, v0 }, $ICON_CALLBACK->a(Landroid/graphics/drawable/Drawable;)V
                     return-void
                 """.trimIndent(),
                 ExternalLabel("original", getInstruction(0)),
@@ -518,16 +532,16 @@ val customAudioAppPatch = bytecodePatch(
 
         // region 5b: the settings page has no use for the Add app tile.
 
-        // The caller (not getPartnerAudioApps itself) is the place to drop it: that method reuses its
+        // The caller (not aw.h() itself) is the place to drop it: that method reuses its
         // boolean parameter's register for other values, so the flag cannot be read back at the return.
         val settingsMethod = SettingsAudioListFingerprint.method
         val settingsInstructions = settingsMethod.implementation!!.instructions
         val partnersCall = settingsInstructions.indexOfFirst { instruction ->
             (instruction as? ReferenceInstruction)?.reference?.toString()
-                ?.contains("getPartnerAudioApps") == true
+                ?.contains("$PARTNER_MODEL->h(Landroid/content/Context;Z)") == true
         }
         if (partnersCall < 0 || settingsInstructions[partnersCall + 1].opcode != Opcode.MOVE_RESULT_OBJECT) {
-            throw PatchException("customAudioAppPatch: the settings list no longer comes from getPartnerAudioApps()")
+            throw PatchException("customAudioAppPatch: the settings list no longer comes from aw.h()")
         }
         val settingsList = settingsMethod.getInstruction<OneRegisterInstruction>(partnersCall + 1).registerA
         if (settingsList > 15) throw PatchException(
@@ -551,8 +565,8 @@ val customAudioAppPatch = bytecodePatch(
             addInstructionsWithLabels(
                 0,
                 """
-                    iget-object v0, p1, Lcom/waze/sdk/aw;->a:Ljava/lang/String;
-                    iget-object v1, p2, Lcom/waze/sdk/aw;->a:Ljava/lang/String;
+                    iget-object v0, p1, $PARTNER_ENTRY->a:Ljava/lang/String;
+                    iget-object v1, p2, $PARTNER_ENTRY->a:Ljava/lang/String;
                     invoke-static { v0, v1 }, $AUDIO_APPS->addTileOrder(Ljava/lang/String;Ljava/lang/String;)I
                     move-result v0
                     if-eqz v0, :original
@@ -574,11 +588,11 @@ val customAudioAppPatch = bytecodePatch(
                 0,
                 """
                     move-object v0, p1
-                    check-cast v0, Lcom/waze/sdk/aw;
-                    iget-object v0, v0, Lcom/waze/sdk/aw;->a:Ljava/lang/String;
+                    check-cast v0, $PARTNER_ENTRY
+                    iget-object v0, v0, $PARTNER_ENTRY->a:Ljava/lang/String;
                     move-object v1, p2
-                    check-cast v1, Lcom/waze/sdk/aw;
-                    iget-object v1, v1, Lcom/waze/sdk/aw;->a:Ljava/lang/String;
+                    check-cast v1, $PARTNER_ENTRY
+                    iget-object v1, v1, $PARTNER_ENTRY->a:Ljava/lang/String;
                     invoke-static { v0, v1 }, $AUDIO_APPS->addTileOrder(Ljava/lang/String;Ljava/lang/String;)I
                     move-result v0
                     if-eqz v0, :original
@@ -655,7 +669,7 @@ val customAudioAppPatch = bytecodePatch(
         }
 
         // Nothing in Waze asks for the connection again on its own: a tap on the app's tile does.
-        // `bf.c()` hands out the current app's connection and, finding it torn down, rebuilds it.
+        // `bg.c()` hands out the current app's connection and, finding it torn down, rebuilds it.
         val currentConnection = sdkManagerClass.methods.singleOrNull { method ->
             !method.isStaticMethod() && method.parameterTypes.isEmpty() &&
                 method.returnType in connectionClass.interfaces
