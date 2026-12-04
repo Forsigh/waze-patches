@@ -1,56 +1,9 @@
-## [0.30.69-dev.5](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.5) (2026-12-04)
+# Changelog
 
-### Fixed
-* **Mood memory now actually restores the saved mood.** The restore ran at the end of native's mood refresh but skipped whenever native's own value differed from the saved one — i.e. exactly the case it exists for — and re-applied the value only when the two already matched. The branch is inverted back. Verified in the built dex: `equals` -> `if-eqz` (skip when equal) -> `s(saved)` when different.
-* **"Car alerts as notifications" no longer pretends to work on 5.29.** `CONFIG_VALUE_CAR_LIB_ALERTS_USING_NOTIFICATION` was removed in 5.29, so the row could only write nothing while reporting success. It is now pinned to 5.28 and Morphe reports `Skipping "Car alerts as notifications": incompatible with com.waze 5.29.0.0`.
-
-### Changed
-* **Per-row config accounting.** The emitter now prints `configOverridesPatch: <row> -> N/M key(s) written` for every row, so a row whose key this Waze version dropped is visible in the build log instead of silently missing. This is what exposed the row above.
-* **Register guards**: the 5.29 partner block refuses to run when `aw.q()` has fewer than 9 registers, and the speedometer block requires at least 4 - both would otherwise write into registers the method does not have.
-* **`New alert icons`** now asserts `ConfigManager extends ConfigManagerBase` before casting the sync callback's receiver, instead of relying on it.
-* Stale comments corrected (`isReady()` references, the age-gate wording, the AAP update-rate line).
-
-## [0.30.69-dev.4](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.4) (2026-12-04)
-
-### Fixed
-* **Audio partners are detected again on 5.29.** The registration wrote the entries into the scopes preference and the partner map, but 5.29's roster builder (`aw.h`) then drops any partner whose scope fails `aw.t(scope, package)`, which only passes for the `0x10000000` "partner tested" bit or one server-flagged testing package. The audio bit alone therefore looked like "app not installed". Both audio rows now register with `0x10000000` added to the scope (`0x10200000` / `0x10200001`), so the entries survive the filter and reach the audio player list.
-
-## [0.30.69-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.3) (2026-12-03)
-
-### Fixed
-* **Waze no longer dies when the config syncs after an Android Auto connection.** The native-config helpers called `ConfigManager.isReady()` and `ConfigManager.getInstance()` and wrote through `setConfigValueBool/Long/String`. 5.29 deleted the two getters and re-lettered the setters (`q`, `s`, `t`), so the helper linked at patch time and threw `NoSuchMethodError` on the device as soon as a sync arrived. The helpers now resolve their symbols from the class: the singleton is whichever static field is typed `ConfigManager`, and each setter is the method carrying that key type, so the same generated code links on 5.28 and 5.29.
-
-## [0.30.69-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.2) (2026-12-03)
-
-### Fixed
-* **Waze no longer crashes on launch with the Theme row selected.** The resource-extractor hook assumed 5.28's register layout (buffer v0, length v9, ZipEntry v7). 5.29 keeps the first two but leaves the entry in v6 and puts the destination path in v7, so the hook called `ZipEntry.getName()` on a String and the verifier rejected `com.waze.resources.g` at class load (`VerifyError ... String not instance of ZipEntry`). The hook now reads the buffer, length and entry registers out of the copy loop itself and passes the entry through, so it no longer carries a layout assumption; the patcher refuses to install it if the loop cannot be identified.
-
-## [0.30.69-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.1) (2026-12-03)
-
-### Changed
-* **Target moved to Waze 5.29.0.0 (1030757).** All 39 rows apply, 0 failures, 0 broken branch targets, 50 out-of-frame register references (the stock APK's own), 85/85 config keys written natively.
-* **Config overrides survive a server sync again.** 5.29 removed `ConfigManager.onConfigSyncedFromServer`; the re-apply hook now attaches to `ConfigManagerBase.onConfigSyncedFromServerJNI` as well and hooks whichever sync callbacks the build actually has (2 on 5.29).
-* **Unlock driver moods works on 5.29.** The baby flag is still read by `MoodManager.p()`, but the read moved from `invoke-direct` to `invoke-virtual`; the patch now finds the call by its target and zeroes the result register whatever opcode carries it. The mood-memory option reads `Context` through the new `lo.a() -> lf.a()` chain; the delayed re-posts are gone because 5.29 dropped `com/waze/s;->k`.
-
-### Rebuilt for 5.29
-* **Audio partners.** 5.29 replaced `com.waze.sdk.SdkConfiguration` with `com.waze.sdk.aw`, whose partner map is built from `com.waze.sdk.at` descriptors in `aw.h`. Both audio rows now append descriptors to a mutable copy of that list at the top of `aw.q()`, so the partner map, the persisted `com.waze.sdk.scopes` entry and the render path all see the app exactly as they do for a server-listed partner. Verified at dex level only — not yet exercised on a device.
-* **Skip sign-in.** The consent anchors moved again (`bl/b` → `bm/b`, `bc/a` → `bd/a`) and are re-derived. The age-state factory is gone in 5.29: `com.waze.b.e` is now a `kotlinx.coroutines` flow interface and nothing returns it from a `(Z, Z, UserProfile)` factory, so the age gate is **not** pinned on this build. The welcome, age-request, ND4C and privacy-select screens and the GUEST default result are still bypassed.
-* `CONFIG_VALUE_CAR_LIB_ALERTS_USING_NOTIFICATION` no longer exists in 5.29's `ConfigValues`, so the car-alert notification row has no key to force there.
-
-## [0.30.68-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.68-dev.3) (2026-11-27)
-
-### Changed
-* **No duplicate car alerts** is now marked experimental in the Manager. Morphe carries the flag on the app target, not on the row, so the row ships with its own compatibility block for Waze 5.28.4.900 flagged experimental; every other row stays on the verified target.
-
-## [0.30.68-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.68-dev.2) (2026-11-27)
-
-### New
-* **No duplicate car alerts** (new row, off by default): Waze draws police and hazard alerts on its map and also raises a Car App Library alert, which the host shows as a card of its own; AARE shows that alert a third time as a heads-up when Waze is not the screen on display. The row makes the car alert call return immediately, so only the alert on Waze's map remains. Cost: on Google's Android Auto the alert banner is gone as well.
-
-## [0.30.68-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.68-dev.1) (2026-11-27)
-
-### Fixed
-* **Waze moods resetting on restart**: the "Keep my mood after a restart" switch was re-applying the pick before Waze's own native refresh wrote the profile mood back, so the mood still reset on a tester's phone. The pick is now kept in a separate preferences file and re-applied after the native refresh and twice more on a delay, so it lands last. Still experimental until someone with a non-owned mood confirms a restart keeps it.
+> **Dev builds withdrawn (2026-12-04).** The 0.30.69-dev.* builds for Waze 5.29 crash on launch on
+> some devices and are no longer served. Use **0.30.67** for Waze 5.28.4.900 — it is what this
+> source now points at. The dev releases stay visible on the Releases page marked as prereleases so
+> nobody has to guess where they went; do not install them.
 
 ## [0.30.67](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.67) (2026-11-27)
 
