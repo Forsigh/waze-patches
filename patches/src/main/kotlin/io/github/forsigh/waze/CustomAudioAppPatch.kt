@@ -14,6 +14,7 @@ import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
+import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -258,6 +259,15 @@ private fun MethodReference.toSmali() =
 
 private fun Method.isStaticMethod() = AccessFlags.STATIC.isSet(accessFlags)
 
+/** Whether a branch lands on the instruction at [index]: code inserted before it would be skipped. */
+private fun List<Instruction>.isBranchTarget(index: Int): Boolean {
+    var address = 0
+    val addresses = map { instruction -> address.also { address += instruction.codeUnits } }
+    return indices.any { i ->
+        (this[i] as? OffsetInstruction)?.let { addresses[i] + it.codeOffset == addresses[index] } == true
+    }
+}
+
 @Suppress("unused")
 val customAudioAppPatch = bytecodePatch(
     name = "Any audio app as a Waze audio partner",
@@ -302,14 +312,9 @@ val customAudioAppPatch = bytecodePatch(
             contextResult?.opcode != Opcode.MOVE_RESULT_OBJECT
         ) throw PatchException("customAudioAppPatch: ${rebuildMethod.name}() no longer fetches the context before saving the scopes")
         // No branch may land on the constant itself, or the hook would be skipped the same way.
-        var address = 0
-        val addresses = rebuildInstructions.map { instruction -> address.also { address += instruction.codeUnits } }
-        val scopesAddress = addresses[scopesIndex]
-        if (rebuildInstructions.indices.any { index ->
-                (rebuildInstructions[index] as? OffsetInstruction)
-                    ?.let { addresses[index] + it.codeOffset == scopesAddress } == true
-            }
-        ) throw PatchException("customAudioAppPatch: a branch lands on the scopes save in ${rebuildMethod.name}()")
+        if (rebuildInstructions.isBranchTarget(scopesIndex)) throw PatchException(
+            "customAudioAppPatch: a branch lands on the scopes save in ${rebuildMethod.name}()"
+        )
         val freeRegister = (rebuildInstructions[scopesIndex] as OneRegisterInstruction).registerA
         if (freeRegister > 15) throw PatchException(
             "customAudioAppPatch: the free register v$freeRegister in ${rebuildMethod.name}() is out of reach"
@@ -325,22 +330,44 @@ val customAudioAppPatch = bytecodePatch(
 
         // The list the screen renders. Filling the map here as well means the entries show even when
         // the roster rebuild has not run yet in this process.
-        val originalList = AudioAppsListFingerprint.originalMethod.implementation
+        // h() is synchronized through an explicit monitor-enter on aw.class, so its first instruction
+        // runs before the lock: a hook there would write the map while q() iterates it on another
+        // thread. It goes on the first read of the map after the lock, inside the try block that
+        // releases the lock, on the register that read is about to overwrite.
+        val listMethod = AudioAppsListFingerprint.method
+        val listImplementation = listMethod.implementation
             ?: throw PatchException("customAudioAppPatch: aw.h() has no body")
-        // Static method with two parameters: everything above them is a free local.
-        if (originalList.registerCount - 2 < 1) throw PatchException(
-            "customAudioAppPatch: aw.h() has no free local register"
+        val listInstructions = listImplementation.instructions.toList()
+        val lockIndex = listInstructions.indexOfFirst { it.opcode == Opcode.MONITOR_ENTER }
+        val mapReadIndex = listInstructions.indices.firstOrNull { index ->
+            index > lockIndex && listInstructions[index].opcode == Opcode.SGET_OBJECT &&
+                (listInstructions[index] as ReferenceInstruction).reference.toString() == PARTNER_MAP
+        }
+        if (lockIndex < 0 || mapReadIndex == null) throw PatchException(
+            "customAudioAppPatch: aw.h() no longer reads the partner map under its lock"
         )
-        AudioAppsListFingerprint.method.addInstructions(
-            0,
+        if (listInstructions.isBranchTarget(mapReadIndex)) throw PatchException(
+            "customAudioAppPatch: a branch lands on the partner map read in aw.h()"
+        )
+        val mapReadAddress = listInstructions.take(mapReadIndex).sumOf { it.codeUnits }
+        if (listImplementation.tryBlocks.none { block ->
+                mapReadAddress in block.startCodeAddress until block.startCodeAddress + block.codeUnitCount
+            }
+        ) throw PatchException("customAudioAppPatch: the partner map read in aw.h() is outside its lock's try block")
+        val listFree = (listInstructions[mapReadIndex] as OneRegisterInstruction).registerA
+        if (listFree > 15) throw PatchException(
+            "customAudioAppPatch: the free register v$listFree in aw.h() is out of reach"
+        )
+        listMethod.addInstructionsWithLabels(
+            mapReadIndex,
             """
-                sget-object v0, $PARTNER_MAP
-                if-nez v0, :hasMap
-                new-instance v0, Ljava/util/HashMap;
-                invoke-direct { v0 }, Ljava/util/HashMap;-><init>()V
-                sput-object v0, $PARTNER_MAP
+                sget-object v$listFree, $PARTNER_MAP
+                if-nez v$listFree, :hasMap
+                new-instance v$listFree, Ljava/util/HashMap;
+                invoke-direct { v$listFree }, Ljava/util/HashMap;-><init>()V
+                sput-object v$listFree, $PARTNER_MAP
                 :hasMap
-                invoke-static { v0 }, $AUDIO_APPS->addTo(Ljava/util/Map;)V
+                invoke-static { v$listFree }, $AUDIO_APPS->addTo(Ljava/util/Map;)V
             """.trimIndent(),
         )
         println("customAudioAppPatch: picked apps join the audio partner list itself")
@@ -669,17 +696,29 @@ val customAudioAppPatch = bytecodePatch(
         }
 
         // Nothing in Waze asks for the connection again on its own: a tap on the app's tile does.
-        // `bg.c()` hands out the current app's connection and, finding it torn down, rebuilds it.
+        // `bg.c()` hands out the current app's connection and, finding it torn down, rebuilds it. It
+        // knows only the current app, so the tap must be on that app's tile: on another tile (or the
+        // Add app tile) it would restart an app the user did not tap. `aw.g()` names the current app.
         val currentConnection = sdkManagerClass.methods.singleOrNull { method ->
             !method.isStaticMethod() && method.parameterTypes.isEmpty() &&
                 method.returnType in connectionClass.interfaces
         } ?: throw PatchException("customAudioAppPatch: the SDK manager no longer hands out the connection")
+        val currentPartner = modelClass.methods.singleOrNull { method ->
+            method.isStaticMethod() && method.parameterTypes.isEmpty() && method.returnType == "Ljava/lang/String;" &&
+                method.implementation?.instructions?.any { instruction ->
+                    (instruction as? ReferenceInstruction)?.reference?.toString() == "lastConnectedAudioSdk"
+                } == true
+        } ?: throw PatchException("customAudioAppPatch: $PARTNER_MODEL no longer names the current audio app")
+        // Region 4 already checked one free local; this hook needs two.
+        if (clickFrame - 2 < 2) throw PatchException("customAudioAppPatch: row click has one free register")
         PartnerRowClickFingerprint.method.apply {
             addInstructionsWithLabels(
                 0,
                 """
                     iget-object v0, p0, Lcom/waze/sdk/u;->d:Ljava/lang/String;
-                    invoke-static { v0 }, $AUDIO_APPS->isCustom(Ljava/lang/String;)Z
+                    invoke-static { }, ${currentPartner.toSmali()}
+                    move-result-object v1
+                    invoke-static { v0, v1 }, $AUDIO_APPS->isCurrent(Ljava/lang/String;Ljava/lang/String;)Z
                     move-result v0
                     if-eqz v0, :original
                     invoke-static { }, ${sdkManagerGetter.toSmali()}

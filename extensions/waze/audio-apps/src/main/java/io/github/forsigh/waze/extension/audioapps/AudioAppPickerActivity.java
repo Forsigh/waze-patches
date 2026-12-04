@@ -30,6 +30,7 @@ import java.util.Set;
 public final class AudioAppPickerActivity extends Activity {
 
     private static final int ACCENT = Color.parseColor("#0099FF");
+    private static final String KEY_CHANGED = "changed";
 
     private boolean changed;
     private boolean night;
@@ -58,6 +59,8 @@ public final class AudioAppPickerActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // A rotation rebuilds the activity: a change made before it must still restart Waze.
+        changed = savedInstanceState != null && savedInstanceState.getBoolean(KEY_CHANGED);
         night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         final Context context = getApplicationContext();
@@ -135,10 +138,12 @@ public final class AudioAppPickerActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         root.addView(sheet, sheetParams);
 
-        // Edge-to-edge: keep the button clear of the navigation bar, and cap the sheet at 80% height.
+        // Edge-to-edge: keep the button clear of the navigation bar (at the side in landscape), and cap
+        // the sheet at 80% height.
         final int basePadding = sheet.getPaddingBottom();
         sheet.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(side, dp(12), side, basePadding + insets.getSystemWindowInsetBottom());
+            view.setPadding(side + insets.getSystemWindowInsetLeft(), dp(12),
+                    side + insets.getSystemWindowInsetRight(), basePadding + insets.getSystemWindowInsetBottom());
             return insets;
         });
         root.post(() -> {
@@ -218,6 +223,12 @@ public final class AudioAppPickerActivity extends Activity {
             changed = true;
         });
         return row;
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(KEY_CHANGED, changed);
     }
 
     /**

@@ -16,6 +16,7 @@ import android.util.Log;
 
 import java.lang.reflect.Constructor;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +43,7 @@ public final class AudioApps {
     private static final String PREFS = "forsigh_audio_apps";
     private static final String KEY_PACKAGES = "packages";
     static final String MEDIA_BROWSER_ACTION = "android.media.browse.MediaBrowserService";
+    private static final Map<String, Object> ENTRIES = new HashMap<>();
 
     private AudioApps() {
     }
@@ -113,6 +115,11 @@ public final class AudioApps {
         }
     }
 
+    /** Whether a tap on this tile is a tap on the picked app Waze is connected to right now. */
+    public static boolean isCurrent(String tapped, String current) {
+        return tapped != null && tapped.equals(current) && !ADD_ENTRY.equals(tapped) && isCustom(tapped);
+    }
+
     static String labelOf(Context context, String packageName) {
         try {
             PackageManager pm = context.getPackageManager();
@@ -137,13 +144,28 @@ public final class AudioApps {
                 if (!isInstalled(context, packageName)) {
                     continue;
                 }
-                map.put(packageName, newEntry(packageName, labelOf(context, packageName),
+                map.put(packageName, entry(packageName, labelOf(context, packageName),
                         "https://play.google.com/store/apps/details?id=" + packageName));
             }
-            map.put(ADD_ENTRY, newEntry(ADD_ENTRY, Texts.addTile(), ""));
+            map.put(ADD_ENTRY, entry(ADD_ENTRY, Texts.addTile(), ""));
         } catch (Throwable t) {
             Log.w(TAG, "Could not add the audio apps to Waze's partner list", t);
         }
+    }
+
+    /**
+     * One entry per package for the whole process. Each new entry asks Waze's server for an icon it
+     * does not have, and the list is rebuilt every time the panel shows. Only called under Waze's
+     * partner model lock, like the map itself.
+     */
+    private static Object entry(String packageName, String appName, String installUrl)
+            throws ReflectiveOperationException {
+        Object entry = ENTRIES.get(packageName);
+        if (entry == null) {
+            entry = newEntry(packageName, appName, installUrl);
+            ENTRIES.put(packageName, entry);
+        }
+        return entry;
     }
 
     /** Waze's partner entry (com.waze.sdk.av on 5.29). Its constructor is package-private, hence reflection. */
