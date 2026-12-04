@@ -173,7 +173,10 @@ internal fun nativeSyncBlock(entries: Map<String, Boolean>, symbols: ConfigSymbo
 
 /** Registers a Boolean key that has to reach the native config store, not just the Java getter. */
 internal fun recordNativeBoolean(prefix: String, value: Boolean, vararg keys: String) {
-    keys.forEach { Overrides.nativeBooleans[it] = value }
+    keys.forEach {
+        Overrides.nativeBooleans[it] = value
+        Overrides.owners.getOrPut(prefix) { mutableSetOf() } += it
+    }
     println("${prefix}Native: native config writes = ${keys.joinToString()}")
 }
 
@@ -204,7 +207,10 @@ internal fun nativeLongSyncBlock(entries: Map<String, Long>, symbols: ConfigSymb
 
 /** Registers Long keys that have to reach the native config store with an absolute value. */
 internal fun recordNativeLong(prefix: String, vararg entries: Pair<String, Long>) {
-    entries.forEach { (key, value) -> Overrides.nativeLongs[key] = value }
+    entries.forEach { (key, value) ->
+        Overrides.nativeLongs[key] = value
+        Overrides.owners.getOrPut(prefix) { mutableSetOf() } += key
+    }
     println("${prefix}NativeLong: absolute native writes = ${entries.joinToString { it.first }}")
 }
 
