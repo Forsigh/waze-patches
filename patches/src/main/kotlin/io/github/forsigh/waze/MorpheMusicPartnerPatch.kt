@@ -20,6 +20,9 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_EXPERIMENTAL
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_528
+import app.morphe.patcher.patch.BytecodePatchContext
 import org.w3c.dom.Element
 
 /**
@@ -168,20 +171,33 @@ val morpheMusicPartnerPatch = bytecodePatch(
     description = "Lets Morphe YouTube Music and stock YouTube Music play through Waze's audio player.",
     default = true,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE)
+    compatibleWith(COMPATIBILITY_WAZE_528)
     category("Audio & Partners")
 
     dependsOn(morpheMusicSupportPatch)
     // The flags recorded below need the emitter patch in the build; ticking this row alone must
     // still produce an APK carrying them (same contract as every other override).
     dependsOn(configOverridesPatch)
+    execute { registerMusicPartner(require529 = false) }
+}
 
-    execute {
+/**
+ * Shared body of the two audio-partner rows. The 5.28 and 5.29 builds register partners through
+ * completely different models, and a row pinned to one build must not carry the other's code:
+ * `require529 = true` makes the 5.29 row fail loudly when the partner model is absent, instead of
+ * silently falling back to the SdkConfiguration appends that no longer exist.
+ */
+private fun BytecodePatchContext.registerMusicPartner(require529: Boolean) {
         // 5.29 replaced SdkConfiguration with the obfuscated com.waze.sdk.aw model; register there
         // and skip the array appends below, which no longer have a class to attach to.
-        if (registerPartners529(PARTNER_ENTRIES, PARTNER_SCOPE)) {
+        if (require529) {
+            if (!registerPartners529(PARTNER_ENTRIES, PARTNER_SCOPE)) {
+                throw PatchException(
+                    "morpheMusicPartnerPatch: this row is pinned to 5.29, but the build has no 5.29 partner model (aw.h) - refusing to write 5.28 appends into it",
+                )
+            }
             println("morpheMusicPartnerPatch: ${PARTNER_ENTRIES.size} partners registered on the 5.29 model")
-            return@execute
+            return
         }
 
         // The append runs after Waze's own null checks on the four server arrays: at cold start they
@@ -352,5 +368,17 @@ val morpheMusicPartnerPatch = bytecodePatch(
             "CONFIG_VALUE_AUDIO_EXTENSION_SDK_FEATURE_ENABLED",
             "CONFIG_VALUE_AUDIO_EXTENSION_SDK_ON",
         )
-    }
+}
+
+@Suppress("unused")
+val morpheMusicPartnerPatch529 = bytecodePatch(
+    name = "YouTube Music as a Waze audio partner (5.29)",
+    description = "Same row, built for Waze 5.29's partner model - pinned to 5.29 so it can never be applied to a build that still uses SdkConfiguration.",
+    default = true,
+) {
+    compatibleWith(COMPATIBILITY_WAZE_EXPERIMENTAL)
+    category("Audio & Partners")
+
+    dependsOn(morpheMusicSupportPatch)
+    execute { registerMusicPartner(require529 = true) }
 }
