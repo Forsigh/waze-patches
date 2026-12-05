@@ -443,35 +443,6 @@
       ]
     },
     {
-      "name": "Car alerts as notifications",
-      "description": "Shows car alerts as notifications.",
-      "default": false,
-      "category": "Android Auto",
-      "dependencies": [
-        "BytecodePatch"
-      ],
-      "compatiblePackages": [
-        {
-          "packageName": "com.waze",
-          "name": "Waze",
-          "description": null,
-          "apkFileType": "APKM",
-          "appIconColor": "#33CCFF",
-          "signatures": null,
-          "targets": [
-            {
-              "version": "5.28.4.900",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
       "name": "Car map zoom",
       "description": "Zooms the map on the car screen.",
       "default": false,
