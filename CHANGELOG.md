@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.30.70] (2026-12-05)
+
+One bundle, both Waze builds: **5.28.4.900 stays the recommended target, 5.29.0.0 is offered as
+experimental beside it.** No more choosing between two bundles to get both.
+
+- **5.28 support restored inside the same bundle.** The rows are still anchored on 5.29, but every
+  one of them was probed row by row against a clean 5.28.4.900 APK and applies there: 38 rows on
+  5.28, 38 on 5.29, one version-specific row skipped on each side.
+- **Fixed: the 5.29 partner path hijacked 5.28.** `hasPartnerModel529()` checked only for the class
+  `Lcom/waze/sdk/aw;`, and 5.28 ships a class of that name for something else, so every 5.28 patch
+  run died at "no method in Lcom/waze/sdk/aw; reads the partner input list". The check now requires
+  the partner input list `aw.h` to actually be read inside a method, which is what 5.29 added and
+  5.28 does not have. With that, the audio rows fall through to their 5.28 `SdkConfiguration` path
+  again.
+- **"Car alerts as notifications" is back, pinned to 5.28.** 5.29 removed
+  `CONFIG_VALUE_CAR_LIB_ALERTS_USING_NOTIFICATION`, so the row is declared for 5.28 only and is
+  skipped, with a reason, on 5.29. It was dropped from the 5.29-only bundles; it was never broken on
+  the build it was written for.
+- Verified: 0.30.70 applies 38/38 selectable rows on both 5.28.4.900 and 5.29.0.0, `rc=0`, with the
+  one expected `Skipping ... incompatible` line per version. 5.28 has the bundle from 0.30.67's row
+  set; 5.29 keeps the dev.7 row set.
+
 ## [0.30.69-dev.7] (2026-12-05)
 
 A row that forces a config key this build does not declare now fails the patch run instead of

@@ -23,15 +23,15 @@ KingInstaller as a fallback).
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.69-dev.7](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.7)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;38 patches total
+> **[v0.30.70](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.70)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;39 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;38 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;39 patches</summary>
 <br>
 
 **🎯 Supported versions:**
 
-| 🧪&nbsp;5.29.0.0 |
-| :---: |
+| 5.28.4.900 | 🧪&nbsp;5.29.0.0 |
+| :---: | :---: |
 
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|
@@ -43,6 +43,7 @@ KingInstaller as a fallback).
 | **🧪 Bigger alert pins** | Grows the alert pins on the map, phone and car screen alike. | • Pin size |
 | **🧪 Brief voice guidance** | Shorter spoken directions. |  |
 | **🧪 Cameras & hazards** | Shows every camera and road hazard, with switches for the extra kinds. | • Average-speed zones<br>• Camera chime below the limit<br>• The other camera types<br>• Crosswalk hazards |
+| **Car alerts as notifications** | Shows car alerts as notifications. |  |
 | **🧪 Car map zoom** | Zooms the map on the car screen. | • Car map zoom |
 | **🧪 Car trip screen text** | Adds arrival time and time left to the car trip bar. |  |
 | **🧪 Change Waze icon** | Reaper artwork, the stock ghost in any colour, or your own image (square PNG/JPG/WebP, 432x432 recommended, 192x192 minimum). | • Icon<br>• Ghost background<br>• Custom image |

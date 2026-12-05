@@ -2,6 +2,7 @@ package io.github.forsigh.waze
 
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
+import com.android.tools.smali.dexlib2.AccessFlags
 
 /**
  * Builders for the smali blocks injected into Waze's typed config getters.
@@ -137,11 +138,19 @@ internal fun BytecodePatchContext.configSymbols(): ConfigSymbols {
             "configSymbols: ConfigManager has no static field of its own type - the singleton " +
                 "cannot be located, refusing to emit a helper that would not link"
         )
+    // The setter is the public method Waze's own settings screen calls. 5.28 also carries private
+    // synthetic lambdas with the same parameter list (lambda$setConfigValueLong$0(c, J)), and a
+    // plain first-match picked one of those: the emitted `invoke-virtual` then failed verification
+    // on 5.28 with "can't be used on private method", crashing the app on launch. Match on the
+    // shape AND on being a real public method, so the same block links on both builds.
     fun setter(parameters: List<String>): String = manager.methods
         .firstOrNull { method ->
-            method.returnType == "V" && method.parameterTypes.map { it.toString() } == parameters
+            method.returnType == "V" &&
+                method.parameterTypes.map { it.toString() } == parameters &&
+                (method.accessFlags and (AccessFlags.PRIVATE.value or AccessFlags.SYNTHETIC.value)) == 0 &&
+                !method.name.startsWith("lambda$")
         }?.name
-        ?: throw PatchException("configSymbols: no setter with parameters $parameters on ConfigManager")
+        ?: throw PatchException("configSymbols: no public setter with parameters $parameters on ConfigManager")
 
     return ConfigSymbols(
         instanceField = instanceField,

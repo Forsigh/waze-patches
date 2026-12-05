@@ -19,18 +19,19 @@ object WazeConstants {
         // redirects the user to the correct download page.
         apkFileType = ApkFileType.APKM,
         appIconColor = 0x33CCFF,
-        // One version per release, on purpose. A bundle is verified against exactly one Waze
-        // build, and the Manager's version column is the only thing that stops someone pointing a
-        // new bundle at an old APK. This line moves only after the whole row set has been re-checked
-        // on the new build - 0.30.69-dev.7: 38/38 selectable rows apply on 5.29.0.0, 0 broken branch
-        // targets, config keys verified in the dex.
-        // When a new Waze version is verified, cut a new bundle and move this line with it - never
-        // widen the list to cover builds nobody tested.
+        // Two versions, one bundle - and the difference between them is a flag, not a promise.
+        //
+        // 5.28.4.900 is the target that has been in users' hands for weeks (it shipped as 0.30.67
+        // and earlier); it stays unflagged, so the Manager offers it as the recommended version.
+        // 5.29.0.0 is flagged experimental: every row applies on it and the build was soaked on an
+        // emulator, but no physical device has run this exact bundle yet.
+        //
+        // Both targets are declared on purpose. Every row in this bundle applies to both APKs -
+        // probed row by row on a clean 5.28.4.900 base, not assumed - so the one version column can
+        // legitimately list both. Adding a third version without that probe is how a bundle starts
+        // advertising builds it can only half-patch.
         targets = listOf(
-            // Experimental on purpose: this bundle runs on Waze 5.29, which has not been through a
-            // physical-device release cycle yet. Flagging the target (not the release) is what makes
-            // Morphe Manager label the 5.29 entry experimental in the version picker, so a user
-            // choosing between 5.28 (stable, bundle 0.30.67) and 5.29 sees which one is which.
+            AppTarget(version = "5.28.4.900"),
             AppTarget(version = "5.29.0.0", isExperimental = true),
         ),
     )

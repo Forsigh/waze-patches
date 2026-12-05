@@ -43,8 +43,23 @@ private const val AT_CTOR = "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/St
  */
 private const val SCOPE_PARTNER_TESTED = 0x10000000
 
-/** True when this build carries the 5.29 partner model. */
-internal fun BytecodePatchContext.hasPartnerModel529() = runCatching { mutableClassDefBy(AW) }.isSuccess
+/**
+ * True when this build carries the 5.29 partner model.
+ *
+ * The `aw` name alone is not enough: 5.28 already ships a `Lcom/waze/sdk/aw;` of its own, so a
+ * plain class-presence check sent 5.28 builds down the 5.29 path and aborted them. The model is
+ * identified by the partner input list (`aw.h`) being read inside a method, which is what the
+ * registration hooks.
+ */
+internal fun BytecodePatchContext.hasPartnerModel529(): Boolean {
+    val aw = runCatching { mutableClassDefBy(AW) }.getOrNull() ?: return false
+    return aw.methods.any { method ->
+        method.implementation?.instructions?.any { instruction ->
+            (instruction as? ReferenceInstruction)?.reference?.toString()
+                ?.contains("$AW->h:Ljava/util/List;") == true
+        } == true
+    }
+}
 
 /**
  * Registers [partners] (package to display name) on 5.29's `aw.h` list, with the given scope.
