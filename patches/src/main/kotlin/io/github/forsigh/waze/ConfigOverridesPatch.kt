@@ -166,8 +166,23 @@ val configOverridesPatch = bytecodePatch(
         // Per row: what actually reached the build. The individual rows print what they asked for,
         // and this is the line that says whether the build got it - a row whose key this Waze
         // version dropped is visible here instead of only in the aggregate skip list.
+        //
+        // A row whose every key is gone is a version mismatch, not a partial: it would install,
+        // report "Applied", and change nothing. Fail the build instead, so a dead row is a loud
+        // error at patch time rather than a field report months later.
+        //
+        // The `manifest` line is machine-readable on purpose: the dex audit compares it with the
+        // injected getters, and without it the audit has to guess which optional rows were on for
+        // this build (an option that is off is not a missing key).
         Overrides.owners.toSortedMap().forEach { (id, keys) ->
             val missing = keys.filter { it in skipped }.sorted()
+            if (missing.size == keys.size && keys.isNotEmpty()) {
+                throw PatchException(
+                    "configOverridesPatch: row '$id' forces ${keys.size} config key(s) and none of " +
+                        "them exist on this build (${keys.sorted().joinToString()}) - the row would " +
+                        "apply and do nothing. Repoint it at this version's key or disable it."
+                )
+            }
             if (missing.isEmpty()) {
                 println("configOverridesPatch: $id -> ${keys.size}/${keys.size} key(s) written")
             } else {
@@ -176,6 +191,7 @@ val configOverridesPatch = bytecodePatch(
                         "written, ${missing.size} absent on this build: $missing"
                 )
             }
+            println("configOverridesPatch: manifest $id -> ${keys.sorted().joinToString(",")}")
         }
         if (skipped.isNotEmpty()) {
             println("configOverridesPatch: skipped ${skipped.size} key(s) absent on this build: ${skipped.sorted()}")

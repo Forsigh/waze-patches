@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.30.69-dev.7] (2026-12-05)
+
+A row that forces a config key this build does not declare now fails the patch run instead of
+installing and changing nothing. No row behaviour changed for builds where the keys exist.
+
+- **Config overrides fail loudly when a row goes dead.** `configOverridesPatch` already skipped keys
+  missing from `ConfigValues` (that is what stopped the 5.25.90.900 `NoSuchFieldError`), but a row
+  whose *entire* key set had been dropped still reported `Applied` and did nothing. Any row that
+  reaches the override registry with zero surviving keys now throws
+  `PatchException: row '<id>' forces N config key(s) and none of them exist on this build`,
+  naming the row and the keys. Partial matches still apply and still log what was missing.
+- **Per-row key manifest.** Every row now emits
+  `configOverridesPatch: manifest <id> -> KEY1,KEY2,...` in addition to the `n/n written` line.
+  That is what the dex audit compares against: an optional row that is off contributes no keys, so
+  an audit that reads the sources alone reports false holes (it reported four on dev.6 that were
+  options nobody had enabled).
+- Verified on 5.29.0.0 dev.7: 38 rows applied, 0 failed, all 33 recorded config keys present as
+  injected force-return stanzas in the getters.
+
 ## [0.30.69-dev.6] (2026-12-04)
 
 Launch crash fixed, reproduced and verified on an Android 15 emulator.
