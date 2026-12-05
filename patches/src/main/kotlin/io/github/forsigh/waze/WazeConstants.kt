@@ -21,8 +21,9 @@ object WazeConstants {
         appIconColor = 0x33CCFF,
         // One version per release, on purpose. A bundle is verified against exactly one Waze
         // build, and the Manager's version column is the only thing that stops someone pointing a
-        // new bundle at an old APK. 0.30.64 is the stable for 5.27.90.900 (versionCode 1030751):
-        // 36/36 rows apply, 0 broken branch targets, 0 out-of-frame registers.
+        // new bundle at an old APK. This line moves only after the whole row set has been re-checked
+        // on the new build - 0.30.69-dev.7: 38/38 selectable rows apply on 5.29.0.0, 0 broken branch
+        // targets, config keys verified in the dex.
         // When a new Waze version is verified, cut a new bundle and move this line with it - never
         // widen the list to cover builds nobody tested.
         targets = listOf(

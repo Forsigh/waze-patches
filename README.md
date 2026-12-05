@@ -23,14 +23,14 @@ KingInstaller as a fallback).
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.67](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.67)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;38 patches total
+> **[v0.30.69-dev.7](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.7)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;39 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;38 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;39 patches</summary>
 <br>
 
 **🎯 Supported versions:**
 
-| 5.28.4.900 |
+| 5.29.0.0 |
 | :---: |
 
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
@@ -57,6 +57,7 @@ KingInstaller as a fallback).
 | **Launch screen background colour** | Colour behind the Waze logo while the app starts. #00000000 makes it transparent. | • Background colour<br>• Custom colour |
 | **Live drive sharing** | Adds the hidden share-your-drive link. |  |
 | **New alert icons** | Uses Waze's newer alert icons. |  |
+| **🧪 No duplicate car alerts** | Keeps alerts on the map only, without the car alert card. |  |
 | **No usage stats** | Stops Waze building, storing and uploading usage statistics, and turns off its background thread-responsiveness monitors. Driving, reports and alerts are unaffected. |  |
 | **Picture-in-picture** | Floats Waze in a 9:16 window every time you leave it. Known issues: touch does not work on the floating window, and the UI does not scale down. |  |
 | **Remove ads** | Removes ads. | • Block beacon popups |
@@ -73,6 +74,8 @@ KingInstaller as a fallback).
 | **UI Themes** | Chrome colour themes, picked separately for light and dark mode. Stock leaves each mode untouched. | • Light theme<br>• Dark theme |
 | **Unlock driver moods** | Unlocks all moods on the device. | • Keep my mood after a restart |
 | **YouTube Music as a Waze audio partner** | Lets Morphe YouTube Music and stock YouTube Music play through Waze's audio player. |  |
+
+🧪 = experimental: verified to apply, not yet proven on the road.
 
 </details>
 

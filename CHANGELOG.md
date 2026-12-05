@@ -42,10 +42,11 @@ and signed, installed on API 35 `google_apis_ps16k` (arm64 translation); three c
 each time, empty crash buffer, 462,993 methods scanned with 0 broken branch targets. A control build
 without this row also launches clean, so the crash is attributable to this row alone.
 
-> **Dev builds withdrawn (2026-12-04).** The 0.30.69-dev.* builds for Waze 5.29 crash on launch on
-> some devices and are no longer served. Use **0.30.67** for Waze 5.28.4.900 — it is what this
-> source now points at. The dev releases stay visible on the Releases page marked as prereleases so
-> nobody has to guess where they went; do not install them.
+> **Dev builds withdrawn (2026-12-04, superseded by dev.7).** The 0.30.69-dev.0 to dev.5 builds
+> crashed on launch and were pulled from the served channel. The crash was a `ClassCastException` in
+> the new alert-icon row and is fixed from dev.6 onward. dev.7 is re-verified on an API 35 emulator
+> (3 cold starts, 4-minute soak, 0 FATAL/ANR, live map) but has **not** been retested on a physical
+> device. **0.30.67** remains the stable for 5.28.4.900.
 
 ## [0.30.67](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.67) (2026-11-27)
 
