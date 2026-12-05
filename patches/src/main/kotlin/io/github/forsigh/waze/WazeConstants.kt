@@ -27,7 +27,11 @@ object WazeConstants {
         // When a new Waze version is verified, cut a new bundle and move this line with it - never
         // widen the list to cover builds nobody tested.
         targets = listOf(
-            AppTarget(version = "5.29.0.0"),
+            // Experimental on purpose: this bundle runs on Waze 5.29, which has not been through a
+            // physical-device release cycle yet. Flagging the target (not the release) is what makes
+            // Morphe Manager label the 5.29 entry experimental in the version picker, so a user
+            // choosing between 5.28 (stable, bundle 0.30.67) and 5.29 sees which one is which.
+            AppTarget(version = "5.29.0.0", isExperimental = true),
         ),
     )
 
