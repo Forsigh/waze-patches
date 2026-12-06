@@ -20,8 +20,6 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_EXPERIMENTAL
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_528
 import app.morphe.patcher.patch.BytecodePatchContext
 import org.w3c.dom.Element
 
@@ -171,7 +169,7 @@ val morpheMusicPartnerPatch = bytecodePatch(
     description = "Lets Morphe YouTube Music and stock YouTube Music play through Waze's audio player.",
     default = true,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE_528)
+    compatibleWith(COMPATIBILITY_WAZE)
     category("Audio & Partners")
 
     dependsOn(morpheMusicSupportPatch)
@@ -373,17 +371,4 @@ private fun BytecodePatchContext.registerMusicPartner(require529: Boolean) {
             "CONFIG_VALUE_AUDIO_EXTENSION_SDK_FEATURE_ENABLED",
             "CONFIG_VALUE_AUDIO_EXTENSION_SDK_ON",
         )
-}
-
-@Suppress("unused")
-val morpheMusicPartnerPatch529 = bytecodePatch(
-    name = "YouTube Music as a Waze audio partner (5.29)",
-    description = "Same row, built for Waze 5.29's partner model - pinned to 5.29 so it can never be applied to a build that still uses SdkConfiguration.",
-    default = true,
-) {
-    compatibleWith(COMPATIBILITY_WAZE_EXPERIMENTAL)
-    category("Audio & Partners")
-
-    dependsOn(morpheMusicSupportPatch)
-    execute { registerMusicPartner(require529 = true) }
 }

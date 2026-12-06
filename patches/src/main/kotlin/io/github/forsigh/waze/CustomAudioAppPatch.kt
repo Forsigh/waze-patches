@@ -21,8 +21,6 @@ import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_EXPERIMENTAL
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_528
 import app.morphe.patcher.patch.BytecodePatchContext
 import org.w3c.dom.Element
 
@@ -211,7 +209,7 @@ val customAudioAppPatch = bytecodePatch(
         "ship Waze's SDK. It only needs a media browser service, like Android Auto. Default: BitChord.",
     default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE_528)
+    compatibleWith(COMPATIBILITY_WAZE)
     category("Audio & Partners")
     dependsOn(audioAppVisibilityPatch)
     dependsOn(configOverridesPatch)
@@ -602,24 +600,4 @@ private fun BytecodePatchContext.registerCustomAudioApp(require529: Boolean) {
         println("customAudioAppPatch: $packageName registers without the Waze SDK callback")
 
         // endregion
-}
-
-@Suppress("unused")
-val customAudioAppPatch529 = bytecodePatch(
-    name = "Any audio app as a Waze audio partner (5.29)",
-    description = "Same row, built for Waze 5.29's partner model - pinned to 5.29 so it can never be applied to a build that still uses SdkConfiguration.",
-    default = false,
-) {
-    compatibleWith(COMPATIBILITY_WAZE_EXPERIMENTAL)
-    category("Audio & Partners")
-
-    dependsOn(audioAppVisibilityPatch)
-    dependsOn(configOverridesPatch)
-
-    // Same gear-icon options as the 5.28 row: without these two the picker shows no settings for
-    // this row, and registerCustomAudioApp reads null package/name and dies.
-    audioAppPackageOption()
-    audioAppNameOption()
-
-    execute { registerCustomAudioApp(require529 = true) }
 }
