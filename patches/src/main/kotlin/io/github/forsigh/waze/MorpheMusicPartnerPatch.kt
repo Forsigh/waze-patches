@@ -198,6 +198,11 @@ private fun BytecodePatchContext.registerMusicPartner(require529: Boolean) {
             }
             println("morpheMusicPartnerPatch: ${PARTNER_ENTRIES.size} partners registered on the 5.29 model")
             return
+        } else if (registerPartners529(PARTNER_ENTRIES, PARTNER_SCOPE)) {
+            // The plain row is declared for 5.28, but a stale selection or a Manager that ignores
+            // per-row targets must not turn into a dead build: if this APK has the 5.29 model, use it.
+            println("morpheMusicPartnerPatch: 5.29 model found, registering there")
+            return
         }
 
         // The append runs after Waze's own null checks on the four server arrays: at cold start they

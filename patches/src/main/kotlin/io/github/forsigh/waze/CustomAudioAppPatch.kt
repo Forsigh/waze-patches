@@ -241,6 +241,9 @@ private fun BytecodePatchContext.registerCustomAudioApp(require529: Boolean) {
             }
             println("customAudioAppPatch: $packageName registered on the 5.29 partner model")
             return
+        } else if (registerPartners529(listOf(packageName to appName), SCOPE_AUDIO)) {
+            println("customAudioAppPatch: 5.29 partner model found, registering $packageName there")
+            return
         }
 
         // region 1: append the package to the arrays Waze turns into partner entries.
@@ -605,12 +608,18 @@ private fun BytecodePatchContext.registerCustomAudioApp(require529: Boolean) {
 val customAudioAppPatch529 = bytecodePatch(
     name = "Any audio app as a Waze audio partner (5.29)",
     description = "Same row, built for Waze 5.29's partner model - pinned to 5.29 so it can never be applied to a build that still uses SdkConfiguration.",
-    default = true,
+    default = false,
 ) {
     compatibleWith(COMPATIBILITY_WAZE_EXPERIMENTAL)
     category("Audio & Partners")
 
     dependsOn(audioAppVisibilityPatch)
     dependsOn(configOverridesPatch)
+
+    // Same gear-icon options as the 5.28 row: without these two the picker shows no settings for
+    // this row, and registerCustomAudioApp reads null package/name and dies.
+    audioAppPackageOption()
+    audioAppNameOption()
+
     execute { registerCustomAudioApp(require529 = true) }
 }

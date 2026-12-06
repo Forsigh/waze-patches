@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.30.71",
+  "version": "0.30.72",
   "patches": [
     {
       "name": "Accept AARE as car host",
@@ -283,7 +283,7 @@
     {
       "name": "Any audio app as a Waze audio partner (5.29)",
       "description": "Same row, built for Waze 5.29's partner model - pinned to 5.29 so it can never be applied to a build that still uses SdkConfiguration.",
-      "default": true,
+      "default": false,
       "category": "Audio & Partners",
       "dependencies": [
         "ResourcePatch",
@@ -308,7 +308,26 @@
           ]
         }
       ],
-      "options": []
+      "options": [
+        {
+          "key": "audioApp",
+          "title": "Audio app package name",
+          "description": "Package of the app Waze should offer. It must expose a media browser service, the same one Android Auto uses (BitChord, myspoti and other media clients do).",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "com.music.bitchord",
+          "values": null
+        },
+        {
+          "key": "audioAppName",
+          "title": "Audio app name",
+          "description": "Name Waze shows for that app.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "BitChord",
+          "values": null
+        }
+      ]
     },
     {
       "name": "Auto zoom",
