@@ -32,6 +32,7 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
  */
 private const val AW = "Lcom/waze/sdk/aw;"
 private const val AT = "Lcom/waze/sdk/at;"
+private const val AV = "Lcom/waze/sdk/av;"
 private const val AT_CTOR = "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)V"
 
 /**
@@ -131,6 +132,51 @@ internal fun BytecodePatchContext.registerPartners529(partners: List<Pair<String
     println(
         "partner registration 5.29: ${partners.size} partner(s) appended in ${q.name}() " +
             "(${partners.joinToString { it.first }})"
+    )
+
+    // q() writes the map and the scopes preference, but the screen the user opens is built by
+    // h(Context, boolean), which re-filters every entry: ConfigManager.y(), the audio-extension
+    // SDK flag, t(scope, package), and av.g(context). The scopes preference proves our entries are
+    // in the map, yet the list still came back without them on a real device. Append them to the
+    // returned list, after the filter, so the row does what its name says.
+    val visibleList = aw.methods.firstOrNull { method ->
+        method.name == "h" &&
+            method.parameterTypes.map { it.toString() } == listOf("Landroid/content/Context;", "Z") &&
+            method.returnType == "Ljava/util/List;"
+    } ?: throw PatchException(
+        "partner registration 5.29: no h(Context, boolean) list builder in $AW - refusing to guess"
+    )
+    val listBody = visibleList.implementation
+        ?: throw PatchException("partner registration 5.29: ${visibleList.name}() has no body")
+    if (listBody.registerCount < 8) throw PatchException(
+        "partner registration 5.29: ${visibleList.name}() has only ${listBody.registerCount} " +
+            "registers, appending needs 8 (v1 list, v5/v6 scratch)"
+    )
+    val listInstructions = listBody.instructions.toList()
+    val returnIndex = listInstructions.indexOfLast { it.opcode == Opcode.RETURN_OBJECT }
+    if (returnIndex <= 0 || listInstructions[returnIndex - 1].opcode != Opcode.MONITOR_EXIT) {
+        throw PatchException(
+            "partner registration 5.29: ${visibleList.name}() no longer ends in monitor-exit + " +
+                "return-object - refusing to guess where the list is returned"
+        )
+    }
+    val append = buildString {
+        partners.forEachIndexed { index, (packageName, _) ->
+            append("const-string v5, \"$packageName\"\n\n")
+            append("invoke-static {v5}, $AW->c(Ljava/lang/String;)$AV\n\n")
+            append("move-result-object v5\n\n")
+            append("if-eqz v5, :skip_$index\n\n")
+            append("invoke-virtual {v1, v5}, Ljava/util/ArrayList;->contains(Ljava/lang/Object;)Z\n\n")
+            append("move-result v6\n\n")
+            append("if-eqz v6, :skip_$index\n\n")
+            append("invoke-virtual {v1, v5}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z\n\n")
+            append(":skip_$index\n\n")
+        }
+    }
+    visibleList.addInstructions(returnIndex - 1, append.trimEnd())
+    println(
+        "partner registration 5.29: ${partners.size} partner(s) appended to ${visibleList.name}() " +
+            "output (bypassing the visibility filter)"
     )
     return true
 }
