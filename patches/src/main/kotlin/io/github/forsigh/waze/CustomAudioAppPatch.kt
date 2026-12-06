@@ -229,7 +229,7 @@ private fun BytecodePatchContext.registerCustomAudioApp(require529: Boolean) {
         val packageName = audioAppPackageOption.value!!
         val appName = audioAppNameOption.value!!
 
-        // 0.30.74b hotfix. The 5.29 partner registration in this line writes 5.28 shapes into the
+        // Hotfix in 0.30.74.1. The 5.29 partner registration in this line writes 5.28 shapes into the
         // obfuscated aw/av model, and the verifier rejects the class the Android Auto screen loads:
         // "VerifyError ... com.waze.sdk.aw.h(Context, boolean)" - the app dies on the car screen and
         // Waze's own dark-mode choice looks dead. 0.30.75 carries the rewrite; until then these rows
@@ -237,7 +237,7 @@ private fun BytecodePatchContext.registerCustomAudioApp(require529: Boolean) {
         if (hasPartnerModel529()) {
             println(
                 "customAudioAppPatch: 5.29 partner model present - audio-partner row stood down " +
-                    "(0.30.74b hotfix; the 5.29 registration is fixed in 0.30.75)",
+                    "(hotfix; the real 5.29 registration lands in 0.30.75)",
             )
             return
         }
