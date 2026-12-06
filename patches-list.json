@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.30.73",
+  "version": "0.30.74",
   "patches": [
     {
       "name": "Accept AARE as car host",
@@ -20,16 +20,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -56,16 +56,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -203,16 +203,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -250,58 +250,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
-            }
-          ]
-        }
-      ],
-      "options": [
-        {
-          "key": "audioApp",
-          "title": "Audio app package name",
-          "description": "Package of the app Waze should offer. It must expose a media browser service, the same one Android Auto uses (BitChord, myspoti and other media clients do).",
-          "required": true,
-          "type": "kotlin.String",
-          "default": "com.music.bitchord",
-          "values": null
-        },
-        {
-          "key": "audioAppName",
-          "title": "Audio app name",
-          "description": "Name Waze shows for that app.",
-          "required": true,
-          "type": "kotlin.String",
-          "default": "BitChord",
-          "values": null
-        }
-      ]
-    },
-    {
-      "name": "Any audio app as a Waze audio partner (5.29)",
-      "description": "Same row, built for Waze 5.29's partner model - pinned to 5.29 so it can never be applied to a build that still uses SdkConfiguration.",
-      "default": false,
-      "category": "Audio & Partners",
-      "dependencies": [
-        "ResourcePatch",
-        "BytecodePatch"
-      ],
-      "compatiblePackages": [
-        {
-          "packageName": "com.waze",
-          "name": "Waze",
-          "description": null,
-          "apkFileType": "APKM",
-          "appIconColor": "#33CCFF",
-          "signatures": null,
-          "targets": [
+            },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -347,16 +305,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -397,16 +355,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -449,16 +407,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -485,16 +443,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -587,16 +545,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -638,16 +596,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -672,16 +630,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -740,16 +698,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -776,16 +734,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -812,16 +770,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -865,16 +823,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -901,16 +859,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -947,16 +905,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1007,16 +965,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1041,16 +999,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1102,16 +1060,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1136,16 +1094,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1172,7 +1130,7 @@
             {
               "version": "5.29.0.0",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1199,16 +1157,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1236,16 +1194,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1272,16 +1230,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1318,16 +1276,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1352,16 +1310,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1396,16 +1354,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1445,16 +1403,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1479,16 +1437,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1515,16 +1473,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1551,16 +1509,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1628,16 +1586,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1704,16 +1662,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1811,16 +1769,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1847,16 +1805,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1915,16 +1873,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
             },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1962,38 +1920,16 @@
           "signatures": null,
           "targets": [
             {
-              "version": "5.28.4.900",
+              "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
               "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "YouTube Music as a Waze audio partner (5.29)",
-      "description": "Same row, built for Waze 5.29's partner model - pinned to 5.29 so it can never be applied to a build that still uses SdkConfiguration.",
-      "default": true,
-      "category": "Audio & Partners",
-      "dependencies": [
-        "ResourcePatch"
-      ],
-      "compatiblePackages": [
-        {
-          "packageName": "com.waze",
-          "name": "Waze",
-          "description": null,
-          "apkFileType": "APKM",
-          "appIconColor": "#33CCFF",
-          "signatures": null,
-          "targets": [
+            },
             {
-              "version": "5.29.0.0",
+              "version": "5.28.4.900",
               "versionCodes": null,
-              "isExperimental": true,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }

@@ -4,7 +4,7 @@ import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_EXPERIMENTAL
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_529
 
 /**
  * No car alert card (opt-in, default off).
@@ -33,7 +33,7 @@ val noCarAlertCardPatch = bytecodePatch(
     description = "Keeps alerts on the map only, without the car alert card.",
     default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE_EXPERIMENTAL)
+    compatibleWith(COMPATIBILITY_WAZE_529)
     category("Android Auto")
 
     execute {

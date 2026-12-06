@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.30.74] (2026-12-06)
+
+**5.29.0.0 is a normal target now, and the audio rows stopped being twins.**
+
+- **Nothing is experimental any more.** 5.29.0.0 is listed first and 5.28.4.900 right after it, both
+  without the flag, so nobody has to turn on *Pre-release patches* and *Experimental app versions* to
+  see the newer build. Both keep 38 rows; the only single-build rows are `Car alerts as notifications`
+  on 5.28 and `No duplicate car alerts` on 5.29.
+- **One audio-partner row per feature again.** The `(5.29)` twins are gone: the row detects which
+  partner model the APK carries and registers there - `aw.h` with the `h()` append on 5.29,
+  `SdkConfiguration` on 5.28. Two rows for one feature meant people could enable both and get the
+  registration twice; now there is nothing to double.
+- 39 patches in the bundle, 38 selectable per build.
+- Verified: the audio row and the YouTube Music row each apply `rc=0` on 5.28.4.900 and on 5.29.0.0,
+  with the 5.29 runs logging `appended to h() output`.
+
 ## [0.30.73] (2026-12-06)
 
 The audio-partner rows on 5.29 now fill the list the screen actually reads.
