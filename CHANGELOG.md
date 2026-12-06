@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.30.74b] (2026-12-06)
+## [0.30.74.1] (2026-12-06)
 
 **Hotfix: the audio-partner rows no longer break 5.29 builds, which is what made Waze's dark mode
 look dead on Android Auto.**
