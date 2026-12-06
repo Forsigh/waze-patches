@@ -15,7 +15,7 @@ For Android Auto visibility, install with Morphe Manager's **Install as Play Sto
 KingInstaller as a fallback).
 
 > GPLv3 · Not affiliated with Waze. Targets the Waze versions in the patch list below.
-> Twenty-three rows are **off by default** - *Allow high refresh rate*, *Disable Play Store updates*,
+> Thirty-one rows are **off by default** - *Allow high refresh rate*, *Disable Play Store updates*,
 > *Skip sign-in*, *Theme*, *AMOLED Dark Mode For UI*, *Bigger speedometer & limit sign*, *Change Waze icon*,
 > *Rename app*, *Launch screen background colour*, *Hide recent destinations*, the four **Android Auto**
 > rows, the seven **Experimental** rows, and *Report speed limit* and *Speed-limit sign style*.
@@ -32,6 +32,11 @@ KingInstaller as a fallback).
 
 | 5.28.4.900 | 🧪&nbsp;5.29.0.0 |
 | :---: | :---: |
+
+**5.28.4.900 is the recommended target.** 5.29.0.0 is experimental: it only shows up in Morphe
+Manager once *Pre-release patches* and then *Experimental app versions* are enabled on this source.
+Rows that need different code on each build exist twice, once per version, and each one refuses the
+build it was not written for.
 
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|

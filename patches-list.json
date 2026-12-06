@@ -1920,40 +1920,7 @@
               "isExperimental": false,
               "minSdk": null,
               "description": null
-            }
-          ]
-        }
-      ],
-      "options": [
-        {
-          "key": "keepMood",
-          "title": "Keep my mood after a restart",
-          "description": "Puts the mood you picked back when Waze starts again.",
-          "required": false,
-          "type": "kotlin.Boolean",
-          "default": false,
-          "values": null
-        }
-      ]
-    },
-    {
-      "name": "YouTube Music as a Waze audio partner",
-      "description": "Lets Morphe YouTube Music and stock YouTube Music play through Waze's audio player.",
-      "default": true,
-      "category": "Audio & Partners",
-      "dependencies": [
-        "ResourcePatch",
-        "BytecodePatch"
-      ],
-      "compatiblePackages": [
-        {
-          "packageName": "com.waze",
-          "name": "Waze",
-          "description": null,
-          "apkFileType": "APKM",
-          "appIconColor": "#33CCFF",
-          "signatures": null,
-          "targets": [
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,

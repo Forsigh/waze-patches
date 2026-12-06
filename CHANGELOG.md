@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.30.73] (2026-12-06)
+
+The audio-partner rows on 5.29 now fill the list the screen actually reads.
+
+- **Why the list stayed empty.** Registration was not the problem: on a real phone the scopes
+  preference carried `com.music.bitchord` = `0x10200000` and `com.google.android.apps.youtube.music`
+  = `0x10200001`, both with the partner-tested bit. The audio screen does not read that map, it calls
+  `aw.h(Context, boolean)`, which rebuilds the list and re-filters every entry - the config gate, the
+  audio-extension flag, `t(scope, package)` and `av.g(context)`. Our entries passed the map and died
+  in that filter.
+- **The row appends after the filter.** Each partner is looked up with `aw.c(package)` - the same map
+  the scopes came from - and added to the list `h()` is about to return, skipped when it is already
+  there. The 5.29 twin and the plain audio row both do it.
+- Verified: both rows patch `rc=0`, `1 partner(s) appended to h() output` and
+  `2 partner(s) appended to h() output`; the patched 5.29 build installs and launches on the API 35
+  AVD with an empty crash buffer and no `VerifyError`/`IllegalAccessError`/`NoSuchMethodError`.
+  The dex carries the block inside `h(Context, boolean)`, checked with `dexdump`.
+- Still open: the partner screen on a device that has BitChord and YouTube Music installed.
+
+## [0.30.72] (2026-12-06)
+
+Two fixes on the 5.29 audio rows, both from a real patch run that failed.
+
+- **The 5.29 row has its gear icon back.** Splitting the row into per-build twins dropped its
+  `audioApp` and `audioAppName` option declarations, so the Manager had nothing to put behind a gear
+  and the body had no values to read. Both keys are declared again; `options-create` lists them on
+  both audio rows.
+- **A mislabelled APK can no longer kill the run.** The plain 5.28 row was applied to a 5.29 APK and
+  died at `Could not find class: Lcom/waze/sdk/SdkConfiguration;`. It now registers through the 5.29
+  partner model when the APK has it, and only the 5.29 twin keeps the hard refusal.
+- Verified: plain row on 5.29, twin on 5.29, plain on 5.28 all `rc=0`; twin forced onto 5.28 aborts
+  with the pinned-version message.
+
+## [0.30.71] (2026-12-05)
+
+Rows that need different bytecode now ship as different rows, in the same bundle and under the same
+version number.
+
+- **Two audio-partner rows, one per build.** `Any audio app as a Waze audio partner` and
+  `YouTube Music as a Waze audio partner` keep the 5.28 `SdkConfiguration` path; the `(5.29)` twins
+  require the `aw.h` partner model and throw when it is missing instead of writing 5.28 appends into
+  a build that cannot take them. `Car alerts as notifications` (5.28) and `No duplicate car alerts`
+  (5.29) stay single, pinned rows.
+- 41 rows in the bundle, 38 selectable on each version, three exclusive per side. Each version's
+  selection skips the other's rows with `incompatible with com.waze <version>`.
+- Verified: full row set on each APK `rc=0`; forcing either twin onto the wrong build aborts with an
+  explicit exception.
+
 ## [0.30.70] (2026-12-05)
 
 One bundle, both Waze builds: **5.28.4.900 stays the recommended target, 5.29.0.0 is offered as
