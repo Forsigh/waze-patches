@@ -106,13 +106,23 @@ final class Texts {
     private static volatile long unitsReadAt;
     private static volatile Method unitsGetter;
     private static volatile boolean unitsBroken;
+    /** The Radarmod sheet's unit choice: {@link #UNITS_WAZE}, {@link #UNITS_METRIC} or {@link #UNITS_IMPERIAL}. */
+    static volatile int unitChoice;
+    static final int UNITS_WAZE = 0;
+    static final int UNITS_METRIC = 1;
+    static final int UNITS_IMPERIAL = 2;
 
     /**
      * Whether Waze shows imperial units: Waze's own units helper (`sharedui.utils.f.c()` on 5.29, a
      * static getter returning the METRIC/IMPERIAL enum, found by shape). Re-read every 30 s so a change
-     * in Waze's settings shows up; metric when it cannot be read.
+     * in Waze's settings shows up; metric when it cannot be read. A unit picked in the Radarmod
+     * sheet wins over Waze's.
      */
     static boolean imperial() {
+        int choice = unitChoice;
+        if (choice != UNITS_WAZE) {
+            return choice == UNITS_IMPERIAL;
+        }
         long now = System.currentTimeMillis();
         if (unitsBroken || now - unitsReadAt < 30_000) {
             return imperial;
@@ -237,6 +247,19 @@ final class Texts {
 
     static String onOff(boolean on) {
         return t(on ? "on" : "off");
+    }
+
+    static String unitsTitle() {
+        return t("units_title");
+    }
+
+    static String unitsCaption() {
+        return t("units_caption");
+    }
+
+    /** Chip label of a unit choice: "Waze", "km/h" or "mph". */
+    static String unitChoiceLabel(int choice) {
+        return choice == UNITS_METRIC ? t("u_kmh") : choice == UNITS_IMPERIAL ? t("u_mph") : "Waze";
     }
 
     // endregion

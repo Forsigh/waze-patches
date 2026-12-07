@@ -11,7 +11,7 @@ import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_529
  * the feed switch; Alert distances adds its own entry.
  *
  * Data: Radarbot's public CloudFront mirror of the radars_v3 feed (one ';'-separated record file
- * per country, every byte shifted by +0x10 - undone in the extension). 35+ countries share one
+ * per country, every byte shifted by +0x10 - undone in the extension). 170+ countries share one
  * record layout; ETag-conditional refresh on every Waze start, forced full download past seven days,
  * automatic loading of countries entered mid-drive. Nothing is bundled in the patch: phones fetch at
  * runtime.
@@ -21,7 +21,7 @@ private const val ALERT_DISTANCES = "Lio/github/forsigh/waze/extension/alertdist
 @Suppress("unused")
 val radarbotConnectPatch = bytecodePatch(
     name = "Connect Waze to Radarbot",
-    description = "Loads Radarbot's country speed-camera databases (35+ countries, refreshed weekly and " +
+    description = "Loads Radarbot's country speed-camera databases (170+ countries, refreshed weekly and " +
         "when entering a new country) and shows a card about 1 km before each fixed camera: type, " +
         "limit, your speed, reliability and distance left. Switch in Settings > Mod settings > " +
         "Radarmod. Works on its own; pair with Alert distances for alert priorities and distances.",

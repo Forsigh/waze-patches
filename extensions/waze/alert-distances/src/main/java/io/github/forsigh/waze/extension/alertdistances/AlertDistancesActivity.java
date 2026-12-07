@@ -43,6 +43,7 @@ public final class AlertDistancesActivity extends Activity {
     private final TextView[] levelViews = new TextView[3];
     private final TextView[] priorityViews = new TextView[AlertDistances.PRIORITIES.length];
     private final TextView[] radarsViews = new TextView[2];
+    private final TextView[] unitsViews = new TextView[3];
     private final TextView[] refreshViews = new TextView[AlertDistances.REFRESH_CHOICES.length];
     private final TextView[] valueViews = new TextView[AlertDistances.KEYS.length];
     private final TextView[] captionViews = new TextView[AlertDistances.KEYS.length];
@@ -127,6 +128,7 @@ public final class AlertDistancesActivity extends Activity {
 
         if (radarbot) {
             sheet.addView(radarsSection());
+            sheet.addView(unitsSection());
         } else {
             addDistances(sheet);
         }
@@ -259,6 +261,50 @@ public final class AlertDistancesActivity extends Activity {
         section.addView(chips);
         refreshRadars();
         return section;
+    }
+
+    /** "Units": Waze's own setting, km/h or mph for the cards and distances; takes effect at once. */
+    private View unitsSection() {
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(0, 0, 0, dp(12));
+        section.addView(text(Texts.unitsTitle(), 17, textColor(), false));
+        TextView caption = text(Texts.unitsCaption(), 13, mutedColor(), false);
+        caption.setPadding(0, 0, 0, dp(10));
+        section.addView(caption);
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < unitsViews.length; i++) {
+            final int choice = i; // Texts.UNITS_WAZE, _METRIC, _IMPERIAL
+            TextView chip = text(Texts.unitChoiceLabel(choice), 15, textColor(), true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(16), 0, dp(16), 0);
+            chip.setOnClickListener(v -> {
+                Radars.setUnits(getApplicationContext(), choice);
+                refreshUnits();
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+            if (i > 0) {
+                params.leftMargin = dp(8);
+            }
+            chips.addView(chip, params);
+            unitsViews[i] = chip;
+        }
+        section.addView(chips);
+        refreshUnits();
+        return section;
+    }
+
+    private void refreshUnits() {
+        int choice = Radars.units(getApplicationContext());
+        for (int i = 0; i < unitsViews.length; i++) {
+            boolean lit = i == choice;
+            GradientDrawable shape = new GradientDrawable();
+            shape.setCornerRadius(dp(20));
+            shape.setColor(lit ? ACCENT : neutralColor());
+            unitsViews[i].setBackground(shape);
+            unitsViews[i].setTextColor(lit ? Color.WHITE : textColor());
+        }
     }
 
     private void refreshRadars() {
