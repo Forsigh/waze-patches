@@ -19,7 +19,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_529
 import org.w3c.dom.Element
 
 /**
@@ -276,7 +276,7 @@ val customAudioAppPatch = bytecodePatch(
         "browser service, like Android Auto.",
     default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE)
+    compatibleWith(COMPATIBILITY_WAZE_529)
     category("Audio & Partners")
     dependsOn(audioAppVisibilityPatch)
     dependsOn(configOverridesPatch)
