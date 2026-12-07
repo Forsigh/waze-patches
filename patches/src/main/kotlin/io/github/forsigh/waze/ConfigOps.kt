@@ -3,6 +3,9 @@ package io.github.forsigh.waze
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
 import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
 /**
  * Builders for the smali blocks injected into Waze's typed config getters.
@@ -38,10 +41,20 @@ internal fun forceBoolean(prefix: String, entries: Map<String, Boolean>): String
     }
 }
 
-/** smali block force-returning a Long per key. Injected into the Long getter. */
-internal fun forceLong(prefix: String, entries: Map<String, Long>): String {
+/**
+ * smali block force-returning a Long per key. Injected into the Long getter. [delegates] (see
+ * [Overrides.longDelegates]) are asked first, in the same short-forward-branch shape.
+ */
+internal fun forceLong(prefix: String, entries: Map<String, Long>, delegates: List<String> = emptyList()): String {
     val keys = entries.keys.toList()
     return buildString {
+        delegates.forEachIndexed { i, delegate ->
+            append("invoke-static {p0}, $delegate\n")
+            append("move-result-object v0\n")
+            append("if-eqz v0, :${prefix}_d$i\n")
+            append("return-object v0\n")
+            append(":${prefix}_d$i\n")
+        }
         keys.forEachIndexed { i, key ->
             val value = entries.getValue(key)
             // const-wide/16 carries a signed 16-bit literal, /32 a signed 32-bit one; anything
@@ -120,24 +133,49 @@ internal fun recordString(patchId: String, vararg entries: Pair<String, String>)
  * (`setConfigValueBool` -> `q`, `setConfigValueLong` -> `s`, `setConfigValueString` -> `t`), so a
  * literal reference links fine at patch time and throws `NoSuchMethodError` on the device.
  *
- * Resolution is by shape, not by name: the singleton is the static field typed as ConfigManager,
- * and each setter is the one method carrying that key type. Works on 5.28 and 5.29 alike.
+ * Resolution is by shape, not by name, and each setter is the one method carrying that key type.
+ * The singleton is the static field typed as ConfigManager, but only where the class itself assigns
+ * it (5.28's `getInstance()` does). 5.29 still declares that field and never writes it - the
+ * instance comes from the DI container through a static no-argument getter instead - so reading
+ * the field there gives null forever and every native write silently skips. Works on 5.28 and 5.29.
  */
 internal data class ConfigSymbols(
-    val instanceField: String,
+    /** Static field holding the singleton, when the class assigns one; null otherwise. */
+    val instanceField: String?,
+    /** Static no-argument method returning the singleton, used when there is no assigned field. */
+    val instanceGetter: String?,
     val boolSetter: String,
     val longSetter: String,
     val stringSetter: String,
-)
+) {
+    /** smali loading the ConfigManager instance into [register] (possibly null on 5.28). */
+    fun loadInstance(register: String): String = if (instanceField != null) {
+        "sget-object $register, Lcom/waze/ConfigManager;->$instanceField:Lcom/waze/ConfigManager;"
+    } else {
+        "invoke-static {}, Lcom/waze/ConfigManager;->$instanceGetter()Lcom/waze/ConfigManager;\n" +
+            "move-result-object $register"
+    }
+}
 
 internal fun BytecodePatchContext.configSymbols(): ConfigSymbols {
     val manager = mutableClassDefBy("Lcom/waze/ConfigManager;")
+    val assigned = manager.methods.flatMap { method ->
+        method.implementation?.instructions?.mapNotNull { instruction ->
+            if (instruction.opcode != Opcode.SPUT_OBJECT) return@mapNotNull null
+            val field = (instruction as ReferenceInstruction).reference as FieldReference
+            field.name.takeIf { field.definingClass == manager.type && field.type == manager.type }
+        }.orEmpty()
+    }.toSet()
     val instanceField = manager.staticFields
-        .firstOrNull { it.type == "Lcom/waze/ConfigManager;" }?.name
-        ?: throw PatchException(
-            "configSymbols: ConfigManager has no static field of its own type - the singleton " +
-                "cannot be located, refusing to emit a helper that would not link"
-        )
+        .firstOrNull { it.type == "Lcom/waze/ConfigManager;" && it.name in assigned }?.name
+    val instanceGetter = if (instanceField != null) null else manager.methods.firstOrNull { method ->
+        AccessFlags.STATIC.isSet(method.accessFlags) && method.parameterTypes.isEmpty() &&
+            method.returnType == "Lcom/waze/ConfigManager;"
+    }?.name
+    if (instanceField == null && instanceGetter == null) throw PatchException(
+        "configSymbols: ConfigManager has neither an assigned singleton field nor a static getter - " +
+            "the instance cannot be located, refusing to emit a helper that would not link"
+    )
     // The setter is the public method Waze's own settings screen calls. 5.28 also carries private
     // synthetic lambdas with the same parameter list (lambda$setConfigValueLong$0(c, J)), and a
     // plain first-match picked one of those: the emitted `invoke-virtual` then failed verification
@@ -154,6 +192,7 @@ internal fun BytecodePatchContext.configSymbols(): ConfigSymbols {
 
     return ConfigSymbols(
         instanceField = instanceField,
+        instanceGetter = instanceGetter,
         boolSetter = setter(listOf("Lcom/waze/config/b;", "Z")),
         longSetter = setter(listOf("Lcom/waze/config/c;", "J")),
         stringSetter = setter(listOf("Lcom/waze/config/d;", "Ljava/lang/String;")),
@@ -164,15 +203,16 @@ internal fun BytecodePatchContext.configSymbols(): ConfigSymbols {
  * Body of the static helper that pushes [entries] into Waze's native config store, by calling the
  * same setter Waze's own settings screen uses. Written once per sync hook, never per key.
  *
- * The singleton static field is checked first: the sync callbacks also fire before the native layer
- * is up, and the setter throws there.
+ * The instance is checked first: on 5.28 the sync callbacks also fire before the singleton exists,
+ * and the setter throws there. Each key is null-checked before use (a missing key ends the block);
+ * that check was inverted until now (`if-nez`), so every helper returned before its first write.
  */
 internal fun nativeSyncBlock(entries: Map<String, Boolean>, symbols: ConfigSymbols): String = buildString {
-    appendLine("sget-object v0, Lcom/waze/ConfigManager;->${symbols.instanceField}:Lcom/waze/ConfigManager;")
+    appendLine(symbols.loadInstance("v0"))
     appendLine("if-eqz v0, :native_done")
     entries.forEach { (key, value) ->
         appendLine("sget-object v1, Lcom/waze/config/ConfigValues;->$key:Lcom/waze/config/b;")
-        appendLine("if-nez v1, :native_done")
+        appendLine("if-eqz v1, :native_done")
         appendLine("const/4 v2, ${if (value) 1 else 0}")
         appendLine("invoke-virtual {v0, v1, v2}, Lcom/waze/ConfigManager;->${symbols.boolSetter}(Lcom/waze/config/b;Z)V")
     }
@@ -200,11 +240,11 @@ internal fun recordNativeBoolean(prefix: String, value: Boolean, vararg keys: St
  * Registers: v0 = ConfigManager, v1 = key, v2/v3 = value.
  */
 internal fun nativeLongSyncBlock(entries: Map<String, Long>, symbols: ConfigSymbols): String = buildString {
-    appendLine("sget-object v0, Lcom/waze/ConfigManager;->${symbols.instanceField}:Lcom/waze/ConfigManager;")
+    appendLine(symbols.loadInstance("v0"))
     appendLine("if-eqz v0, :nlong_done")
     entries.forEach { (key, value) ->
         appendLine("sget-object v1, Lcom/waze/config/ConfigValues;->$key:Lcom/waze/config/c;")
-        appendLine("if-nez v1, :nlong_done")
+        appendLine("if-eqz v1, :nlong_done")
         val load = if (value in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) "const-wide/32 v2, $value"
                    else "const-wide v2, ${value}L"
         appendLine(load)
@@ -225,11 +265,11 @@ internal fun recordNativeLong(prefix: String, vararg entries: Pair<String, Long>
 
 /** smali block writing String keys into the native config store. v0 = ConfigManager, v1 = key, v2 = value. */
 internal fun nativeStringSyncBlock(entries: Map<String, String>, symbols: ConfigSymbols): String = buildString {
-    appendLine("sget-object v0, Lcom/waze/ConfigManager;->${symbols.instanceField}:Lcom/waze/ConfigManager;")
+    appendLine(symbols.loadInstance("v0"))
     appendLine("if-eqz v0, :nstr_done")
     entries.forEach { (key, value) ->
         appendLine("sget-object v1, Lcom/waze/config/ConfigValues;->$key:Lcom/waze/config/d;")
-        appendLine("if-nez v1, :nstr_done")
+        appendLine("if-eqz v1, :nstr_done")
         appendLine("const-string v2, \"${value.replace("\"", "\\\"")}\"")
         appendLine("invoke-virtual {v0, v1, v2}, Lcom/waze/ConfigManager;->${symbols.stringSetter}(Lcom/waze/config/d;Ljava/lang/String;)V")
     }
