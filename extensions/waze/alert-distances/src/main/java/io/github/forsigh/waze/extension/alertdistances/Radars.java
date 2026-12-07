@@ -70,6 +70,8 @@ public final class Radars {
     private static final double LATERAL_M = 45;
     /** Half-angle of the "ahead" cone. */
     private static final double CONE_DEG = 30;
+    /** Feeds whose limits are in mph: UK, US, Isle of Man, Jersey, Puerto Rico, Bahamas, Belize. */
+    private static final List<String> MPH_COUNTRIES = java.util.Arrays.asList("gb", "us", "im", "je", "pr", "bs", "bz");
 
     /**
      * Coarse country bounding boxes (minLat maxLat minLon maxLon) - one entry per country
@@ -435,10 +437,10 @@ public final class Radars {
                 String lim = f[4].trim();
                 if (lim.matches("\\d{1,3}")) {
                     int v = Integer.parseInt(lim);
-                    // Great Britain and the United States store limits in miles per hour (the US
-                    // file is full of 25/35/45/55); every other country, Ireland and Canada
-                    // included, stores km/h like the cards' internal unit.
-                    if (("gb".equals(cc) || "us".equals(cc)) && v > 0) {
+                    // Countries whose road signs are in miles per hour store limits in mph (the US
+                    // file is full of 25/35/45/55, Jersey's 20/30/40); every other country, Ireland
+                    // and Canada included, stores km/h like the cards' internal unit.
+                    if (MPH_COUNTRIES.contains(cc) && v > 0) {
                         v = (int) Math.round(v * 1.60934);
                     }
                     if (v > 0 && v <= 200) limit = v;
