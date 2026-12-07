@@ -40,10 +40,11 @@
     },
     {
       "name": "Alert distances",
-      "description": "How early alerts sound, plus a speed-bump switch and per-alert distances. Pick a level; Standard changes nothing.",
+      "description": "How early alerts sound, plus a speed-bump switch and per-alert distances. On 5.29 they can be changed inside Waze (Settings > Mod settings > Alert distances); the nearest alert gets the banner, except a priority type (police by default), so early alerts do not block each other, and the banner names the other alert; new reports arrive sooner (checked every 30 s instead of 2 min). The options here are the starting values. On 5.28 the options are applied as they are; Standard changes nothing.",
       "default": false,
       "category": "Map & Alerts",
       "dependencies": [
+        "BytecodePatch",
         "BytecodePatch"
       ],
       "compatiblePackages": [
@@ -76,7 +77,7 @@
         {
           "key": "level",
           "title": "Alert distance level",
-          "description": "Moderate warns about 1.5x earlier, Heavier about 2.5x. Standard writes Waze's own numbers back, i.e. changes nothing.",
+          "description": "Starting level, changeable inside Waze on 5.29. Moderate warns about 1.5x earlier, Heavier about 2.5x. Standard keeps Waze's own numbers.",
           "required": false,
           "type": "kotlin.String",
           "default": "Moderate",
@@ -180,6 +181,15 @@
           "key": "cameras",
           "title": "Speed cameras - all types",
           "description": "0 = keep the preset. In most countries Waze uses this one distance for every camera type; set it if camera alerts do not move.",
+          "required": false,
+          "type": "kotlin.Int",
+          "default": 0,
+          "values": null
+        },
+        {
+          "key": "zones",
+          "title": "Enforcement zones",
+          "description": "5.29 only. 0 = keep the preset. Where Waze announces a zone instead of a camera (France and similar countries), how far ahead the zone is announced. Waze's own is about 600 m.",
           "required": false,
           "type": "kotlin.Int",
           "default": 0,
