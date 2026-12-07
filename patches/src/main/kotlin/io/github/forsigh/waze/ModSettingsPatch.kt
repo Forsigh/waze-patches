@@ -58,8 +58,8 @@ private val modSettingsSheetPatch = resourcePatch {
 
 /**
  * The "Mod settings" entry of Waze's main settings page, right below Voice & sound: a row with its own
- * icon, like Voice & sound, opening a page that holds the Alert distances row, which opens its sheet.
- * Not a row of its own: Alert distances depends on it.
+ * icon, like Voice & sound, opening a page that holds one row per applied mod row (Alert distances,
+ * Radarmod), each opening its sheet. Not a row of its own: those rows depend on it.
  *
  * 5.29 only: on 5.28 (told apart by [hasPartnerModel529], the check the audio-partner rows use) it
  * changes nothing, and Alert distances keeps its fixed, patch-time values there.
@@ -221,6 +221,20 @@ private fun BytecodePatchContext.requireConstructor(type: String, parameters: Li
     mutableClassDefBy(type).methods.firstOrNull {
         it.name == "<init>" && it.parameterTypes.map(CharSequence::toString) == parameters
     } ?: throw PatchException("modSettingsPatch: $type no longer takes $parameters")
+}
+
+/**
+ * Makes the extension's `[name]()` stub return true: the Mod settings page lists a row's entry only
+ * once the row that owns it is applied.
+ */
+internal fun BytecodePatchContext.enableModFeature(name: String) {
+    mutableClassDefBy(ALERT_DISTANCES_EXT).replaceStub(
+        name, 1,
+        """
+            const/4 v0, 0x1
+            return v0
+        """,
+    )
 }
 
 /**

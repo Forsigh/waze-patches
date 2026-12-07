@@ -106,6 +106,7 @@ val policeAlertDistancePatch = bytecodePatch(
             applyFixedDistances(chosen, wanted, bumps ?: false)
             return@execute
         }
+        enableModFeature("alertDistancesOn")
         val defaults = "$chosen;${wanted.joinToString(",")}"
 
         val extension = mutableClassDefBy(ALERT_DISTANCES)

@@ -691,6 +691,35 @@
       ]
     },
     {
+      "name": "Connect Waze to Radarbot",
+      "description": "Loads Radarbot's country speed-camera databases (35+ countries, refreshed weekly and when entering a new country) and shows a card about 1 km before each fixed camera: type, limit, your speed, reliability and distance left. Switch in Settings > Mod settings > Radarmod. Works on its own; pair with Alert distances for alert priorities and distances.",
+      "default": false,
+      "category": "Map & Alerts",
+      "dependencies": [
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.waze",
+          "name": "Waze",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#33CCFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "5.29.0.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Disable Play Store updates",
       "description": "Stops the Play Store updating Waze.",
       "default": false,

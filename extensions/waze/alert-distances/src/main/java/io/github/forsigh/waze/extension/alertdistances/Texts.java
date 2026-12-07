@@ -12,7 +12,7 @@ import java.util.Locale;
  * Every visible string and number, in Waze's language and units. The language is the one Waze's own
  * screens use (the app's resource configuration, which follows the system or per-app language); the
  * texts come from {@link Strings}. Units follow Waze's own setting (Settings > General > Units), read
- * from Waze at runtime: imperial shows feet and miles. Digits stay Latin, as in Waze's map.
+ * from Waze at runtime: imperial shows feet, miles and mph. Digits stay Latin, as in Waze's map.
  */
 final class Texts {
 
@@ -184,6 +184,15 @@ final class Texts {
         return (decimal(1.5).indexOf(',') >= 0 ? miles.replace('.', ',') : miles) + " " + t("u_mi");
     }
 
+    /** A km/h value in Waze's speed unit. */
+    static int speed(int kmh) {
+        return imperial() ? (int) Math.round(kmh / 1.609344) : kmh;
+    }
+
+    static String speedUnit() {
+        return t(imperial() ? "u_mph" : "u_kmh");
+    }
+
     // endregion
 
     // region settings entries
@@ -199,6 +208,35 @@ final class Texts {
 
     static String subtitle() {
         return t("ad_subtitle");
+    }
+
+    /** The Radarbot row, and its sheet's title: a product name, the same in every language. */
+    static String radarmenuTitle() {
+        return "Radarmod";
+    }
+
+    static String radarmenuSubtitle() {
+        return t("rb_row_sub");
+    }
+
+    static String radarSheetSubtitle() {
+        return t("rb_subtitle");
+    }
+
+    // endregion
+
+    // region radarmod sheet
+
+    static String radarsTitle() {
+        return t("radars_title");
+    }
+
+    static String radarsCaption() {
+        return t("radars_caption");
+    }
+
+    static String onOff(boolean on) {
+        return t(on ? "on" : "off");
     }
 
     // endregion
@@ -316,6 +354,29 @@ final class Texts {
             }
         }
         return f(nearer ? "also" : "next", what + " · " + distance(meters));
+    }
+
+    // endregion
+
+    // region camera card
+
+    /** The card's title for a Radarbot camera type letter; null or unknown: a fixed camera. */
+    static String cameraTitle(String type) {
+        if (type == null) return t("cam_generic");
+        switch (type) {
+            case "S": return t("cam_red");
+            case "SC": return t("cam_section");
+            case "U": return t("cam_urban");
+            default: return t("cam_fixed");
+        }
+    }
+
+    static String sourceRadarbot() {
+        return t("src_rb");
+    }
+
+    static String reliability(boolean precise) {
+        return f("reliability", t(precise ? "rel_high" : "rel_medium"));
     }
 
     // endregion

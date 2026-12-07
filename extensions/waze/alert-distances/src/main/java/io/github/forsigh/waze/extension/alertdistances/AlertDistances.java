@@ -93,6 +93,7 @@ public final class AlertDistances {
     }
 
     static final String ROW_ID = "forsigh_alert_distances";
+    static final String ROW_ID_RADARBOT = "forsigh_radarbot";
     private static final String PAGE_ID = "forsigh_mod_settings";
     /** Waze's main settings page, and the Voice & sound entry the section goes below. */
     private static final String MAIN_PAGE_ID = "settings_main";
@@ -875,10 +876,33 @@ public final class AlertDistances {
         return null;
     }
 
+    /** True once the Alert distances patch is applied. Body written by the patch. */
+    private static boolean alertDistancesOn() {
+        return false;
+    }
+
+    /** True once the Connect Waze to Radarbot patch is applied. Body written by the patch. */
+    private static boolean radarbotOn() {
+        return false;
+    }
+
+    /**
+     * Entry point of the "Connect Waze to Radarbot" row (Waze's launch and every config sync): starts
+     * the camera feed and its card. Touches nothing of Alert distances, whose stubs stay unwritten
+     * when that row is not applied.
+     */
+    public static void connectRadarbot() {
+        try {
+            Radars.start(appContext());
+        } catch (Throwable t) {
+            Log.w(TAG, "connectRadarbot failed", t);
+        }
+    }
+
     /**
      * Settings page hook: Waze is building a page from its rows. On the main page the Mod settings
-     * entry goes right after Voice & sound: a page of its own, holding the Alert distances row.
-     * Returns the list to use; never throws.
+     * entry goes right after Voice & sound: a page of its own, holding one row per mod row applied
+     * (Alert distances, Radarmod). Returns the list to use; never throws.
      */
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static List children(String pageId, List rows) {
@@ -887,9 +911,17 @@ public final class AlertDistances {
         }
         try {
             Context context = appContext();
-            String subtitle = context == null ? null : Texts.levelLabel(load(context).level);
             List entries = new ArrayList();
-            entries.add(newRow(ROW_ID, Texts.rowTitle(), subtitle));
+            if (alertDistancesOn()) {
+                String subtitle = context == null ? null : Texts.levelLabel(load(context).level);
+                entries.add(newRow(ROW_ID, Texts.rowTitle(), subtitle));
+            }
+            if (radarbotOn()) {
+                entries.add(newRow(ROW_ID_RADARBOT, Texts.radarmenuTitle(), Texts.radarmenuSubtitle()));
+            }
+            if (entries.isEmpty()) {
+                return rows;
+            }
             List result = new ArrayList(rows);
             int at = -1;
             for (int i = 0; i < result.size(); i++) {
@@ -915,7 +947,9 @@ public final class AlertDistances {
         if (view == null) {
             return;
         }
-        if (!ROW_ID.equals(view.getTag())) {
+        Object tag = view.getTag();
+        final boolean radarbot = ROW_ID_RADARBOT.equals(tag);
+        if (!radarbot && !ROW_ID.equals(tag)) {
             return;
         }
         view.setOnClickListener(v -> {
@@ -926,6 +960,9 @@ public final class AlertDistances {
                         & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
                 intent.putExtra(AlertDistancesActivity.EXTRA_NIGHT,
                         uiMode == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+                if (radarbot) {
+                    intent.putExtra(AlertDistancesActivity.EXTRA_MENU, AlertDistancesActivity.MENU_RADARBOT);
+                }
                 if (!(v.getContext() instanceof android.app.Activity)) {
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 }

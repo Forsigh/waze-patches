@@ -19,12 +19,17 @@ import android.widget.TextView;
 
 /**
  * A bottom sheet in Waze's own look: a level selector, then one row per alert type with its distance
- * and minus/plus buttons. Every change is saved and written into Waze at once. Declared in the
+ * and minus/plus buttons. Every change is saved and written into Waze at once. With
+ * {@link #MENU_RADARBOT} it is the Radarmod sheet instead: the Radarbot camera switch. Declared in the
  * manifest by the patch. Colours are Waze's: panel #202124 in the dark, white in the light, accent
  * #0099FF.
  */
 public final class AlertDistancesActivity extends Activity {
 
+    /** Intent extra picking the menu; absent shows the alert-distances sheet. */
+    public static final String EXTRA_MENU = "menu";
+    /** The Radarmod sheet: the Radarbot camera switch. */
+    public static final String MENU_RADARBOT = "radarbot";
     /** Intent extra: Waze's own night mode where the sheet was opened (absent: the system's). */
     public static final String EXTRA_NIGHT = "night";
 
@@ -37,6 +42,7 @@ public final class AlertDistancesActivity extends Activity {
     private AlertDistances.Choice choice;
     private final TextView[] levelViews = new TextView[3];
     private final TextView[] priorityViews = new TextView[AlertDistances.PRIORITIES.length];
+    private final TextView[] radarsViews = new TextView[2];
     private final TextView[] refreshViews = new TextView[AlertDistances.REFRESH_CHOICES.length];
     private final TextView[] valueViews = new TextView[AlertDistances.KEYS.length];
     private final TextView[] captionViews = new TextView[AlertDistances.KEYS.length];
@@ -76,10 +82,15 @@ public final class AlertDistancesActivity extends Activity {
         boolean systemNight = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         night = getIntent().getBooleanExtra(EXTRA_NIGHT, systemNight);
-        final Context context = getApplicationContext();
-        choice = AlertDistances.load(context);
-        for (int i = 0; i < wazeValues.length; i++) {
-            wazeValues[i] = AlertDistances.wazeValue(context, i);
+        // The Radarmod sheet reads none of the alert distances: their stubs are only written when
+        // the Alert distances row is applied, which the Radarbot row does not need.
+        final boolean radarbot = MENU_RADARBOT.equals(getIntent().getStringExtra(EXTRA_MENU));
+        if (!radarbot) {
+            final Context context = getApplicationContext();
+            choice = AlertDistances.load(context);
+            for (int i = 0; i < wazeValues.length; i++) {
+                wazeValues[i] = AlertDistances.wazeValue(context, i);
+            }
         }
 
         getWindow().setNavigationBarColor(panelColor());
@@ -109,11 +120,56 @@ public final class AlertDistancesActivity extends Activity {
         handleParams.bottomMargin = dp(16);
         sheet.addView(handle, handleParams);
 
-        sheet.addView(text(Texts.rowTitle(), 24, textColor(), true));
-        TextView subtitle = text(Texts.subtitle(), 15, mutedColor(), false);
+        sheet.addView(text(radarbot ? Texts.radarmenuTitle() : Texts.rowTitle(), 24, textColor(), true));
+        TextView subtitle = text(radarbot ? Texts.radarSheetSubtitle() : Texts.subtitle(), 15, mutedColor(), false);
         subtitle.setPadding(0, dp(6), 0, dp(16));
         sheet.addView(subtitle);
 
+        if (radarbot) {
+            sheet.addView(radarsSection());
+        } else {
+            addDistances(sheet);
+        }
+
+        TextView done = text(Texts.done(), 17, Color.WHITE, true);
+        done.setGravity(Gravity.CENTER);
+        fitOneLine(done, 17);
+        GradientDrawable doneShape = new GradientDrawable();
+        doneShape.setColor(ACCENT);
+        doneShape.setCornerRadius(dp(28));
+        done.setBackground(doneShape);
+        done.setOnClickListener(v -> finish());
+        doneButton = done;
+        LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
+        doneParams.topMargin = dp(12);
+        sheet.addView(done, doneParams);
+
+        root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+
+        // Edge-to-edge: keep the button clear of the navigation bar, and cap the sheet at 85% height.
+        final int basePadding = sheet.getPaddingBottom();
+        sheet.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(side + insets.getSystemWindowInsetLeft(), dp(12),
+                    side + insets.getSystemWindowInsetRight(), basePadding + insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        root.post(() -> {
+            int max = (int) (root.getHeight() * 0.85f);
+            if (sheet.getHeight() > max) {
+                sheet.getLayoutParams().height = max;
+                sheet.requestLayout();
+            }
+        });
+
+        setContentView(root);
+        if (!radarbot) {
+            refresh();
+        }
+    }
+
+    /** The alert-distances sheet: levels, priority, refresh, one row per distance, restart. */
+    private void addDistances(LinearLayout sheet) {
         LinearLayout levels = new LinearLayout(this);
         levels.setOrientation(LinearLayout.HORIZONTAL);
         for (int level = 0; level < levelViews.length; level++) {
@@ -171,40 +227,50 @@ public final class AlertDistancesActivity extends Activity {
         LinearLayout.LayoutParams restartParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
         restartParams.topMargin = dp(12);
         sheet.addView(restartButton, restartParams);
+    }
 
-        TextView done = text(Texts.done(), 17, Color.WHITE, true);
-        done.setGravity(Gravity.CENTER);
-        fitOneLine(done, 17);
-        GradientDrawable doneShape = new GradientDrawable();
-        doneShape.setColor(ACCENT);
-        doneShape.setCornerRadius(dp(28));
-        done.setBackground(doneShape);
-        done.setOnClickListener(v -> finish());
-        doneButton = done;
-        LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
-        doneParams.topMargin = dp(12);
-        sheet.addView(done, doneParams);
-
-        root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
-
-        // Edge-to-edge: keep the button clear of the navigation bar, and cap the sheet at 85% height.
-        final int basePadding = sheet.getPaddingBottom();
-        sheet.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(side + insets.getSystemWindowInsetLeft(), dp(12),
-                    side + insets.getSystemWindowInsetRight(), basePadding + insets.getSystemWindowInsetBottom());
-            return insets;
-        });
-        root.post(() -> {
-            int max = (int) (root.getHeight() * 0.85f);
-            if (sheet.getHeight() > max) {
-                sheet.getLayoutParams().height = max;
-                sheet.requestLayout();
+    /** "Cameras: Radarbot database": the feed and its card, on or off; takes effect at once. */
+    private View radarsSection() {
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(0, 0, 0, dp(12));
+        section.addView(text(Texts.radarsTitle(), 17, textColor(), false));
+        TextView caption = text(Texts.radarsCaption(), 13, mutedColor(), false);
+        caption.setPadding(0, 0, 0, dp(10));
+        section.addView(caption);
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < 2; i++) {
+            final boolean value = i == 0;
+            TextView chip = text(Texts.onOff(value), 15, textColor(), true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(16), 0, dp(16), 0);
+            chip.setOnClickListener(v -> {
+                Radars.setEnabled(getApplicationContext(), value);
+                refreshRadars();
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+            if (i > 0) {
+                params.leftMargin = dp(8);
             }
-        });
+            chips.addView(chip, params);
+            radarsViews[i] = chip;
+        }
+        section.addView(chips);
+        refreshRadars();
+        return section;
+    }
 
-        setContentView(root);
-        refresh();
+    private void refreshRadars() {
+        boolean on = Radars.enabled(getApplicationContext());
+        for (int i = 0; i < radarsViews.length; i++) {
+            boolean lit = (i == 0) == on;
+            GradientDrawable shape = new GradientDrawable();
+            shape.setCornerRadius(dp(20));
+            shape.setColor(lit ? ACCENT : neutralColor());
+            radarsViews[i].setBackground(shape);
+            radarsViews[i].setTextColor(lit ? Color.WHITE : textColor());
+        }
     }
 
     /** "Priority alert": one chip per type; takes effect at once, no restart. */

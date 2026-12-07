@@ -89,6 +89,43 @@ final class Strings {
                 "et", "Kui kaugelt Waze sind hoiatab. Muudatused rakenduvad Waze'i taaskäivitamisel.",
                 "hu", "Milyen messziről figyelmeztet a Waze. A módosítások a Waze újraindítása után lépnek életbe.");
 
+        s("rb_row_sub", "Speed cameras from Radarbot",
+                "fr", "Radars de la base Radarbot", "de", "Blitzer aus Radarbot", "es", "Radares de Radarbot",
+                "it", "Autovelox da Radarbot", "pt", "Radares do Radarbot", "nl", "Flitspalen van Radarbot",
+                "pl", "Fotoradary z Radarbot", "ru", "Камеры из Radarbot", "uk", "Камери з Radarbot",
+                "tr", "Radarbot'tan radarlar", "ar", "كاميرات السرعة من Radarbot", "hi", "Radarbot से स्पीड कैमरे",
+                "id", "Kamera kecepatan dari Radarbot", "ms", "Kamera laju daripada Radarbot",
+                "th", "กล้องจับความเร็วจาก Radarbot", "vi", "Camera tốc độ từ Radarbot", "ja", "Radarbotの取締機",
+                "ko", "Radarbot 과속 카메라", "zh", "来自 Radarbot 的测速摄像头", "zh_TW", "來自 Radarbot 的測速照相",
+                "sv", "Fartkameror från Radarbot", "fi", "Nopeuskamerat Radarbotista", "et", "Kiiruskaamerad Radarbotist",
+                "hu", "Traffipaxok a Radarbotból");
+
+        s("rb_subtitle", "Fixed speed cameras from the Radarbot database, shown as a card about 1 km ahead.",
+                "fr", "Radars fixes de la base Radarbot, affichés sur une carte environ 1 km avant.",
+                "de", "Feste Blitzer aus der Radarbot-Datenbank, etwa 1 km vorher als Karte angezeigt.",
+                "es", "Radares fijos de la base de datos de Radarbot, mostrados en una tarjeta unos 1 km antes.",
+                "it", "Autovelox fissi dal database Radarbot, mostrati in una scheda circa 1 km prima.",
+                "pt", "Radares fixos do banco de dados Radarbot, mostrados em um cartão cerca de 1 km antes.",
+                "nl", "Vaste flitspalen uit de Radarbot-database, ongeveer 1 km vooraf als kaart getoond.",
+                "pl", "Stacjonarne fotoradary z bazy Radarbot, pokazywane na karcie około 1 km wcześniej.",
+                "ru", "Стационарные камеры из базы Radarbot, показываются карточкой примерно за 1 км.",
+                "uk", "Стаціонарні камери з бази Radarbot, показуються карткою приблизно за 1 км.",
+                "tr", "Radarbot veritabanındaki sabit radarlar, yaklaşık 1 km önce bir kartta gösterilir.",
+                "ar", "كاميرات السرعة الثابتة من قاعدة بيانات Radarbot، تظهر في بطاقة قبل نحو 1 كم.",
+                "hi", "Radarbot डेटाबेस के स्थिर स्पीड कैमरे, लगभग 1 किमी पहले एक कार्ड में दिखाए जाते हैं।",
+                "id", "Kamera kecepatan tetap dari database Radarbot, ditampilkan sebagai kartu sekitar 1 km sebelumnya.",
+                "ms", "Kamera laju tetap daripada pangkalan data Radarbot, dipaparkan sebagai kad kira-kira 1 km sebelum.",
+                "th", "กล้องจับความเร็วแบบติดตั้งถาวรจากฐานข้อมูล Radarbot แสดงเป็นการ์ดล่วงหน้าประมาณ 1 กม.",
+                "vi", "Camera tốc độ cố định từ cơ sở dữ liệu Radarbot, hiển thị dạng thẻ trước khoảng 1 km.",
+                "ja", "Radarbotデータベースの固定式取締機を、約1 km手前からカードで表示します。",
+                "ko", "Radarbot 데이터베이스의 고정식 과속 카메라를 약 1km 전부터 카드로 표시합니다.",
+                "zh", "来自 Radarbot 数据库的固定测速摄像头，约提前 1 公里以卡片显示。",
+                "zh_TW", "來自 Radarbot 資料庫的固定測速照相，約提前 1 公里以卡片顯示。",
+                "sv", "Fasta fartkameror från Radarbots databas, visas som ett kort cirka 1 km före.",
+                "fi", "Kiinteät nopeuskamerat Radarbotin tietokannasta, näytetään korttina noin 1 km ennen.",
+                "et", "Radarboti andmebaasi statsionaarsed kiiruskaamerad, kuvatakse kaardina umbes 1 km enne.",
+                "hu", "Fix traffipaxok a Radarbot adatbázisából, nagyjából 1 km-rel előtte kártyán megjelenítve.");
+
         // endregion
 
         // region alert distances sheet
@@ -356,6 +393,136 @@ final class Strings {
 
         // endregion
 
+        // region radarmod sheet
+
+        s("radars_title", "Cameras: Radarbot database",
+                "fr", "Radars : base Radarbot", "de", "Blitzer: Radarbot-Datenbank",
+                "es", "Radares: base de datos de Radarbot", "it", "Autovelox: database Radarbot",
+                "pt", "Radares: banco de dados Radarbot", "nl", "Flitspalen: Radarbot-database",
+                "pl", "Fotoradary: baza Radarbot", "ru", "Камеры: база Radarbot", "uk", "Камери: база Radarbot",
+                "tr", "Radarlar: Radarbot veritabanı", "ar", "الكاميرات: قاعدة بيانات Radarbot",
+                "hi", "कैमरे: Radarbot डेटाबेस", "id", "Kamera: database Radarbot",
+                "ms", "Kamera: pangkalan data Radarbot", "th", "กล้อง: ฐานข้อมูล Radarbot",
+                "vi", "Camera: cơ sở dữ liệu Radarbot", "ja", "取締機：Radarbotデータベース",
+                "ko", "카메라: Radarbot 데이터베이스", "zh", "摄像头：Radarbot 数据库", "zh_TW", "照相：Radarbot 資料庫",
+                "sv", "Kameror: Radarbots databas", "fi", "Kamerat: Radarbotin tietokanta",
+                "et", "Kaamerad: Radarboti andmebaas", "hu", "Traffipaxok: Radarbot adatbázis");
+        s("radars_caption", "Radarbot database (35+ countries), refreshed weekly and whenever a new country is entered. Position within a few metres, not guaranteed",
+                "fr", "Base Radarbot (35+ pays), mise à jour chaque semaine et dès qu'un nouveau pays est franchi. Position à quelques mètres près, non garantie",
+                "de", "Radarbot-Datenbank (35+ Länder), wöchentlich und bei jedem neuen Land aktualisiert. Position auf wenige Meter genau, ohne Gewähr",
+                "es", "Base de datos de Radarbot (35+ países), actualizada cada semana y al entrar en un país nuevo. Posición con precisión de pocos metros, no garantizada",
+                "it", "Database Radarbot (35+ paesi), aggiornato ogni settimana e quando si entra in un nuovo paese. Posizione precisa a pochi metri, non garantita",
+                "pt", "Banco de dados Radarbot (35+ países), atualizado toda semana e ao entrar em um novo país. Posição com precisão de poucos metros, sem garantia",
+                "nl", "Radarbot-database (35+ landen), wekelijks bijgewerkt en bij elk nieuw land. Positie op enkele meters nauwkeurig, niet gegarandeerd",
+                "pl", "Baza Radarbot (35+ krajów), aktualizowana co tydzień i po wjeździe do nowego kraju. Pozycja z dokładnością do kilku metrów, bez gwarancji",
+                "ru", "База Radarbot (35+ стран), обновляется еженедельно и при въезде в новую страну. Точность — несколько метров, без гарантии",
+                "uk", "База Radarbot (35+ країн), оновлюється щотижня та при в'їзді до нової країни. Точність — кілька метрів, без гарантії",
+                "tr", "Radarbot veritabanı (35+ ülke), her hafta ve yeni bir ülkeye girildiğinde güncellenir. Konum birkaç metre hassasiyetinde, garanti edilmez",
+                "ar", "قاعدة بيانات Radarbot (أكثر من 35 دولة)، تُحدَّث أسبوعيًا وعند دخول دولة جديدة. الموقع بدقة بضعة أمتار، غير مضمون",
+                "hi", "Radarbot डेटाबेस (35+ देश), हर हफ़्ते और नए देश में प्रवेश पर अपडेट। स्थिति कुछ मीटर तक सटीक, गारंटी नहीं",
+                "id", "Database Radarbot (35+ negara), diperbarui setiap minggu dan saat memasuki negara baru. Posisi akurat dalam beberapa meter, tidak dijamin",
+                "ms", "Pangkalan data Radarbot (35+ negara), dikemas kini setiap minggu dan apabila memasuki negara baharu. Kedudukan tepat dalam beberapa meter, tidak dijamin",
+                "th", "ฐานข้อมูล Radarbot (35+ ประเทศ) อัปเดตทุกสัปดาห์และเมื่อเข้าสู่ประเทศใหม่ ตำแหน่งแม่นยำในระดับไม่กี่เมตร ไม่รับประกัน",
+                "vi", "Cơ sở dữ liệu Radarbot (35+ quốc gia), cập nhật hằng tuần và khi vào quốc gia mới. Vị trí chính xác trong vài mét, không đảm bảo",
+                "ja", "Radarbotデータベース（35か国以上）。毎週、および新しい国に入ったときに更新。位置の誤差は数メートル程度で、保証はありません",
+                "ko", "Radarbot 데이터베이스(35개국 이상), 매주 및 새 국가 진입 시 업데이트. 위치는 수 미터 이내이며 보장되지 않음",
+                "zh", "Radarbot 数据库（35+ 个国家），每周更新，进入新国家时也会更新。位置精确到几米，不作保证",
+                "zh_TW", "Radarbot 資料庫（35+ 個國家），每週更新，進入新國家時也會更新。位置精確到幾公尺，不保證",
+                "sv", "Radarbots databas (35+ länder), uppdateras varje vecka och när du kommer in i ett nytt land. Position inom några meter, utan garanti",
+                "fi", "Radarbotin tietokanta (35+ maata), päivitetään viikoittain ja uuteen maahan saavuttaessa. Sijainti muutaman metrin tarkkuudella, ei taattu",
+                "et", "Radarboti andmebaas (35+ riiki), uuendatakse iga nädal ja uude riiki sisenedes. Asukoht mõne meetri täpsusega, garantiita",
+                "hu", "Radarbot adatbázis (35+ ország), hetente és új országba lépéskor frissül. A pozíció néhány méter pontos, nem garantált");
+        s("on", "On",
+                "fr", "Activés", "de", "An", "es", "Activado", "it", "Attivo", "pt", "Ativado", "nl", "Aan",
+                "pl", "Włączone", "ru", "Вкл.", "uk", "Увімк.", "tr", "Açık", "ar", "تشغيل", "hi", "चालू",
+                "id", "Aktif", "ms", "Hidup", "th", "เปิด", "vi", "Bật", "ja", "オン", "ko", "켜기",
+                "zh", "开", "zh_TW", "開", "sv", "På", "fi", "Päällä", "et", "Sees", "hu", "Be");
+        s("off", "Off",
+                "fr", "Désactivés", "de", "Aus", "es", "Desactivado", "it", "Disattivo", "pt", "Desativado",
+                "nl", "Uit", "pl", "Wyłączone", "ru", "Выкл.", "uk", "Вимк.", "tr", "Kapalı", "ar", "إيقاف",
+                "hi", "बंद", "id", "Nonaktif", "ms", "Mati", "th", "ปิด", "vi", "Tắt", "ja", "オフ", "ko", "끄기",
+                "zh", "关", "zh_TW", "關", "sv", "Av", "fi", "Pois", "et", "Väljas", "hu", "Ki");
+
+        // endregion
+
+        // region camera card
+
+        s("cam_generic", "SPEED CAMERA",
+                "fr", "RADAR", "de", "BLITZER", "es", "RADAR", "it", "AUTOVELOX", "pt", "RADAR", "nl", "FLITSPAAL",
+                "pl", "FOTORADAR", "ru", "КАМЕРА СКОРОСТИ", "uk", "КАМЕРА ШВИДКОСТІ", "tr", "HIZ RADARI",
+                "ar", "كاميرا سرعة", "hi", "स्पीड कैमरा", "id", "KAMERA KECEPATAN", "ms", "KAMERA LAJU",
+                "th", "กล้องจับความเร็ว", "vi", "CAMERA TỐC ĐỘ", "ja", "速度取締機", "ko", "과속 단속 카메라",
+                "zh", "测速摄像头", "zh_TW", "測速照相", "sv", "FARTKAMERA", "fi", "NOPEUSKAMERA",
+                "et", "KIIRUSKAAMERA", "hu", "TRAFFIPAX");
+        s("cam_fixed", "FIXED SPEED CAMERA",
+                "fr", "RADAR FIXE", "de", "FESTER BLITZER", "es", "RADAR FIJO", "it", "AUTOVELOX FISSO",
+                "pt", "RADAR FIXO", "nl", "VASTE FLITSPAAL", "pl", "FOTORADAR STACJONARNY", "ru", "СТАЦИОНАРНАЯ КАМЕРА",
+                "uk", "СТАЦІОНАРНА КАМЕРА", "tr", "SABİT RADAR", "ar", "كاميرا سرعة ثابتة", "hi", "स्थिर स्पीड कैमरा",
+                "id", "KAMERA KECEPATAN TETAP", "ms", "KAMERA LAJU TETAP", "th", "กล้องจับความเร็วแบบติดตั้งถาวร",
+                "vi", "CAMERA TỐC ĐỘ CỐ ĐỊNH", "ja", "固定式取締機", "ko", "고정식 단속 카메라",
+                "zh", "固定测速摄像头", "zh_TW", "固定測速照相", "sv", "FAST FARTKAMERA", "fi", "KIINTEÄ NOPEUSKAMERA",
+                "et", "STATSIONAARNE KIIRUSKAAMERA", "hu", "FIX TRAFFIPAX");
+        s("cam_red", "RED LIGHT CAMERA",
+                "fr", "RADAR FEU ROUGE", "de", "ROTLICHTBLITZER", "es", "CÁMARA DE SEMÁFORO", "it", "T-RED",
+                "pt", "RADAR DE SINAL VERMELHO", "nl", "ROODLICHTCAMERA", "pl", "KAMERA CZERWONEGO ŚWIATŁA",
+                "ru", "КАМЕРА НА СВЕТОФОРЕ", "uk", "КАМЕРА НА СВІТЛОФОРІ", "tr", "KIRMIZI IŞIK KAMERASI",
+                "ar", "كاميرا الإشارة الحمراء", "hi", "रेड लाइट कैमरा", "id", "KAMERA LAMPU MERAH",
+                "ms", "KAMERA LAMPU MERAH", "th", "กล้องจับฝ่าไฟแดง", "vi", "CAMERA ĐÈN ĐỎ", "ja", "信号無視取締機",
+                "ko", "신호 위반 카메라", "zh", "闯红灯摄像头", "zh_TW", "闖紅燈照相", "sv", "RÖDLJUSKAMERA",
+                "fi", "PUNAISTEN VALOJEN KAMERA", "et", "PUNASE TULE KAAMERA", "hu", "PIROS LÁMPÁS KAMERA");
+        s("cam_urban", "URBAN SPEED CAMERA",
+                "fr", "RADAR URBAIN", "de", "INNERORTSBLITZER", "es", "RADAR URBANO", "it", "AUTOVELOX URBANO",
+                "pt", "RADAR URBANO", "nl", "FLITSER BEBOUWDE KOM", "pl", "FOTORADAR MIEJSKI", "ru", "ГОРОДСКАЯ КАМЕРА",
+                "uk", "МІСЬКА КАМЕРА", "tr", "ŞEHİR İÇİ RADAR", "ar", "كاميرا سرعة حضرية", "hi", "शहरी स्पीड कैमरा",
+                "id", "KAMERA KECEPATAN KOTA", "ms", "KAMERA LAJU BANDAR", "th", "กล้องจับความเร็วในเมือง",
+                "vi", "CAMERA TỐC ĐỘ ĐÔ THỊ", "ja", "市街地取締機", "ko", "도심 단속 카메라",
+                "zh", "城市测速摄像头", "zh_TW", "市區測速照相", "sv", "TÄTORTSKAMERA", "fi", "TAAJAMAKAMERA",
+                "et", "LINNA KIIRUSKAAMERA", "hu", "VÁROSI TRAFFIPAX");
+        s("cam_section", "AVERAGE-SPEED SECTION",
+                "fr", "RADAR TRONÇON", "de", "ABSCHNITTSKONTROLLE", "es", "TRAMO DE VELOCIDAD MEDIA",
+                "it", "TUTOR", "pt", "TRECHO DE VELOCIDADE MÉDIA", "nl", "TRAJECTCONTROLE",
+                "pl", "ODCINKOWY POMIAR PRĘDKOŚCI", "ru", "КОНТРОЛЬ СРЕДНЕЙ СКОРОСТИ",
+                "uk", "КОНТРОЛЬ СЕРЕДНЬОЇ ШВИДКОСТІ", "tr", "ORTALAMA HIZ BÖLÜMÜ", "ar", "مقطع متوسط السرعة",
+                "hi", "औसत-गति सेक्शन", "id", "RUAS KECEPATAN RATA-RATA", "ms", "SEKSYEN KELAJUAN PURATA",
+                "th", "ช่วงวัดความเร็วเฉลี่ย", "vi", "ĐOẠN ĐO TỐC ĐỘ TRUNG BÌNH", "ja", "平均速度区間",
+                "ko", "구간 단속", "zh", "区间测速", "zh_TW", "區間測速", "sv", "MEDELHASTIGHETSKONTROLL",
+                "fi", "KESKINOPEUSVALVONTA", "et", "KESKMISE KIIRUSE LÕIK", "hu", "ÁTLAGSEBESSÉG-MÉRÉS");
+        s("src_rb", "Source: Radarbot database",
+                "fr", "Source : base Radarbot", "de", "Quelle: Radarbot-Datenbank",
+                "es", "Fuente: base de datos de Radarbot", "it", "Fonte: database Radarbot",
+                "pt", "Fonte: banco de dados Radarbot", "nl", "Bron: Radarbot-database",
+                "pl", "Źródło: baza Radarbot", "ru", "Источник: база Radarbot", "uk", "Джерело: база Radarbot",
+                "tr", "Kaynak: Radarbot veritabanı", "ar", "المصدر: قاعدة بيانات Radarbot",
+                "hi", "स्रोत: Radarbot डेटाबेस", "id", "Sumber: database Radarbot",
+                "ms", "Sumber: pangkalan data Radarbot", "th", "แหล่งที่มา: ฐานข้อมูล Radarbot",
+                "vi", "Nguồn: cơ sở dữ liệu Radarbot", "ja", "出典：Radarbotデータベース",
+                "ko", "출처: Radarbot 데이터베이스", "zh", "来源：Radarbot 数据库", "zh_TW", "來源：Radarbot 資料庫",
+                "sv", "Källa: Radarbots databas", "fi", "Lähde: Radarbotin tietokanta",
+                "et", "Allikas: Radarboti andmebaas", "hu", "Forrás: Radarbot adatbázis");
+        s("reliability", "Reliability: %s",
+                "fr", "Fiabilité : %s", "de", "Zuverlässigkeit: %s", "es", "Fiabilidad: %s",
+                "it", "Affidabilità: %s", "pt", "Confiabilidade: %s", "nl", "Betrouwbaarheid: %s",
+                "pl", "Wiarygodność: %s", "ru", "Надёжность: %s", "uk", "Надійність: %s",
+                "tr", "Güvenilirlik: %s", "ar", "الموثوقية: %s", "hi", "विश्वसनीयता: %s",
+                "id", "Keandalan: %s", "ms", "Kebolehpercayaan: %s", "th", "ความน่าเชื่อถือ: %s",
+                "vi", "Độ tin cậy: %s", "ja", "信頼度：%s", "ko", "신뢰도: %s", "zh", "可靠性：%s",
+                "zh_TW", "可靠度：%s", "sv", "Tillförlitlighet: %s", "fi", "Luotettavuus: %s",
+                "et", "Usaldusväärsus: %s", "hu", "Megbízhatóság: %s");
+        s("rel_high", "VERY HIGH",
+                "fr", "TRÈS ÉLEVÉE", "de", "SEHR HOCH", "es", "MUY ALTA", "it", "MOLTO ALTA", "pt", "MUITO ALTA",
+                "nl", "ZEER HOOG", "pl", "BARDZO WYSOKA", "ru", "ОЧЕНЬ ВЫСОКАЯ", "uk", "ДУЖЕ ВИСОКА",
+                "tr", "ÇOK YÜKSEK", "ar", "عالية جدًا", "hi", "बहुत अधिक", "id", "SANGAT TINGGI",
+                "ms", "SANGAT TINGGI", "th", "สูงมาก", "vi", "RẤT CAO", "ja", "非常に高い", "ko", "매우 높음",
+                "zh", "非常高", "zh_TW", "非常高", "sv", "MYCKET HÖG", "fi", "ERITTÄIN HYVÄ",
+                "et", "VÄGA KÕRGE", "hu", "NAGYON MAGAS");
+        s("rel_medium", "MEDIUM",
+                "fr", "MOYENNE", "de", "MITTEL", "es", "MEDIA", "it", "MEDIA", "pt", "MÉDIA", "nl", "GEMIDDELD",
+                "pl", "ŚREDNIA", "ru", "СРЕДНЯЯ", "uk", "СЕРЕДНЯ", "tr", "ORTA", "ar", "متوسطة", "hi", "मध्यम",
+                "id", "SEDANG", "ms", "SEDERHANA", "th", "ปานกลาง", "vi", "TRUNG BÌNH", "ja", "中", "ko", "보통",
+                "zh", "中等", "zh_TW", "中等", "sv", "MEDEL", "fi", "KOHTALAINEN", "et", "KESKMINE", "hu", "KÖZEPES");
+
+        // endregion
+
         // region banner "next alert" line
 
         s("next", "Next: %s",
@@ -446,8 +613,11 @@ final class Strings {
 
         s("u_m", "m", "ru", "м", "uk", "м", "ar", "م", "hi", "मी", "th", "ม.", "zh", "米", "zh_TW", "公尺");
         s("u_km", "km", "ru", "км", "uk", "км", "ar", "كم", "hi", "किमी", "th", "กม.", "zh", "公里", "zh_TW", "公里");
+        s("u_kmh", "km/h", "ru", "км/ч", "uk", "км/год", "ar", "كم/س", "hi", "किमी/घं", "th", "กม./ชม.",
+                "zh", "公里/小时", "zh_TW", "公里/小時");
         s("u_ft", "ft");
         s("u_mi", "mi");
+        s("u_mph", "mph");
         s("u_min", "min", "ru", "мин", "uk", "хв", "ar", "د", "hi", "मि", "th", "นาที", "tr", "dk",
                 "ja", "分", "ko", "분", "zh", "分钟", "zh_TW", "分鐘");
         s("u_s", "s", "ru", "с", "uk", "с", "ar", "ث", "hi", "से", "th", "วิ", "tr", "sn",

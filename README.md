@@ -53,6 +53,7 @@ is skipped on the other, so nothing is ever applied twice.
 | **Car map zoom** | Zooms the map on the car screen. | • Car map zoom |
 | **Car trip screen text** | Adds arrival time and time left to the car trip bar. |  |
 | **Change Waze icon** | Reaper artwork, the stock ghost in any colour, or your own image (square PNG/JPG/WebP, 432x432 recommended, 192x192 minimum). | • Icon<br>• Ghost background<br>• Custom image |
+| **Connect Waze to Radarbot** | 5.29 only. Loads Radarbot's speed-camera databases (35+ countries, refreshed weekly and when you enter a new country) and shows a card about 1 km before each fixed camera: type, limit, your speed, reliability and distance left. On/off in Settings > Mod settings > Radarmod. Downloads the data at runtime; nothing is bundled. |  |
 | **Disable Play Store updates** | Stops the Play Store updating Waze. |  |
 | **Enable police & enforcement alerts** | Turns police and enforcement alerts on. |  |
 | **Extra map info** | Compass always shown and toll price on routes. | • Always show compass<br>• Toll price on route |
