@@ -15,6 +15,7 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -57,6 +58,10 @@ private const val THEME_COLOR = 0xFF1DB954.toInt()
 private const val PARTNER_MODEL = "Lcom/waze/sdk/aw;"
 private const val PARTNER_ENTRY = "Lcom/waze/sdk/av;"
 private const val ICON_CALLBACK = "Lcom/waze/sdk/as;"
+/** The audio player panel shown over the map. */
+private const val PLAYER_PANEL = "Lcom/waze/sdk/ae;"
+/** The support library's MediaControllerCompat.TransportControls. */
+private const val TRANSPORT_CONTROLS = "Landroid/support/v4/media/a/m;"
 private const val PARTNER_MAP = "$PARTNER_MODEL->d:Ljava/util/Map;"
 
 /** The runtime half, shipped as an extension dex (see `extensions/waze/audio-apps`). */
@@ -729,6 +734,133 @@ val customAudioAppPatch = bytecodePatch(
             )
         }
         println("customAudioAppPatch: a picked app reconnects after its process dies")
+
+        // endregion
+
+        // region 8: the player buttons wake a picked app whose process died.
+
+        // Region 7 reconnects on a tap of the app's tile, which means going through the app list. The
+        // player's own buttons (play/pause, next, previous) call the connection's transport controls,
+        // which a dead app no longer has, so they did nothing. Each button now checks the connection
+        // first: a picked app that is not connected is reconnected like the tile does, the panel is
+        // pointed at the connection that comes back (it may be a new object), and the press is replayed
+        // once that connection has its transport controls back.
+        val controllerType = currentConnection.returnType
+        val controllerClass = mutableClassDefBy(controllerType)
+        // ah.l(): whether the media browser is still bound (the teardown drops it).
+        val isConnected = controllerClass.methods.singleOrNull { method ->
+            method.parameterTypes.isEmpty() && method.returnType == "Z"
+        } ?: throw PatchException("customAudioAppPatch: the audio controller no longer says whether it is connected")
+        val panelClass = mutableClassDefBy(PLAYER_PANEL)
+        val panelController = panelClass.fields.singleOrNull { field ->
+            !AccessFlags.STATIC.isSet(field.accessFlags) && field.type == controllerType
+        } ?: throw PatchException("customAudioAppPatch: the player panel no longer holds one audio controller")
+
+        // The button handlers: static, one argument (the panel), calling no-argument controller commands.
+        // Play/pause calls pause or play depending on the playing state, play last: that is what a press
+        // means while the app is gone.
+        val buttons = panelClass.methods.filter { method ->
+            method.isStaticMethod() && method.returnType == "V" &&
+                method.parameterTypes.map { it.toString() } == listOf(PLAYER_PANEL)
+        }.mapNotNull { method ->
+            val commands = method.implementation?.instructions?.mapNotNull { instruction ->
+                if (instruction.opcode != Opcode.INVOKE_INTERFACE) return@mapNotNull null
+                ((instruction as ReferenceInstruction).reference as? MethodReference)?.takeIf {
+                    it.definingClass == controllerType && it.parameterTypes.isEmpty() && it.returnType == "V"
+                }
+            }.orEmpty()
+            if (commands.isEmpty()) null else method.name to commands.last().name
+        }
+        if (buttons.size < 3) throw PatchException(
+            "customAudioAppPatch: found ${buttons.size} player buttons, expected play/pause, next and previous",
+        )
+        buttons.forEach { (buttonName, command) ->
+            panelClass.methods.single { method ->
+                method.name == buttonName && method.isStaticMethod() &&
+                    method.parameterTypes.map { it.toString() } == listOf(PLAYER_PANEL)
+            }.apply {
+                val body = implementation
+                    ?: throw PatchException("customAudioAppPatch: player button $buttonName has no body")
+                // Three locals below the panel argument: v0 controller, v1 current app, v2 command.
+                if (body.registerCount - 1 < 3) throw PatchException(
+                    "customAudioAppPatch: player button $buttonName has fewer than 3 free registers",
+                )
+                if (body.instructions.toList().isBranchTarget(0)) throw PatchException(
+                    "customAudioAppPatch: a branch lands on the start of player button $buttonName",
+                )
+                addInstructionsWithLabels(
+                    0,
+                    """
+                        iget-object v0, p0, $PLAYER_PANEL->${panelController.name}:$controllerType
+                        if-eqz v0, :original
+                        invoke-interface { v0 }, $controllerType->${isConnected.name}()Z
+                        move-result v0
+                        invoke-static { }, ${currentPartner.toSmali()}
+                        move-result-object v1
+                        const-string v2, "$command"
+                        invoke-static { v1, v0, v2 }, $AUDIO_APPS->wake(Ljava/lang/String;ZLjava/lang/String;)Z
+                        move-result v0
+                        if-eqz v0, :original
+                        invoke-static { }, ${sdkManagerGetter.toSmali()}
+                        move-result-object v0
+                        invoke-virtual { v0 }, ${currentConnection.toSmali()}
+                        move-result-object v0
+                        if-eqz v0, :done
+                        iput-object v0, p0, $PLAYER_PANEL->${panelController.name}:$controllerType
+                        :done
+                        return-void
+                    """.trimIndent(),
+                    ExternalLabel("original", getInstruction(0)),
+                )
+            }
+        }
+
+        // Replay: right after onConnected gives the connection its transport controls (`i.H(i, m)`).
+        val connectedMethod = MediaBrowserConnectedFingerprint.method
+        val connectedInstructions = connectedMethod.implementation?.instructions?.toList()
+            ?: throw PatchException("customAudioAppPatch: onConnected has no body")
+        val transportType = connectionClass.fields.singleOrNull { field ->
+            !AccessFlags.STATIC.isSet(field.accessFlags) && field.type == TRANSPORT_CONTROLS
+        }?.type ?: throw PatchException("customAudioAppPatch: the media connection no longer holds transport controls")
+        val setTransport = connectedInstructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            instruction.opcode == Opcode.INVOKE_STATIC && reference != null &&
+                reference.definingClass == connectionClass.type &&
+                reference.parameterTypes.map { it.toString() } == listOf(connectionClass.type, transportType)
+        }
+        if (setTransport < 0) throw PatchException("customAudioAppPatch: onConnected no longer sets the transport controls")
+        val connectedConnection = (connectedInstructions[setTransport] as FiveRegisterInstruction).registerC
+        // The package accessor onConnected itself uses for its log line.
+        val packageAccessor = connectedInstructions.firstNotNullOfOrNull { instruction ->
+            ((instruction as? ReferenceInstruction)?.reference as? MethodReference)?.takeIf {
+                instruction.opcode == Opcode.INVOKE_STATIC && it.definingClass == connectionClass.type &&
+                    it.parameterTypes.map { type -> type.toString() } == listOf(connectionClass.type) &&
+                    it.returnType == "Ljava/lang/String;"
+            }
+        } ?: throw PatchException("customAudioAppPatch: onConnected no longer reads the package")
+        // The next two instructions read the controller back into a register they then overwrite: that
+        // register is free at this point.
+        val next = connectedInstructions.getOrNull(setTransport + 1)
+        val nextResult = connectedInstructions.getOrNull(setTransport + 2)
+        if (next?.opcode != Opcode.INVOKE_STATIC || nextResult?.opcode != Opcode.MOVE_RESULT_OBJECT ||
+            connectedInstructions.isBranchTarget(setTransport + 1)
+        ) throw PatchException("customAudioAppPatch: onConnected changed shape after the transport controls")
+        val connectedFree = (nextResult as OneRegisterInstruction).registerA
+        if (connectedFree == connectedConnection) throw PatchException(
+            "customAudioAppPatch: onConnected has no free register after the transport controls",
+        )
+        connectedMethod.addInstructions(
+            setTransport + 1,
+            """
+                invoke-static { v$connectedConnection }, ${packageAccessor.toSmali()}
+                move-result-object v$connectedFree
+                invoke-static { v$connectedConnection, v$connectedFree }, $AUDIO_APPS->onTransportReady(Ljava/lang/Object;Ljava/lang/String;)V
+            """.trimIndent(),
+        )
+        println(
+            "customAudioAppPatch: the player buttons wake a picked app whose process died " +
+                "(${buttons.joinToString { "${it.first}->${it.second}" }})",
+        )
 
         // endregion
     }

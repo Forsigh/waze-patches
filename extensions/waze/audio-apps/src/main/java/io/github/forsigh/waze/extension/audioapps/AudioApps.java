@@ -115,6 +115,63 @@ public final class AudioApps {
         }
     }
 
+    /** A player button pressed while the picked app was gone, replayed once Waze is connected again. */
+    private static final long WAKE_TIMEOUT_MS = 20_000;
+    private static final Object WAKE_LOCK = new Object();
+    private static String wakePackage;
+    private static String wakeCommand;
+    private static long wakeAt;
+
+    /**
+     * Player button hook: {@code current} is the audio app Waze shows, {@code connected} whether its
+     * media service is still bound, {@code command} the name of the call the button makes. When the
+     * picked app's process is gone, the press is remembered and true tells the caller to reconnect
+     * instead; {@link #onTransportReady} then replays it. Never throws.
+     */
+    public static boolean wake(String current, boolean connected, String command) {
+        try {
+            if (connected || current == null || command == null || ADD_ENTRY.equals(current) || !isCustom(current)) {
+                return false;
+            }
+            synchronized (WAKE_LOCK) {
+                wakePackage = current;
+                wakeCommand = command;
+                wakeAt = android.os.SystemClock.elapsedRealtime();
+            }
+            Log.i(TAG, "Reconnecting " + current + " for a player button");
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not reconnect the audio app", t);
+            return false;
+        }
+    }
+
+    /**
+     * Media connection hook: {@code connection} (package {@code packageName}) has its transport controls
+     * again. Replays the button pressed while the app was gone, if it was for this app. Never throws.
+     */
+    public static void onTransportReady(Object connection, String packageName) {
+        String command;
+        synchronized (WAKE_LOCK) {
+            command = wakeCommand;
+            boolean fresh = android.os.SystemClock.elapsedRealtime() - wakeAt <= WAKE_TIMEOUT_MS;
+            if (command == null || !fresh || packageName == null || !packageName.equals(wakePackage)) {
+                if (!fresh) {
+                    wakeCommand = null;
+                    wakePackage = null;
+                }
+                return;
+            }
+            wakeCommand = null;
+            wakePackage = null;
+        }
+        try {
+            connection.getClass().getMethod(command).invoke(connection);
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not replay the player button", t);
+        }
+    }
+
     /** Whether a tap on this tile is a tap on the picked app Waze is connected to right now. */
     public static boolean isCurrent(String tapped, String current) {
         return tapped != null && tapped.equals(current) && !ADD_ENTRY.equals(tapped) && isCustom(tapped);
