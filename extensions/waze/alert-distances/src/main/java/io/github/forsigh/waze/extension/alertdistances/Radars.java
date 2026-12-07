@@ -377,9 +377,10 @@ public final class Radars {
                 String lim = f[4].trim();
                 if (lim.matches("\\d{1,3}")) {
                     int v = Integer.parseInt(lim);
-                    // Great Britain is the one supported feed storing limits in miles per hour;
-                    // every other country (Ireland included) stores km/h like the cards display.
-                    if ("gb".equals(cc) && v > 0) {
+                    // Great Britain and the United States store limits in miles per hour (the US
+                    // file is full of 25/35/45/55); every other country, Ireland and Canada
+                    // included, stores km/h like the cards' internal unit.
+                    if (("gb".equals(cc) || "us".equals(cc)) && v > 0) {
                         v = (int) Math.round(v * 1.60934);
                     }
                     if (v > 0 && v <= 200) limit = v;
