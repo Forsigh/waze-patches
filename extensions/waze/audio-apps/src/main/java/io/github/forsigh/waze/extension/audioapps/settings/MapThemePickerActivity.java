@@ -167,6 +167,10 @@ public final class MapThemePickerActivity extends Activity {
             public void onClick(View v) {
                 ForsighSettings.setText(MapThemePickerActivity.this, slot, name);
                 ForsighSettings.markPending(MapThemePickerActivity.this, slot);
+                // Write the palette now, while nothing is reading it: Waze runs its own skin unpack
+                // during start-up, so a launch-time rewrite can land in the middle of that and leave
+                // the map surface blank. Picking is the one moment the files are ours to touch.
+                MapThemeHook.prepare(MapThemePickerActivity.this);
                 setResult(RESULT_OK);
                 finish();
             }

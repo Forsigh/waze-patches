@@ -1,3 +1,13 @@
+## [0.30.75-dev.26] (2026-12-08)
+
+- **The map theme is written when it is picked, not at launch.** `MapThemeHook.prepare` ran from
+  `Application.onCreate`, in the middle of Waze's own skin unpack; on a device whose bucket gets
+  the A/B `experiment` skin set that left the map surface blank (flat canvas, no roads). The picker
+  now writes the palette itself, and the launch path touches no files - the extractor hook already
+  paints skins as they unpack.
+- **Both skin sets are painted.** Waze ships `skins/default/` and `skins/default/experiment/`; only
+  the top-level four were rewritten, so a device reading the experiment set never saw the theme.
+
 ## [0.30.75-dev.25] (2026-12-08)
 
 - **Selecting an audio partner no longer crashes Waze.** `CustomAudioAppPatch` (from PR #30) calls

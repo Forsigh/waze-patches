@@ -174,10 +174,21 @@ public final class MapThemeHook {
             String night = ForsighSettings.text(context, KEY_NIGHT, STOCK);
             boolean darkDay = !STOCK.equals(day) && THEMES.containsKey(day) && isDarkCanvas(day);
             boolean lightNight = !STOCK.equals(night) && THEMES.containsKey(night) && !isDarkCanvas(night);
-            rewrite(pristineDir, skins, "skin_values.day.lua", day, false);
-            rewrite(pristineDir, skins, "skin_values.editor.day.lua", day, false);
-            rewrite(pristineDir, skins, "skin_values.night.lua", night, true);
-            rewrite(pristineDir, skins, "skin_values.editor.night.lua", night, true);
+            // Waze ships a second skin set under "experiment" and switches the map to it for an A/B
+            // bucket; a device in that bucket reads experiment/, so a theme written only into the
+            // top-level files never reaches the renderer there. Paint every set that exists.
+            String[] sets = {"", "experiment"};
+            for (String set : sets) {
+                File dir = set.isEmpty() ? skins : new File(skins, set);
+                if (!dir.isDirectory()) {
+                    continue;
+                }
+                File pristine = new File(pristineDir, set.isEmpty() ? "" : set);
+                rewrite(pristine, dir, "skin_values.day.lua", day, false);
+                rewrite(pristine, dir, "skin_values.editor.day.lua", day, false);
+                rewrite(pristine, dir, "skin_values.night.lua", night, true);
+                rewrite(pristine, dir, "skin_values.editor.night.lua", night, true);
+            }
             if (darkDay || lightNight) {
                 android.util.Log.i("MapThemeHook", "skins prepared: day=" + day + " night=" + night);
             }
@@ -222,6 +233,9 @@ public final class MapThemeHook {
         try {
             File live = new File(skinsDir, name);
             if (!live.isFile()) {
+                return;
+            }
+            if (!pristineDir.isDirectory() && !pristineDir.mkdirs()) {
                 return;
             }
             File pristine = new File(pristineDir, name);

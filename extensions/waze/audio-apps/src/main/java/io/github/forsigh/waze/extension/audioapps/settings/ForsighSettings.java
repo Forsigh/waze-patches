@@ -39,9 +39,12 @@ public final class ForsighSettings {
                 // Proof for the field: after a launch the file must carry this key, which is only
                 // writable when the store really did receive a Context.
                 cached.edit().putInt(STORE_VERSION_KEY, STORE_VERSION).apply();
-                // The map's skins are read from disk by native code, so the chosen theme has to be
-                // written into them before the map starts. The hook checks the build flag itself.
-                MapThemeHook.prepare(context);
+                // No skin rewrite here. Waze unpacks and reads its skins from inside its own start-up,
+                // and rewriting the files from Application.onCreate races that: on a device with the
+                // A/B "experiment" skin set the map came up blank (flat canvas, no roads) because the
+                // files changed under the loader. The extractor hook already paints the bytes as they
+                // are unpacked, and the picker writes the files when a theme is picked, so the launch
+                // path touches nothing.
             }
         } catch (Throwable ignored) {
         }
