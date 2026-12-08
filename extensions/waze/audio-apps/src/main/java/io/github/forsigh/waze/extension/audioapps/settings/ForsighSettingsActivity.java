@@ -656,7 +656,7 @@ public final class ForsighSettingsActivity extends Activity {
 
     static {
         CHOICES.put("CONFIG_VALUE_ROUTING_AUTO_ZOOM", new Choice("Auto zoom mode",
-                new String[]{"As patched", "Never", "Always", "By speed"},
+                new String[]{"As patched", "Off", "On", "On, by speed"},
                 new String[]{null, "no", "yes", "speed"}));
         CHOICES.put("CONFIG_VALUE_MAP_SPEEDOMETER_STYLE", new Choice("Limit sign style",
                 new String[]{"As patched", "Rectangle (US)", "Circle (Europe & world)"},
