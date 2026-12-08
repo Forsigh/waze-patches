@@ -1,3 +1,15 @@
+## [0.30.75-dev.19] (2026-12-08)
+
+- **The panel has an entry point again on 5.29.** Waze draws its menu with Compose now and no
+  longer instantiates `SettingsNavHostFragment`, so the row this build used to inject had nowhere
+  to go: the hook applied, the class was present, and no call ever ran. A small "Forsigh Patches"
+  pill now sits bottom-right over the map and opens the same panel; it is added from the activity
+  watcher registered on `Application.onCreate`, which does run.
+- **The old paths stay.** The settings row and the drawer anchor still run where Waze still has a
+  view list to insert into, so older targets keep their in-list row.
+- **No stray row on the map.** The structural gate now needs six children, four clickable and five
+  labelled, which the map's sheets do not satisfy.
+
 # Changelog
 
 ## [0.30.75-dev.6] (2026-12-08)
