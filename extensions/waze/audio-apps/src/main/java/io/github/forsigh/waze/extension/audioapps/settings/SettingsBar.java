@@ -49,6 +49,10 @@ public final class SettingsBar {
                 return;
             }
             final Activity activity = (Activity) settingsView.getContext();
+            android.util.Log.d("ForsighBar", "attachFromView view=" + settingsView.getClass().getName()
+                    + " children=" + (settingsView instanceof android.view.ViewGroup
+                    ? ((android.view.ViewGroup) settingsView).getChildCount() : -1)
+                    + " activity=" + activity.getClass().getName());
             install(settingsView);
             final View observed = settingsView;
             settingsView.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
@@ -104,27 +108,167 @@ public final class SettingsBar {
             if (findTagged(settingsView, TAG) != null) {
                 return;
             }
-            TextView anchorText = null;
-            for (String anchor : ANCHORS) {
-                anchorText = firstText(settingsView, anchor);
-                if (anchorText != null) {
-                    break;
+            // Text anchors first (they guarantee placement next to a known row), then the list
+            // container itself. The text path only works in the language Waze was read in, so a
+            // Polish or German phone used to get no row at all - the container path does not care
+            // what the rows say.
+            View style = anchorRow(settingsView);
+            if (style != null && insideDrawer(style)) {
+                style = null;
+            }
+            ViewGroup group = style != null && style.getParent() instanceof ViewGroup
+                    ? (ViewGroup) style.getParent() : null;
+            int index = group != null ? group.indexOfChild(style) : -1;
+            if (group == null) {
+                group = rowContainer(settingsView);
+                if (group != null) {
+                    index = group.getChildCount() - 1;
+                    style = index >= 0 ? group.getChildAt(index) : null;
                 }
             }
-            if (anchorText == null) {
+            if (group == null) {
+                if (pinToHost(settingsView)) {
+                    android.util.Log.d("ForsighBar", "pinned bar to host "
+                            + settingsView.getClass().getName());
+                    return;
+                }
+                android.util.Log.d("ForsighBar", "no container under " + settingsView.getClass().getName());
                 return;
             }
-            View anchorRow = anchorText.getParent() instanceof View ? (View) anchorText.getParent() : null;
-            if (anchorRow == null || !(anchorRow.getParent() instanceof ViewGroup)) {
-                return;
-            }
-            ViewGroup group = (ViewGroup) anchorRow.getParent();
-            int index = group.indexOfChild(anchorRow);
-            group.addView(hairline(anchorRow), index + 1);
-            group.addView(buildRow(settingsView, anchorRow), index + 2);
+            android.util.Log.d("ForsighBar", "insert into " + group.getClass().getName()
+                    + " children=" + group.getChildCount() + " index=" + index);
+            View styled = style != null ? style : settingsView;
+            group.addView(hairline(styled), index + 1);
+            group.addView(buildRow(settingsView, styled), index + 2);
         } catch (Throwable ignored) {
             // A settings screen that cannot host the row must still open.
         }
+    }
+
+    /**
+     * Last resort: the settings screen is a frame (the nav host's container) whose content is not a
+     * plain LinearLayout list - a Recycler inside it, typically. Pin the bar to the bottom of that
+     * frame and pad the content so nothing hides behind it.
+     */
+    private static boolean pinToHost(View host) {
+        if (!(host instanceof FrameLayout)) {
+            return false;
+        }
+        final FrameLayout frame = (FrameLayout) host;
+        View style = frame.getChildCount() > 0 ? frame.getChildAt(0) : host;
+        final View bar = buildRow(host, style);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        params.gravity = Gravity.BOTTOM;
+        frame.addView(bar, params);
+        bar.post(new Runnable() {
+            @Override
+            public void run() {
+                int height = bar.getHeight();
+                View content = frame.getChildCount() > 1 ? frame.getChildAt(0) : null;
+                if (content != null && height > 0) {
+                    content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
+                            content.getPaddingRight(), height);
+                }
+            }
+        });
+        return true;
+    }
+
+    /** The row whose style we copy: the anchor text found by language, or any row-like child. */
+    private static View anchorRow(View settingsView) {
+        for (String anchor : ANCHORS) {
+            TextView text = firstText(settingsView, anchor);
+            if (text != null && text.getParent() instanceof View) {
+                return (View) text.getParent();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The vertical list that holds the settings rows, found by shape rather than by words: a
+     * vertical LinearLayout with several children of which at least two are clickable. The deepest
+     * such list wins, so a nested section beats the outer scroll content.
+     */
+    private static ViewGroup rowContainer(View view) {
+        ViewGroup[] best = new ViewGroup[1];
+        int[] bestRows = new int[1];
+        scanLists(view, best, bestRows);
+        return best[0];
+    }
+
+    private static void scanLists(View view, ViewGroup[] best, int[] bestRows) {
+        if (!(view instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup group = (ViewGroup) view;
+        if (insideDrawer(group)) {
+            return;
+        }
+        if (isRowList(group)) {
+            int rows = clickableChildren(group);
+            if (rows >= bestRows[0]) {
+                best[0] = group;
+                bestRows[0] = rows;
+            }
+        }
+        for (int i = 0; i < group.getChildCount(); i++) {
+            scanLists(group.getChildAt(i), best, bestRows);
+        }
+    }
+
+    /**
+     * True when [view] sits inside the navigation drawer. The drawer is also a vertical list of
+     * clickable rows, so without this the row lands in the drawer instead of the settings screen.
+     * Matched by class name: the drawer type is not part of the public API surface we compile
+     * against.
+     */
+    private static boolean insideDrawer(View view) {
+        View current = view;
+        while (current != null) {
+            String name = current.getClass().getName();
+            if (name.contains("DrawerLayout") || name.contains("NavigationView")) {
+                return true;
+            }
+            current = current.getParent() instanceof View ? (View) current.getParent() : null;
+        }
+        return false;
+    }
+
+    private static boolean isRowList(ViewGroup group) {
+        if (!(group instanceof LinearLayout)) {
+            return false;
+        }
+        if (((LinearLayout) group).getOrientation() != LinearLayout.VERTICAL) {
+            return false;
+        }
+        return group.getChildCount() >= 3 && clickableChildren(group) >= 2;
+    }
+
+    private static int clickableChildren(ViewGroup group) {
+        int count = 0;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            if (isClickable(group.getChildAt(i))) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static boolean isClickable(View view) {
+        if (view.isClickable()) {
+            return true;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (isClickable(group.getChildAt(i))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Depth-first search for the first TextView carrying [text]. */

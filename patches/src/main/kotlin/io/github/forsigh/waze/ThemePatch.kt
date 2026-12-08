@@ -112,7 +112,7 @@ internal val ExtractCopyV2Fingerprint = Fingerprint(
 val themePatch = bytecodePatch(
     name = "Theme",
     description = "Picks the map theme for day and night.",
-    default = false,
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_WAZE)
     category("UI Customization")

@@ -54,7 +54,7 @@ val policeAlertDistancePatch = bytecodePatch(
         "block each other, and the banner names the other alert; new reports arrive sooner (checked " +
         "every 30 s instead of 2 min). The options here are the starting values. On 5.28 the " +
         "options are applied as they are; Standard changes nothing.",
-    default = false,
+    default = true,
 ) {
     // The sheet and the banner hooks are anchored on 5.29's obfuscated classes; 5.28 gets the fixed values.
     compatibleWith(COMPATIBILITY_WAZE)

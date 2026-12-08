@@ -25,7 +25,7 @@ val radarbotPatch = bytecodePatch(
         "Android Auto alert: type, your speed against the limit, position precision and distance. " +
         "Country databases are fetched at runtime and refreshed weekly; the switch and the units live " +
         "in Forsigh Patches.",
-    default = false,
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_WAZE_529)
     category("Map & Alerts")

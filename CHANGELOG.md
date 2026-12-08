@@ -1,6 +1,24 @@
 # Changelog
 
-## [0.30.75-dev.1] (2026-12-08)
+## [0.30.75-dev.6] (2026-12-08)
+- **The settings row no longer depends on English.** `SettingsBar` found its insertion point by the
+  words "Privacy" / "About" / "Account and login"; on a Polish, German or any non-English phone those
+  strings never match, the row was skipped and the failure was swallowed by `catch (Throwable)`. It now
+  falls back to the settings list container found by shape - a vertical list with several clickable
+  rows - so the row appears in every language.
+- **The row belongs to Settings, not the drawer.** The structural fallback also matched the side
+  drawer's list, so on a non-English phone the row appeared with the menu instead of inside
+  Settings. A drawer ancestor now disqualifies a list, and the label stays "Forsigh Patches" in
+  every language while the panel itself stays English.
+- **Only the Settings screen gets the row.** Waze instantiates the settings nav host inside
+  MainActivity as well, where the list beneath it is the side drawer - that is where the row kept
+  landing. Insertion is now gated on the owning activity being a settings activity, which is
+  language-independent; the drawer stays untouched.
+- **The row needs no language at all.** The English words are now only a style hint; when they do
+  not match, the list is found by structure, and if the settings screen is not a plain vertical
+  list the bar is pinned to the bottom of the settings frame with the content padded clear.
+  Label stays "Forsigh Patches" and the panel stays English in every locale, including ones
+  Waze does not translate yet.
 - **Speed cameras, in our own menu.** Port of PR #39's Radarbot feed onto the 0.30.75 panel instead of
   its Mod settings page: two rows in Alerts (*Speed cameras*, off by default, and *Camera units*:
   Waze / km/h / mph), the feed started from `MainActivity.onCreate`, and the Android Auto card hooked
