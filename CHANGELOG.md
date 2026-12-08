@@ -1,3 +1,11 @@
+## [0.30.75-dev.25] (2026-12-08)
+
+- **Selecting an audio partner no longer crashes Waze.** `CustomAudioAppPatch` (from PR #30) calls
+  `AudioApps.onTransportReady(...)` from Waze's media `onConnected`, but the extension class still
+  carried only the older `addIfMissing(...)` that `SdkPartner529` injects - the two halves came from
+  different PR states. The class now carries `addIfMissing`, `wake(...)` and `onTransportReady(...)`,
+  and the picked-app set is written with `commit()` so it survives the immediate restart.
+
 ## [0.30.75-dev.24] (2026-12-08)
 
 - **The restart question survives the back gesture.** `./gradlew check` failed on
