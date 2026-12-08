@@ -113,8 +113,11 @@ public final class SettingsBar {
             // Polish or German phone used to get no row at all - the container path does not care
             // what the rows say.
             View style = anchorRow(settingsView);
-            if (style != null && insideDrawer(style)) {
-                style = null;
+            if (style == null) {
+                // The drawer's own list: sit right under the Settings item, so the entry reads as a
+                // child of Settings rather than something bolted onto the end of the menu. The
+                // content description is an identifier, not a translation.
+                style = rowByDescription(settingsView, "MAIN_MENU_ACTIONS_SETTINGS");
             }
             ViewGroup group = style != null && style.getParent() instanceof ViewGroup
                     ? (ViewGroup) style.getParent() : null;
@@ -122,8 +125,11 @@ public final class SettingsBar {
             if (group == null) {
                 group = rowContainer(settingsView);
                 if (group != null) {
-                    index = group.getChildCount() - 1;
-                    style = index >= 0 ? group.getChildAt(index) : null;
+                    // If the list is the drawer, sit directly under its Settings item instead of at
+                    // the very end of the menu.
+                    int anchorIndex = indexOfDescription(group, "MAIN_MENU_ACTIONS_SETTINGS");
+                    index = anchorIndex >= 0 ? anchorIndex : group.getChildCount() - 1;
+                    style = group.getChildAt(index);
                 }
             }
             if (group == null) {
@@ -173,6 +179,36 @@ public final class SettingsBar {
             }
         });
         return true;
+    }
+
+    /** Index of a direct child carrying [description], or -1. */
+    private static int indexOfDescription(ViewGroup group, String description) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            CharSequence value = child.getContentDescription();
+            if (value != null && description.contentEquals(value)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Finds a row by its content description - an identifier Waze does not translate. */
+    private static View rowByDescription(View root, String description) {
+        if (description.equals(root.getContentDescription() != null
+                ? root.getContentDescription().toString() : "")) {
+            return root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = rowByDescription(group.getChildAt(i), description);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     /** The row whose style we copy: the anchor text found by language, or any row-like child. */
