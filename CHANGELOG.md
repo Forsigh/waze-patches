@@ -1,3 +1,10 @@
+## [0.30.75-dev.23] (2026-12-08)
+
+- **Extension lambdas keep their own names.** From PR #38 `a887ebf`: `-dontobfuscate` stops R8
+  renaming each extension's synthetic lambdas to top-level `a`, `b`, `c`; two extensions merged into
+  Waze then collided and the injected code ran the wrong class. The published-entry-point `-keep`
+  is back in the same file, so `io.github.forsigh.waze.extension.**` cannot be stripped either.
+
 ## [0.30.75-dev.22] (2026-12-08)
 
 - **Raitofod's audio picker work, ported from PR #30** (`147c627`, `a2ac9a9`): a picked app's
