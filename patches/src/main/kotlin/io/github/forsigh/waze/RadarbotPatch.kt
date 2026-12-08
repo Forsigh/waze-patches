@@ -69,8 +69,17 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookCar() {
     }
 
     val appManager = mutableClassDefBy("Landroidx/car/app/AppManager;")
-    appManager.methods.single { it.name == "showAlert" && it.parameterTypes.size == 1 }
-        .addInstructions(
+    val showAlert = appManager.methods.single { it.name == "showAlert" && it.parameterTypes.size == 1 }
+    // "No duplicate car alerts" inserts its gate at index 0 and carries the radar wrap with it: a
+    // second insertion at the same index would leave that block's label inside ours.
+    val alreadyWrapped = showAlert.implementation?.instructions?.any { instruction ->
+        (instruction as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference?.toString()?.contains("noCarAlertCardEnabled") == true
+    } ?: false
+    if (alreadyWrapped) {
+        println("radarbotPatch: showAlert already wraps car alerts from the no-car-alert gate")
+    } else {
+        showAlert.addInstructions(
             0,
             """
                 invoke-static {p1}, $CAR_CARD->alertShown(Ljava/lang/Object;)Ljava/lang/Object;
@@ -78,6 +87,7 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookCar() {
                 check-cast p1, Landroidx/car/app/model/Alert;
             """.trimIndent(),
         )
+    }
     appManager.methods.single { it.name == "dismissAlert" && it.parameterTypes.singleOrNull() == "I" }
         .addInstructions(0, "invoke-static {p1}, $CAR_CARD->alertDismissed(I)V")
     println("radarbotPatch: car card hooked on ${sessions.size} session entry point(s)")

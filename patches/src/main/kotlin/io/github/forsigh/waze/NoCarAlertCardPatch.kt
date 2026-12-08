@@ -52,6 +52,10 @@ val noCarAlertCardPatch = bytecodePatch(
         )
         // Off means the stock path runs untouched; on returns before Waze ever asks the host for a
         // card. The switch is read on every call, so it flips without a restart.
+        //
+        // The radar wrap rides in this same block on purpose: two patches inserting at index 0 of one
+        // method leave the first block's label pointing into the middle of the second block, and the
+        // car class then fails verification. One insertion, one label.
         if (showAlert.implementation == null || showAlert.implementation!!.registerCount < 2) {
             throw PatchException(
                 "noCarAlertCardPatch: showAlert has no room for a local register - refusing to gate it"
@@ -65,6 +69,9 @@ val noCarAlertCardPatch = bytecodePatch(
                 if-eqz v0, :keep
                 return-void
                 :keep
+                invoke-static {p1}, Lio/github/forsigh/waze/extension/audioapps/radars/CarCard;->alertShown(Ljava/lang/Object;)Ljava/lang/Object;
+                move-result-object p1
+                check-cast p1, Landroidx/car/app/model/Alert;
             """.trimIndent(),
         )
                 println(
