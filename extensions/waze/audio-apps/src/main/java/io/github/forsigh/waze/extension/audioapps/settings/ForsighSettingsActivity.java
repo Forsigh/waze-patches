@@ -411,6 +411,54 @@ public final class ForsighSettingsActivity extends Activity {
             new String[]{"youtube-music-as-a-waze-audio-partner", "YouTube Music as a Waze audio partner"}
     };
 
+    /**
+     * What a switch does while it is on, in the driver's words. Each line is written from the config
+     * keys the patch forces (ConfigOps), so it says what changes and nothing the row cannot do.
+     * A row missing here still works; it just shows the restart line alone.
+     */
+    private static final java.util.Map<String, String> WHAT = new java.util.HashMap<>();
+
+    static {
+        WHAT.put("accept-aare-as-car-host", "Lets AARE and other non-Google car hosts show Waze's car screen.");
+        WHAT.put("alert-distances", "Alerts sound at the distances chosen when this APK was patched.");
+        WHAT.put("auto-zoom", "Uses the auto-zoom mode below instead of the one Waze picks.");
+        WHAT.put("brief-voice-guidance", "Shorter spoken directions.");
+        WHAT.put("cameras-hazards", "Speed and red-light cameras on the map and announced on your route, "
+                + "plus the extra camera and hazard kinds chosen when patching.");
+        WHAT.put("car-alerts-as-notifications", "Alerts on the car screen arrive as notifications.");
+        WHAT.put("car-map-zoom", "Zooms the map on the car screen.");
+        WHAT.put("car-trip-screen-text", "Arrival time and time left in the car screen's trip bar.");
+        WHAT.put("enable-police-enforcement-alerts", "Police and enforcement alerts, even where Waze hides them.");
+        WHAT.put("extra-map-info", "Compass always on the map and toll prices on routes, as chosen when patching.");
+        WHAT.put("instrument-cluster-support", "Map, next turn, arrival time and alerts on the car's cluster screen.");
+        WHAT.put("keep-waze-alive", "Waze keeps running in the background instead of closing.");
+        WHAT.put("lane-guidance", "Shows which lane to take, keep-straight hints included.");
+        WHAT.put("live-drive-sharing", "Adds the link that shares your drive live.");
+        WHAT.put("no-usage-stats", "No usage statistics, crash or performance reports built or sent.");
+        WHAT.put("remove-ads", "No ad pins, search ads, sponsored start screen or ad targeting.");
+        WHAT.put("show-fps-counter", "Frame-rate counter on the map.");
+        WHAT.put("smoother-android-auto-map", "Smoother Android Auto map, using the car's GPS and compass.");
+        WHAT.put("speed-limits", "Limit sign always shown, a warning 1 km before the limit drops, "
+                + "and limit reporting.");
+        WHAT.put("speedometer-limit-sign", "Speedometer always on screen, from 0 km/h.");
+        WHAT.put("traffic-meter", "Traffic meter on the car screen.");
+        WHAT.put("youtube-music-as-a-waze-audio-partner", "YouTube Music plays through Waze's audio player.");
+        // Patches with no switch: shown on the always-on screen.
+        WHAT.put("allow-high-refresh-rate", "Runs above 60 Hz, up to the screen's limit.");
+        WHAT.put("bigger-alert-pins", "Larger alert pins on the map, phone and car screen.");
+        WHAT.put("change-waze-icon", "Launcher icon chosen when patching.");
+        WHAT.put("disable-play-store-updates", "The Play Store does not replace this APK with stock Waze.");
+        WHAT.put("hide-recent-destinations", "Past destinations stay out of the recent lists.");
+        WHAT.put("launch-screen-background-colour", "Colour behind the logo while Waze starts.");
+        WHAT.put("new-alert-icons", "Waze's newer alert icons.");
+        WHAT.put("picture-in-picture", "Waze floats in a small window when you leave it.");
+        WHAT.put("remove-telemetry", "Crash reports, analytics and performance data stay on the phone.");
+        WHAT.put("rename-app", "Launcher name chosen when patching.");
+        WHAT.put("skip-sign-in", "Starts as a guest, straight to the map.");
+        WHAT.put("ui-themes", "Interface colours chosen when patching, for light and dark mode.");
+        WHAT.put("unlock-driver-moods", "Every mood can be picked.");
+    }
+
     private void addCatalogueRows(LinearLayout list) {
         java.util.Set<String> present = presentIds();
         java.util.Map<String, java.util.List<String>> configRows = configKeys();
@@ -419,6 +467,7 @@ public final class ForsighSettingsActivity extends Activity {
         // Runtime rows travel to their own screen: a dozen dead names inline push the switches that
         // matter off the fold, but hiding them entirely hides what the build carries.
         java.util.List<String> runtimeTitles = new java.util.ArrayList<>();
+        final java.util.List<String> runtimeWhats = new java.util.ArrayList<>();
         java.util.List<Boolean> runtimeBuilt = new java.util.ArrayList<>();
         int runtimeCount = 0;
         // From 5.29 the sheet above owns the distances, so the catalogue must not offer a second,
@@ -448,6 +497,7 @@ public final class ForsighSettingsActivity extends Activity {
                     continue;
                 }
                 runtimeTitles.add(title);
+                runtimeWhats.add(WHAT.get(id));
                 runtimeBuilt.add(built);
                 if (built) {
                     runtimeCount++;
@@ -455,7 +505,7 @@ public final class ForsighSettingsActivity extends Activity {
             }
         }
         if (!switches.isEmpty()) {
-            list.addView(section("More patches"));
+            list.addView(section("Waze tweaks"));
             for (View row : switches) {
                 list.addView(row);
             }
@@ -464,29 +514,31 @@ public final class ForsighSettingsActivity extends Activity {
         // patches this build carries that have nothing to switch.
         if (!runtimeTitles.isEmpty()) {
             list.addView(linkRow("Runtime patches",
-                    runtimeCount + (runtimeCount == 1 ? " patch runs on its own" : " patches run on their own")
-                            + ". Nothing to turn on or off.",
+                    runtimeCount + (runtimeCount == 1 ? " patch is" : " patches are")
+                            + " always on in this APK. See which.",
                     new Runnable() {
                         @Override
                         public void run() {
-                            openRuntime(runtimeTitles, runtimeBuilt);
+                            openRuntime(runtimeTitles, runtimeWhats, runtimeBuilt);
                         }
                     }));
         }
     }
 
     /** Opens the read-only list, carrying the catalogue over so the screen cannot drift from it. */
-    private void openRuntime(java.util.List<String> titles, java.util.List<Boolean> built) {
+    private void openRuntime(java.util.List<String> titles, java.util.List<String> whats,
+                             java.util.List<Boolean> built) {
         try {
             Intent intent = Brand.carry(new Intent(), palette);
             intent.setClassName(this,
                     "io.github.forsigh.waze.extension.audioapps.settings.RuntimePatchesActivity");
-            intent.putExtra("runtime_titles", titles.toArray(new String[0]));
+            intent.putExtra(RuntimePatchesActivity.EXTRA_TITLES, titles.toArray(new String[0]));
+            intent.putExtra(RuntimePatchesActivity.EXTRA_WHAT, whats.toArray(new String[0]));
             boolean[] flags = new boolean[built.size()];
             for (int i = 0; i < flags.length; i++) {
                 flags[i] = built.get(i);
             }
-            intent.putExtra("runtime_built", flags);
+            intent.putExtra(RuntimePatchesActivity.EXTRA_BUILT, flags);
             startActivity(intent);
         } catch (Throwable ignored) {
             // Nothing to open: stay on the panel instead of dying.
@@ -604,10 +656,10 @@ public final class ForsighSettingsActivity extends Activity {
 
     static {
         CHOICES.put("CONFIG_VALUE_ROUTING_AUTO_ZOOM", new Choice("Auto zoom mode",
-                new String[]{"Patched value", "Off", "On", "By speed"},
+                new String[]{"As patched", "Never", "Always", "By speed"},
                 new String[]{null, "no", "yes", "speed"}));
         CHOICES.put("CONFIG_VALUE_MAP_SPEEDOMETER_STYLE", new Choice("Limit sign style",
-                new String[]{"Patched value", "US rectangle", "World circle"},
+                new String[]{"As patched", "Rectangle (US)", "Circle (Europe & world)"},
                 new String[]{null, "us", "world"}));
     }
 
@@ -688,12 +740,19 @@ public final class ForsighSettingsActivity extends Activity {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.addView(text(title, 17, textColor(), false));
-        TextView sub = text(restartRow
-                        ? "Built into this APK. Off restores Waze's own value. Applies after a restart."
-                        : "Built into this APK. Off restores Waze's own value. Applies immediately.",
-                13, mutedColor(), false);
-        sub.setPadding(0, dp(3), 0, 0);
-        column.addView(sub);
+        String what = WHAT.get(id);
+        if (what != null) {
+            TextView sub = text(what, 13, mutedColor(), false);
+            sub.setPadding(0, dp(3), 0, 0);
+            column.addView(sub);
+        }
+        TextView when = text(restartRow
+                        ? "Off: Waze's own behaviour. Applies after a restart."
+                        : "Off: Waze's own behaviour. Applies right away.",
+                12, mutedColor(), false);
+        when.setAlpha(0.7f);
+        when.setPadding(0, dp(3), 0, 0);
+        column.addView(when);
         row.addView(column, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         boolean allOn = true;
