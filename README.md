@@ -26,6 +26,11 @@ Both builds are listed and neither hides behind a setting. **5.29.0.0 is the new
 5.28.4.900 stays for anyone still on it.** A row that only works on one build says so in its name and
 is skipped on the other, so nothing is ever applied twice.
 
+Going back from 5.29 to 5.28 needs the app's data cleared first (Android Settings > Apps > Waze >
+Storage > Clear data): Waze 5.28 reads one config value as a number where 5.29 stored text, and it
+stops on launch with `ClassCastException: String cannot be cast to Long` until that data is gone.
+After a clean install 5.28 runs fine with the patches, and the settings panel is reachable.
+
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
