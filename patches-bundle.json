@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-08T19:51:12",
-  "description": "Dev build (pre-release channel) for Waze 5.29.0.0 and 5.28.4.900. Fixes the crash when an audio partner (YouTube Music) was picked from Waze's own chooser: the extension class was missing the onTransportReady() hook that PR #30's patch injects, and now carries it alongside addIfMissing(). Includes the Forsigh Patches panel with a floating entry, Audio apps with sub-folders and a translated picker, Alerts, Customization, and the restart question from the bar, on exit and on the back gesture.",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.75-dev.25/patches-0.30.75-dev.25.mpp",
-  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.25",
+  "created_at": "2026-12-08T20:22:51",
+  "description": "Dev build for Waze 5.29.0.0 and 5.28.4.900. Map theme: the palette is written when it is picked instead of during Waze's start-up (that race left the map surface blank on devices on the A/B experiment skin set), and both skin sets default and experiment are painted.",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.75-dev.26/patches-0.30.75-dev.26.mpp",
+  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.26",
   "signature_download_url": "",
-  "version": "0.30.75-dev.25"
+  "version": "0.30.75-dev.26"
 }
