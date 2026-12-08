@@ -117,6 +117,13 @@ public final class ForsighSettingsActivity extends Activity {
                 if (bar != null) {
                     bar.setPadding(dp(20), dp(12), dp(20), dp(12) + bottom);
                 }
+                // The list scrolls under the navigation bar: its last row must still clear it.
+                if (basePadBottom != bottom) {
+                    basePadBottom = bottom;
+                    if (bar != null) {
+                        refreshBar();
+                    }
+                }
                 return insets;
             }
         });

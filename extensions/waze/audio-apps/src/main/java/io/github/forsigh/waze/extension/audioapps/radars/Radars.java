@@ -834,7 +834,7 @@ public final class Radars {
         public void onActivityResumed(Activity activity) {
             resumed = activity;
             Context context = activity.getApplicationContext();
-            if (!activity.getClass().getName().contains("AlertDistancesActivity") && enabled(context)) {
+            if (!ownScreen(activity) && enabled(context)) {
                 listen(context);
             }
         }
@@ -873,13 +873,21 @@ public final class Radars {
         }
     };
 
+    /**
+     * Our own screens (the panel, its pickers, the alert-distances sheet): no card over them, and no
+     * location while one is in front.
+     */
+    private static boolean ownScreen(Activity activity) {
+        return activity.getClass().getName().startsWith("io.github.forsigh.");
+    }
+
     /** The overlay card attached to Waze's window, or null when it cannot be shown now. */
     private static Card ensureCard() {
         Activity activity = resumed;
         if (activity == null) {
             activity = resumed = foreground(); // started after Waze's screen was already up
         }
-        if (activity == null || activity.getClass().getName().contains("AlertDistancesActivity")) return null;
+        if (activity == null || ownScreen(activity)) return null;
         // the window's own frame: Waze's content view does not honour a child's size or gravity
         View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
         if (!(decor instanceof FrameLayout)) return null;

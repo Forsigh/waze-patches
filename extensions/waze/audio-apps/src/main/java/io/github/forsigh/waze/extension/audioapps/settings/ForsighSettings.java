@@ -180,7 +180,7 @@ public final class ForsighSettings {
         }
     }
 
-    private static Context appContext() {
+    static Context appContext() {
         try {
             Class<?> globals = Class.forName("android.app.AppGlobals");
             Method get = globals.getMethod("getInitialApplication");
