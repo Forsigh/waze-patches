@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.30.75-dev.6",
+  "version": "0.30.75-dev.7",
   "patches": [
     {
       "name": "Accept AARE as car host",
@@ -41,7 +41,7 @@
     {
       "name": "Alert distances",
       "description": "How early alerts sound, plus a speed-bump switch and per-alert distances. On 5.29 they can be changed inside Waze (Settings > Mod settings > Alert distances); the nearest alert gets the banner, except a priority type (police by default), so early alerts do not block each other, and the banner names the other alert; new reports arrive sooner (checked every 30 s instead of 2 min). The options here are the starting values. On 5.28 the options are applied as they are; Standard changes nothing.",
-      "default": false,
+      "default": true,
       "category": "Map & Alerts",
       "dependencies": [
         "BytecodePatch",
@@ -245,7 +245,7 @@
     {
       "name": "Any audio app as a Waze audio partner",
       "description": "Lets you add any music app to Waze's audio player from inside Waze: an \"Add app\" tile in the player opens a list of the media apps on your phone. The app only needs a media browser service, like Android Auto.",
-      "default": false,
+      "default": true,
       "category": "Audio & Partners",
       "dependencies": [
         "ResourcePatch",
@@ -1549,7 +1549,7 @@
     {
       "name": "Speed cameras",
       "description": "Radarbot's fixed cameras, about a kilometre ahead, as a card on the phone and as an Android Auto alert: type, your speed against the limit, position precision and distance. Country databases are fetched at runtime and refreshed weekly; the switch and the units live in Forsigh Patches.",
-      "default": false,
+      "default": true,
       "category": "Map & Alerts",
       "dependencies": [
         "BytecodePatch"
@@ -1731,7 +1731,7 @@
     {
       "name": "Theme",
       "description": "Picks the map theme for day and night.",
-      "default": false,
+      "default": true,
       "category": "UI Customization",
       "dependencies": [
         "ResourcePatch",
