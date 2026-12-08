@@ -707,7 +707,8 @@ public final class Radars {
             return;
         }
         missStrikes = 0;
-        boolean fresh = best != active;
+        // By position: a data refresh rebuilds every record, and the same camera must not beep again.
+        boolean fresh = active == null || best[0] != active[0] || best[1] != active[1];
         active = best;
         activeBest = Math.min(fresh ? bestDist : activeBest, bestDist);
         show(best, bestDist, speed, WARN_M, fresh);
@@ -777,7 +778,9 @@ public final class Radars {
         if (!(decor instanceof FrameLayout)) return null;
         FrameLayout root = (FrameLayout) decor;
         if (card == null || card.getParent() != root) {
-            hide();
+            // Only the old view goes: hide() would also forget the camera being shown (a second beep
+            // on the next fix) and take the card off the car screen it was just put on.
+            removeCard();
             card = new Card(activity);
             float dp = activity.getResources().getDisplayMetrics().density;
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int) (300 * dp), (int) (196 * dp),
