@@ -176,6 +176,9 @@ public final class ForsighSettingsActivity extends Activity {
             list.addView(switchRow("Speed cameras",
                     "Radarbot's fixed cameras, about a kilometre ahead: phone card and Android Auto.",
                     "radars_on", false, false));
+            list.addView(switchRow("Camera icons on the map",
+                    "A limit sign on the map, phone and Android Auto, for each camera Waze does not show itself. Tap one for its type.",
+                    "radars_map_icons", true, false));
             list.addView(unitsRow());
         }
         if (hasCarAlertCard) {
@@ -436,7 +439,7 @@ public final class ForsighSettingsActivity extends Activity {
         WHAT.put("live-drive-sharing", "Adds the link that shares your drive live.");
         WHAT.put("no-usage-stats", "No usage statistics, crash or performance reports built or sent.");
         WHAT.put("remove-ads", "No ad pins, search ads, sponsored start screen or ad targeting.");
-        WHAT.put("show-fps-counter", "Frame-rate counter on the map.");
+        WHAT.put("show-fps-counter", "The map's frame rate, phone and Android Auto, in a small box at the top of the map.");
         WHAT.put("smoother-android-auto-map", "Smoother Android Auto map, using the car's GPS and compass.");
         WHAT.put("speed-limits", "Limit sign always shown, a warning 1 km before the limit drops, "
                 + "and limit reporting.");
@@ -445,7 +448,7 @@ public final class ForsighSettingsActivity extends Activity {
         WHAT.put("youtube-music-as-a-waze-audio-partner", "YouTube Music plays through Waze's audio player.");
         // Patches with no switch: shown on the always-on screen.
         WHAT.put("allow-high-refresh-rate", "Runs above 60 Hz, up to the screen's limit.");
-        WHAT.put("bigger-alert-pins", "Larger alert pins on the map, phone and car screen.");
+        WHAT.put("bigger-alert-pins", "Larger alert pins on the map, phone and car screen; the speed-camera icons grow with them.");
         WHAT.put("change-waze-icon", "Launcher icon chosen when patching.");
         WHAT.put("disable-play-store-updates", "The Play Store does not replace this APK with stock Waze.");
         WHAT.put("hide-recent-destinations", "Past destinations stay out of the recent lists.");
@@ -842,6 +845,12 @@ public final class ForsighSettingsActivity extends Activity {
                 if (on[0] && "radars_on".equals(key)) {
                     try {
                         io.github.forsigh.waze.extension.audioapps.radars.Radars.startNow();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if ("radars_on".equals(key) || "radars_map_icons".equals(key)) {
+                    try {
+                        io.github.forsigh.waze.extension.audioapps.radars.Radars.mapIconsChanged();
                     } catch (Throwable ignored) {
                     }
                 }
