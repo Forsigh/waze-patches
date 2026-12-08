@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-08T15:54:02",
-  "description": "Dev build (pre-release channel): Forsigh Patches panel with switches, value pickers and a Runtime patches screen; Customization with map skins and UI palettes; Radarbot speed cameras on the phone and Android Auto. Waze 5.29.0.0.",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.75-dev.1/patches-0.30.75-dev.1.mpp",
+  "created_at": "2026-12-08T19:28:52",
+  "description": "Dev build (pre-release channel) for Waze 5.29.0.0 and 5.28.4.900: Forsigh Patches panel reachable from a floating button (the 5.29 drawer is Compose, so no row can be injected), with Audio apps (sub-folders of a picked app, translated picker), Alerts, Customization (map skins and palettes) and Runtime patches; the restart question appears from the bottom bar, on exit and on the back gesture. Raitofod's PRs #30/#38/#39 are in: audio folders and picker translation, extensions no longer renamed by R8, and the radar review (off means off, boot-clock fix age, repeat beep while over the limit near a camera).",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.75-dev.24/patches-0.30.75-dev.24.mpp",
+  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.24",
   "signature_download_url": "",
-  "version": "0.30.75-dev.1",
-  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.1"
+  "version": "0.30.75-dev.24"
 }
