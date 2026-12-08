@@ -46,6 +46,9 @@ public final class SettingsBar {
     public static void attachFromView(final View settingsView) {
         try {
             if (settingsView == null || !(settingsView.getContext() instanceof Activity)) {
+                // Unconditional, before any early exit: distinguishes "the hook never ran" from
+                // "it ran but could not resolve the activity" in logcat.
+                android.util.Log.d("ForsighBar", "bailed: context is not an Activity");
                 return;
             }
             final Activity activity = (Activity) settingsView.getContext();
