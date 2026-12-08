@@ -747,8 +747,8 @@ public final class ForsighSettingsActivity extends Activity {
             column.addView(sub);
         }
         TextView when = text(restartRow
-                        ? "Off: Waze's own behaviour. Applies after a restart."
-                        : "Off: Waze's own behaviour. Applies right away.",
+                        ? "Off: no longer forced. Applies after a restart."
+                        : "Off: no longer forced. Applies right away.",
                 12, mutedColor(), false);
         when.setAlpha(0.7f);
         when.setPadding(0, dp(3), 0, 0);

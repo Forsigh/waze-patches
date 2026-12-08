@@ -409,7 +409,14 @@ public final class Radars {
             c.setInstanceFollowRedirects(true);
             SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             String etag = prefs.getString(RB_ETAG + cc, null);
-            boolean cond = !forceGet && etag != null;
+            // A 304 only helps when the rows are already here. Waze empties its files directory when
+            // its version changes, and the ETag outlives the file: a conditional GET then answers
+            // "unchanged" for data the phone no longer has, and the country stays silent for a week.
+            boolean held;
+            synchronized (LOCK) {
+                held = rbRows.containsKey(cc);
+            }
+            boolean cond = !forceGet && etag != null && held;
             if (cond) c.setRequestProperty("If-None-Match", etag);
             int code = c.getResponseCode();
             if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
