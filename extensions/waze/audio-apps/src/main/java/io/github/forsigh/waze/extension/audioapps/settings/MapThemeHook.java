@@ -212,21 +212,49 @@ public final class MapThemeHook {
         } else {
             stock = STOCK_NIGHT;
         }
-        String out = text;
-        for (java.util.Map<String, String> wanted : THEMES.values()) {
-            for (java.util.Map.Entry<String, String> entry : wanted.entrySet()) {
-                String key = entry.getKey();
-                String shipped = stock.get(key);
-                if (shipped == null) {
-                    continue;
+        // One pass over the file: a replace per theme colour meant ~300 full scans per file, which ran
+        // past the 5 s input timeout when the picker called this on the main thread.
+        java.util.regex.Matcher m = PALETTE_LINE.matcher(text);
+        StringBuilder out = null;
+        int last = 0;
+        while (m.find()) {
+            String key = m.group(1);
+            String hex = m.group(2);
+            String shipped = stock.get(key);
+            java.util.Set<String> painted = THEME_COLOURS.get(key);
+            if (shipped == null || painted == null || !painted.contains(hex)) {
+                continue;
+            }
+            if (out == null) {
+                out = new StringBuilder(text.length());
+            }
+            out.append(text, last, m.start(2)).append(shipped);
+            last = m.end(2);
+        }
+        if (out == null) {
+            return text;
+        }
+        return out.append(text, last, text.length()).toString();
+    }
+
+    private static final java.util.regex.Pattern PALETTE_LINE = java.util.regex.Pattern.compile(
+            "(map_background|freeways|primary|secondary|highways|street) = rgb\\(0x([0-9A-Fa-f]{6})\\)");
+
+    /** Every colour any theme paints, per key, as written in the catalogue and in lower case. */
+    private static final Map<String, java.util.Set<String>> THEME_COLOURS = new HashMap<>();
+
+    static {
+        for (Map<String, String> wanted : THEMES.values()) {
+            for (Map.Entry<String, String> entry : wanted.entrySet()) {
+                java.util.Set<String> set = THEME_COLOURS.get(entry.getKey());
+                if (set == null) {
+                    set = new java.util.HashSet<>();
+                    THEME_COLOURS.put(entry.getKey(), set);
                 }
-                out = out.replace(key + " = rgb(0x" + entry.getValue() + ")",
-                        key + " = rgb(0x" + shipped + ")");
-                out = out.replace(key + " = rgb(0x" + entry.getValue().toLowerCase() + ")",
-                        key + " = rgb(0x" + shipped + ")");
+                set.add(entry.getValue());
+                set.add(entry.getValue().toLowerCase());
             }
         }
-        return out;
     }
 
     private static void rewrite(File pristineDir, File skinsDir, String name, String theme, boolean night) {
