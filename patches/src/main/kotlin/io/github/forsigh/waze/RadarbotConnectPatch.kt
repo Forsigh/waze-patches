@@ -22,7 +22,8 @@ private const val ALERT_DISTANCES = "Lio/github/forsigh/waze/extension/alertdist
 val radarbotConnectPatch = bytecodePatch(
     name = "Connect Waze to Radarbot",
     description = "Loads Radarbot's country speed-camera databases (170+ countries, refreshed weekly and " +
-        "when entering a new country) and shows a card about 1 km before each fixed camera: type, " +
+        "when entering a new country) and shows a card about 1 km before each fixed camera, on the phone " +
+        "and on Android Auto: type, " +
         "limit, your speed, reliability and distance left. Switch in Settings > Mod settings > " +
         "Radarmod. Works on its own; pair with Alert distances for alert priorities and distances.",
     default = false,
@@ -55,5 +56,44 @@ val radarbotConnectPatch = bytecodePatch(
         } else {
             println("radarbotConnectPatch: WARNING - MainActivity.onCreate not found; feed waits for the config sync")
         }
+
+        hookAndroidAuto()
     }
+}
+
+private const val CAR_CARD = "Lio/github/forsigh/waze/extension/alertdistances/CarCard;"
+
+/**
+ * Android Auto: Waze draws its car map itself, so the card goes in an Android Auto alert. The car
+ * session hands the extension its car screen (and starts the feed when Waze runs for the car only);
+ * every alert shown or dismissed on that screen is reported, so Waze's own alerts go before the card.
+ * The car library ships unobfuscated, so these are found by name.
+ */
+private fun app.morphe.patcher.patch.BytecodePatchContext.hookAndroidAuto() {
+    val service = mutableClassDefBy("Lcom/waze/car_lib/WazeCarAppService;")
+    val sessions = service.methods.filter { it.name == "onCreateSession" && it.implementation != null }
+    if (sessions.isEmpty()) throw app.morphe.patcher.patch.PatchException("radarbotConnectPatch: no onCreateSession")
+    for (method in sessions) {
+        val instructions = method.implementation!!.instructions.toList()
+        val returns = instructions.indices.filter { instructions[it].opcode == com.android.tools.smali.dexlib2.Opcode.RETURN_OBJECT }
+        // last return first: inserting shifts the later indices
+        for (index in returns.reversed()) {
+            val register = (instructions[index] as com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction).registerA
+            method.addInstructions(index, "invoke-static {v$register}, $CAR_CARD->attach(Ljava/lang/Object;)V")
+        }
+    }
+
+    val appManager = mutableClassDefBy("Landroidx/car/app/AppManager;")
+    appManager.methods.single { it.name == "showAlert" && it.parameterTypes.size == 1 }
+        .addInstructions(
+            0,
+            """
+                invoke-static {p1}, $CAR_CARD->alertShown(Ljava/lang/Object;)Ljava/lang/Object;
+                move-result-object p1
+                check-cast p1, Landroidx/car/app/model/Alert;
+            """.trimIndent(),
+        )
+    appManager.methods.single { it.name == "dismissAlert" && it.parameterTypes.singleOrNull() == "I" }
+        .addInstructions(0, "invoke-static {p1}, $CAR_CARD->alertDismissed(I)V")
+    println("radarbotConnectPatch: Android Auto card hooked (${sessions.size} session entry points)")
 }

@@ -16,3 +16,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    // Android Auto: Waze ships these libraries unobfuscated; the extension only links against them.
+    compileOnly("androidx.car.app:app:1.7.0")
+}

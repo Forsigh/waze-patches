@@ -213,6 +213,20 @@ public final class Radars {
         });
     }
 
+    /** Car session up: the feed and its location run without Waze's phone screen. */
+    static void startForCar(Context context) {
+        start(context);
+        listen(context.getApplicationContext());
+    }
+
+    /** Car session gone: location stops unless Waze's phone screen still needs it. */
+    static void carEnded() {
+        if (resumed == null) {
+            hide();
+            unlisten();
+        }
+    }
+
     // region data loading
 
     private static void loadData(Context context) {
@@ -720,8 +734,12 @@ public final class Radars {
         @Override
         public void onActivityPaused(Activity activity) {
             if (resumed == activity) {
-                hide();
-                unlisten();
+                if (CarCard.active()) {
+                    removeCard(); // the car screen still shows the camera
+                } else {
+                    hide();
+                    unlisten();
+                }
                 resumed = null;
             }
         }
@@ -772,9 +790,11 @@ public final class Radars {
     }
 
     private static void show(int[] cam, int distance, float speedMs, int warn, boolean fresh) {
+        boolean car = CarCard.active();
+        if (car) CarCard.show(title(cam[3]), distance, Math.round(speedMs * 3.6f), cam[2]);
         Card c = ensureCard();
-        if (c == null) return;
-        c.update(cam, distance, Math.round(speedMs * 3.6f), warn);
+        if (c != null) c.update(cam, distance, Math.round(speedMs * 3.6f), warn);
+        if (c == null && !car) return;
         if (fresh) {
             // Verbose on purpose: invisible to normal logcat reads, kept for field diagnostics.
             Log.v(TAG, "card: type=" + cam[3] + " (" + title(cam[3]) + ") dist=" + distance
@@ -807,6 +827,11 @@ public final class Radars {
     private static void hide() {
         active = null;
         missStrikes = 0;
+        CarCard.hide();
+        removeCard();
+    }
+
+    private static void removeCard() {
         if (card != null && card.getParent() instanceof ViewGroup) {
             ((ViewGroup) card.getParent()).removeView(card);
         }
