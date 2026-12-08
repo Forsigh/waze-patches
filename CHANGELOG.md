@@ -1,3 +1,13 @@
+## [0.30.75-dev.20] (2026-12-08)
+
+- **Raitofod's latest radar review, ported.** From PR #39 `d2869fe`: cameras off now means
+  nothing downloads and nothing listens for location, switching them on starts the feed at once
+  (car screen included); a forced refresh is forced for every country, not just the first; the
+  fix age uses the boot clock so a hand-set phone clock no longer drops every fix as stale;
+  stopping the location listener twice is harmless; the same camera is not announced again when
+  the card briefly disappears or the data refreshes; and over a camera's limit within 500 m the
+  beep repeats every 1.5 s until the driver slows down or passes it, section controls excepted.
+
 ## [0.30.75-dev.19] (2026-12-08)
 
 - **The panel has an entry point again on 5.29.** Waze draws its menu with Compose now and no
