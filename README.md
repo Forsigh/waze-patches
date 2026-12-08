@@ -14,6 +14,10 @@ Uninstall the Play Store version of Waze first. The patched build is signed with
 For Android Auto visibility, install with Morphe Manager's **Install as Play Store** option (or
 KingInstaller as a fallback).
 
+> **Channels.** The last stable bundle is `0.30.74.1` - that is what everyone gets by default. The
+> build documented below, `0.30.75-dev.27`, is a **pre-release** on the `dev` branch: it shows up in
+> Morphe Manager once *Pre-release patches* is on.
+
 > GPLv3 · Not affiliated with Waze. Targets the Waze versions in the patch list below.
 > Thirty rows are **off by default** - *Allow high refresh rate*, *Disable Play Store updates*,
 > *Skip sign-in*, *Theme*, *AMOLED Dark Mode For UI*, *Bigger speedometer & limit sign*, *Change Waze icon*,
@@ -34,9 +38,9 @@ After a clean install 5.28 runs fine with the patches, and the settings panel is
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.74](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.74)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;40 patches total
+> **[v0.30.75-dev.27](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.27)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev` · pre-release&nbsp;&nbsp;•&nbsp;&nbsp;41 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;40 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;41 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -47,9 +51,9 @@ After a clean install 5.28 runs fine with the patches, and the settings panel is
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|
 | **Accept AARE as car host** | Lets AARE and other non-Google hosts show Waze's car screen. |  |
-| **Alert distances** | How early alerts sound, plus a speed-bump switch and per-alert distances. On 5.29 they can be changed inside Waze (Settings > Mod settings > Alert distances); the nearest alert gets the banner, except a priority type (police by default), so early alerts do not block each other, and the banner names the other alert; new reports arrive sooner (every 30 s instead of 2 min). On 5.28 the options apply as they are. Standard changes nothing. | • Alert distance level<br>• Speed bump (ramp) warnings<br>• Police<br>• Hazards<br>• Crashes<br>• Traffic jams<br>• Speed cams - streets<br>• Speed cams - highways<br>• Speed cams - freeways<br>• Blocked lanes<br>• Gap between alerts<br>• Speed cameras - all types<br>• Enforcement zones |
+| **Alert distances** | How early alerts sound, plus a speed-bump switch and per-alert distances. On 5.29 they can be changed inside Waze (Settings > Mod settings > Alert distances); the nearest alert gets the banner, except a priority type (police by default), so early alerts do not block each other, and the banner names the other alert; new reports arrive sooner (checked every 30 s instead of 2 min). The options here are the starting values. On 5.28 the options are applied as they are; Standard changes nothing. | • Alert distance level<br>• Speed bump (ramp) warnings<br>• Police<br>• Hazards<br>• Crashes<br>• Traffic jams<br>• Speed cams - streets<br>• Speed cams - highways<br>• Speed cams - freeways<br>• Blocked lanes<br>• Gap between alerts<br>• Speed cameras - all types<br>• Enforcement zones |
 | **Allow high refresh rate** | Runs above 60 Hz, up to your screen's limit. | • Target refresh rate (Hz) |
-| **Any audio app as a Waze audio partner** | Lets you add any music app to Waze's audio player from inside Waze: an "Add app" tile in the player opens a list of the media apps on your phone. The app only needs a media browser service, like Android Auto. | |
+| **Any audio app as a Waze audio partner** | Lets you add any music app to Waze's audio player from inside Waze: an "Add app" tile in the player opens a list of the media apps on your phone. The app only needs a media browser service, like Android Auto. |  |
 | **Auto zoom** | Keeps your auto-zoom choice from being reset. | • Auto-zoom mode |
 | **Bigger alert pins** | Grows the alert pins on the map, phone and car screen alike. | • Pin size |
 | **Brief voice guidance** | Shorter spoken directions. |  |
@@ -61,6 +65,7 @@ After a clean install 5.28 runs fine with the patches, and the settings panel is
 | **Disable Play Store updates** | Stops the Play Store updating Waze. |  |
 | **Enable police & enforcement alerts** | Turns police and enforcement alerts on. |  |
 | **Extra map info** | Compass always shown and toll price on routes. | • Always show compass<br>• Toll price on route |
+| **Forsigh Waze Settings** | Adds a Forsigh Waze Settings row under Waze's own settings list, with switches for the patch behaviours that can be changed without re-patching. |  |
 | **Hide recent destinations** | Keeps the places you navigated to out of every recent list. Waze still stores them. |  |
 | **Instrument cluster support** | Shows the map and alerts on the car's cluster screen. | • Light-commercial-vehicle mode (LCV) |
 | **Keep Waze alive** | Stops Waze closing when you leave it. | • Where<br>• Minutes alive |
@@ -78,6 +83,7 @@ After a clean install 5.28 runs fine with the patches, and the settings panel is
 | **Show FPS counter** | Shows the frame-rate counter. |  |
 | **Skip sign-in** | Starts as a guest, straight to the map. |  |
 | **Smoother Android Auto map** | Smooths map movement on Android Auto. |  |
+| **Speed cameras** | Radarbot's fixed cameras, about a kilometre ahead, as a card on the phone and as an Android Auto alert: type, your speed against the limit, position precision and distance. Country databases are fetched at runtime and refreshed weekly; the switch and the units live in Forsigh Patches. |  |
 | **Speed limits** | Sign always shown, limit-drop warnings, reporting and sign style. | • Sign always shown<br>• Limit-drop warnings<br>• Report the speed limit<br>• Sign style |
 | **Speedometer & limit sign** | Size of the speedometer and limit sign, and keeps them on screen. | • Always show speedometer<br>• Speedometer size<br>• Speed limit sign size |
 | **Theme** | Picks the map theme for day and night. | • Day theme<br>• Night theme |

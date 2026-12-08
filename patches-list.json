@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.30.75-dev.7",
+  "version": "0.30.75-dev.27",
   "patches": [
     {
       "name": "Accept AARE as car host",
@@ -245,13 +245,12 @@
     {
       "name": "Any audio app as a Waze audio partner",
       "description": "Lets you add any music app to Waze's audio player from inside Waze: an \"Add app\" tile in the player opens a list of the media apps on your phone. The app only needs a media browser service, like Android Auto.",
-      "default": true,
+      "default": false,
       "category": "Audio & Partners",
       "dependencies": [
         "ResourcePatch",
         "BytecodePatch",
-        "ResourcePatch",
-        "BytecodePatch"
+        "ResourcePatch"
       ],
       "compatiblePackages": [
         {
@@ -268,37 +267,11 @@
               "isExperimental": false,
               "minSdk": null,
               "description": null
-            },
-            {
-              "version": "5.28.4.900",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
             }
           ]
         }
       ],
-      "options": [
-        {
-          "key": "audioApp",
-          "title": "Audio app package name",
-          "description": "Package of an app to add without the picker. It must expose a media browser service, the same one Android Auto uses (BitChord, myspoti and other media clients do).",
-          "required": true,
-          "type": "kotlin.String",
-          "default": "com.music.bitchord",
-          "values": null
-        },
-        {
-          "key": "audioAppName",
-          "title": "Audio app name",
-          "description": "Name Waze shows for that app.",
-          "required": true,
-          "type": "kotlin.String",
-          "default": "BitChord",
-          "values": null
-        }
-      ]
+      "options": []
     },
     {
       "name": "Auto zoom",
