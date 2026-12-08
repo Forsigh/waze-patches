@@ -1,3 +1,13 @@
+## [0.30.75-dev.22] (2026-12-08)
+
+- **Raitofod's audio picker work, ported from PR #30** (`147c627`, `a2ac9a9`): a picked app's
+  sub-folders now open in Waze's own audio list, folder rows stay with their app, the list keeps
+  its scroll position, the picker is translated into Waze's languages, and the player buttons wake
+  a picked app whose process died.
+- **The AUDIO section stays visible.** Taking the PR file dropped the `audio_apps` manifest flag,
+  which gates that whole section - the same trap that made the panel look empty before. The patch
+  now declares the flag itself.
+
 ## [0.30.75-dev.20] (2026-12-08)
 
 - **Raitofod's latest radar review, ported.** From PR #39 `d2869fe`: cameras off now means

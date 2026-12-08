@@ -314,6 +314,9 @@ val customAudioAppPatch = bytecodePatch(
     category("Audio & Partners")
     dependsOn(audioAppVisibilityPatch)
     dependsOn(configOverridesPatch)
+    // The panel hides the whole AUDIO section unless the build says it carries this feature: the
+    // flag is a manifest entry, so a build without the row shows no dead switches.
+    dependsOn(featureFlagPatch("audio_apps"))
 
     extendWith("extensions/waze/audio-apps.mpe")
 
@@ -1002,7 +1005,8 @@ val customAudioAppPatch = bytecodePatch(
         val rowFrame = ListRowClickFingerprint.originalMethod.implementation!!.registerCount
         // this + the View above two locals; the View is passed to the hook first (to scroll its list
         // back up), then serves as a third register.
-        if (rowFrame - 2 < 2 || rowInstructions.isBranchTarget(0)) throw PatchException(
+        // p1 goes into 4-bit operands (instance-of, invoke of two registers): it must be v15 or below.
+        if (rowFrame - 2 < 2 || rowFrame - 1 > 15 || rowInstructions.isBranchTarget(0)) throw PatchException(
             "customAudioAppPatch: the list row tap has no room for the folder hook",
         )
         val chainSmali = chainReads.mapIndexed { index, instruction ->

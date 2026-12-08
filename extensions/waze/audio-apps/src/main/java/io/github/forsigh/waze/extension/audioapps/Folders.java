@@ -43,6 +43,8 @@ public final class Folders {
     private static final ArrayDeque<Object> PATH = new ArrayDeque<>();
     /** The app's top level as it last loaded, to come back to. */
     private static List<Object> top;
+    /** The app whose folders are in {@link #ROWS}. */
+    private static String app;
     /** The Back row's picture (a row without one keeps the picture of the row its view showed before). */
     private static Bitmap backIcon;
 
@@ -78,7 +80,8 @@ public final class Folders {
 
     /**
      * The list's top level arrived. One of ours (it starts with the Back row) goes through as it is;
-     * the app's own is kept to come back to, and shows its top level again.
+     * the app's own is kept to come back to, and shows its top level again. Another app's top level
+     * forgets the folders known so far: it may use the same media ids.
      */
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static List topLoaded(String packageName, List children) {
@@ -87,6 +90,8 @@ public final class Folders {
         synchronized (LOCK) {
             top = new ArrayList<>(children);
             PATH.clear();
+            if (!packageName.equals(app)) ROWS.clear();
+            app = packageName;
         }
         return children;
     }
@@ -131,20 +136,26 @@ public final class Folders {
         }
     }
 
-    /** Scrolls the list holding the row (its RecyclerView, the first parent that scrolls up) to its top. */
+    /** Scrolls the list holding the row (its nearest RecyclerView) to its top; nothing else moves. */
     private static void scrollToTop(View row) {
         try {
             for (ViewParent parent = row == null ? null : row.getParent(); parent instanceof View;
                  parent = parent.getParent()) {
+                if (!isRecyclerView(parent.getClass())) continue;
                 View list = (View) parent;
-                if (list.canScrollVertically(-1)) {
-                    list.scrollBy(0, -1_000_000);
-                    return;
-                }
+                if (list.canScrollVertically(-1)) list.scrollBy(0, -1_000_000);
+                return;
             }
         } catch (Throwable t) {
             Log.w(TAG, "folders: list not scrolled up", t);
         }
+    }
+
+    private static boolean isRecyclerView(Class<?> type) {
+        for (; type != null; type = type.getSuperclass()) {
+            if (type.getName().endsWith(".RecyclerView")) return true;
+        }
+        return false;
     }
 
     // region media items
