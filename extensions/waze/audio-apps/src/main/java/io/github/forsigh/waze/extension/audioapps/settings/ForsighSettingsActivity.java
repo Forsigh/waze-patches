@@ -208,9 +208,6 @@ public final class ForsighSettingsActivity extends Activity {
 
         list.addView(section("About"));
         list.addView(infoRow("Version", bundleVersion() + " · Waze " + wazeVersion()));
-        list.addView(infoRow("Where these live", "Inside Waze. Nothing leaves the phone."));
-        list.addView(infoRow("Which rows act",
-                "A switch only changes a patch you enabled when you built this APK."));
         // Very last row on purpose: a complaint should never need scrolling past a wall of switches.
         list.addView(linkRow("Report an issue", ISSUES, new Runnable() {
             @Override

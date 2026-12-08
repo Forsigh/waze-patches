@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-08T20:22:51",
-  "description": "Dev build for Waze 5.29.0.0 and 5.28.4.900. Map theme: the palette is written when it is picked instead of during Waze's start-up (that race left the map surface blank on devices on the A/B experiment skin set), and both skin sets default and experiment are painted.",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.75-dev.26/patches-0.30.75-dev.26.mpp",
-  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.26",
+  "created_at": "2026-12-08T20:31:10",
+  "description": "Dev build for Waze 5.29.0.0 and 5.28.4.900. Panel: the two explanatory About rows (Where these live, Which rows act) are removed; the map theme fix from dev.26 is included.",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.75-dev.27/patches-0.30.75-dev.27.mpp",
+  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.27",
   "signature_download_url": "",
-  "version": "0.30.75-dev.26"
+  "version": "0.30.75-dev.27"
 }

@@ -1,3 +1,8 @@
+## [0.30.75-dev.27] (2026-12-08)
+
+- **About section trimmed.** `Where these live` and `Which rows act` are gone from the panel;
+  Version and Report an issue stay.
+
 ## [0.30.75-dev.26] (2026-12-08)
 
 - **The map theme is written when it is picked, not at launch.** `MapThemeHook.prepare` ran from
