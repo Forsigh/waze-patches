@@ -383,14 +383,24 @@ final class Texts {
 
     // region camera card
 
-    /** The card's title for a Radarbot camera type letter; null or unknown: a fixed camera. */
-    static String cameraTitle(String type) {
+    /**
+     * The card's title for a Radarbot type letter (see {@code Radars.TYPES}) and the record's limit;
+     * null: a generic camera. Letters whose meaning is not settled read as a possible check.
+     */
+    static String cameraTitle(String type, int limit) {
         if (type == null) return t("cam_generic");
         switch (type) {
-            case "S": return t("cam_red");
+            case "F": return t("cam_fixed");
+            case "S": return t(limit > 0 ? "cam_red_speed" : "cam_red");
             case "SC": return t("cam_section");
-            case "U": return t("cam_urban");
-            default: return t("cam_fixed");
+            case "FT": return t("cam_temp");
+            case "C": return t("cam_check");
+            case "U": return t("cam_tunnel");
+            case "ME": return t("zone_mobile");
+            case "PN": return t("zone_blackspot");
+            case "AR": return t("cam_access");
+            case "CM": return t("cam_belt");
+            default: return t("cam_possible");
         }
     }
 

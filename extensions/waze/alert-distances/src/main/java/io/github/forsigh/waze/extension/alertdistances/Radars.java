@@ -156,7 +156,32 @@ public final class Radars {
     /** Radarbot's camera type letters; a record's type is its index here (-1: unknown). */
     static final String[] TYPES = {
             "F", "S", "FT", "SC", "ME", "R", "TT", "C", "AR", "U", "IU", "TC", "PN", "CC",
+            "SB", "CM", "ZC", "CP", "AS", "IP", "B", "RB", "RV", "FU",
     };
+
+    static String typeOf(int[] cam) {
+        return cam[3] < 0 || cam[3] >= TYPES.length ? null : TYPES[cam[3]];
+    }
+
+    /**
+     * False for the toll-check pillars on German trunk roads (TT): they only check trucks' toll, so
+     * a car driver is not warned about them.
+     */
+    static boolean forCars(int[] cam) {
+        return !"TT".equals(typeOf(cam));
+    }
+
+    /** True for cameras that take pictures, as opposed to warning zones (mobile-camera areas, blackspots). */
+    static boolean isCamera(int[] cam) {
+        String t = typeOf(cam);
+        if (t == null) return true;
+        switch (t) {
+            case "F": case "S": case "FT": case "SC": case "C": case "U": case "AR": case "CM":
+                return true;
+            default:
+                return false;
+        }
+    }
 
     private Radars() {
     }
@@ -516,7 +541,9 @@ public final class Radars {
                 }
                 if (best >= 0 && bestD <= DEDUP_M) {
                     int[] m = merged.get(best);
-                    if (m[2] == 0 && r[2] > 0) m[2] = r[2];
+                    // a camera beats a warning zone at the same spot: its type and limit win
+                    if (!isCamera(m) && isCamera(r) && r[3] >= 0) m[3] = r[3];
+                    if (m[2] == 0 && r[2] > 0 && isCamera(m)) m[2] = r[2];
                     if (m[3] < 0 && r[3] >= 0) m[3] = r[3];
                     if (m[4] == 0) m[4] = r[4];
                     duplicates++;
@@ -673,6 +700,7 @@ public final class Radars {
                 if (idx == null) continue;
                 for (int i : idx) {
                     int[] c = list[i];
+                    if (!forCars(c)) continue;
                     Location.distanceBetween(lat, lon, c[0] / 1e6, c[1] / 1e6, out);
                     double d = out[0];
                     if (d > WARN_M || d >= bestDist) continue;
@@ -794,13 +822,13 @@ public final class Radars {
 
     private static void show(int[] cam, int distance, float speedMs, int warn, boolean fresh) {
         boolean car = CarCard.active();
-        if (car) CarCard.show(title(cam[3]), distance, Math.round(speedMs * 3.6f), cam[2]);
+        if (car) CarCard.show(title(cam), distance, Math.round(speedMs * 3.6f), cam[2]);
         Card c = ensureCard();
         if (c != null) c.update(cam, distance, Math.round(speedMs * 3.6f), warn);
         if (c == null && !car) return;
         if (fresh) {
             // Verbose on purpose: invisible to normal logcat reads, kept for field diagnostics.
-            Log.v(TAG, "card: type=" + cam[3] + " (" + title(cam[3]) + ") dist=" + distance
+            Log.v(TAG, "card: type=" + cam[3] + " (" + title(cam) + ") dist=" + distance
                     + "m limit=" + cam[2] + " speedKmh=" + Math.round(speedMs * 3.6f));
             beep();
         }
@@ -849,8 +877,8 @@ public final class Radars {
         }
     }
 
-    private static String title(int type) {
-        return Texts.cameraTitle(type < 0 || type >= TYPES.length ? null : TYPES[type]);
+    private static String title(int[] cam) {
+        return Texts.cameraTitle(typeOf(cam), cam[2]);
     }
 
     /** Hand-drawn overlay card: the camera type, speed against limit, reliability, distance left. */
@@ -912,7 +940,7 @@ public final class Radars {
             p.setColor(0x55FFFFFF);
             c.drawRoundRect(r, 18 * dp, 18 * dp, p);
             // title + source line
-            String titleText = title(cam[3]);
+            String titleText = title(cam);
             String sourceText = Texts.sourceRadarbot();
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.WHITE);
