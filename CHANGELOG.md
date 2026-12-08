@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.30.75] (2026-12-08)
+## [0.30.75-dev.1] (2026-12-08)
 - **Speed cameras, in our own menu.** Port of PR #39's Radarbot feed onto the 0.30.75 panel instead of
   its Mod settings page: two rows in Alerts (*Speed cameras*, off by default, and *Camera units*:
   Waze / km/h / mph), the feed started from `MainActivity.onCreate`, and the Android Auto card hooked
