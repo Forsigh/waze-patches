@@ -1,3 +1,13 @@
+## [0.30.75-dev.28] (2026-12-08)
+
+- **The theme picker now drives the map even when the build already baked a theme.** The bytecode
+  hook that rewrites the map palette was installed only when the patch option was set to `In-app`;
+  for every other build a pick in the panel only rewrote files, and anything that re-extracted the
+  skins put them back. The hook is now installed in every build, reads the picked slots first and
+  falls back to the theme chosen at patch time, so `Stock` in the panel really returns the shipped
+  palette instead of leaving the baked one in place.
+- Both skin sets (`default/` and `default/experiment/`) are painted, as in dev.26.
+
 ## [0.30.75-dev.27] (2026-12-08)
 
 - **About section trimmed.** `Where these live` and `Which rows act` are gone from the panel;

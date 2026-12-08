@@ -336,15 +336,31 @@ public final class MapThemeHook {
 
     /** loadSkinJNI seam: the bridge hands us the whole skin file. */
     public static byte[] apply(byte[] data, String assetName) {
-        return transform(data, data == null ? 0 : data.length, assetName);
+        return transform(data, data == null ? 0 : data.length, assetName, STOCK, STOCK);
+    }
+
+    /**
+     * loadSkinJNI seam with the build-time choice as the default: {@code defaults} is
+     * {@code "<day>|<night>"}, so a build that baked a theme still works when the panel was never
+     * touched, and a pick in the panel overrides it.
+     */
+    public static byte[] apply(byte[] data, String assetName, String defaults) {
+        String[] split = split(defaults);
+        return transform(data, data == null ? 0 : data.length, assetName, split[0], split[1]);
     }
 
     /** Extractor seam: rewrite the read bytes in place and report the new length. */
     public static int applyEntry(byte[] buffer, int length, ZipEntry entry) {
+        return applyEntry(buffer, length, entry, STOCK + "|" + STOCK);
+    }
+
+    /** Extractor seam with the build-time choice as the default. */
+    public static int applyEntry(byte[] buffer, int length, ZipEntry entry, String defaults) {
         if (buffer == null || entry == null) {
             return length;
         }
-        byte[] out = transform(buffer, length, entry.getName());
+        String[] split = split(defaults);
+        byte[] out = transform(buffer, length, entry.getName(), split[0], split[1]);
         if (out == null || out == buffer) {
             return length;
         }
@@ -352,7 +368,27 @@ public final class MapThemeHook {
         return out.length;
     }
 
-    private static byte[] transform(byte[] data, int length, String name) {
+    /** {@code "<day>|<night>"} -> {day, night}, any unknown half falling back to Stock. */
+    private static String[] split(String defaults) {
+        String day = STOCK;
+        String night = STOCK;
+        if (defaults != null) {
+            int bar = defaults.indexOf('|');
+            if (bar > 0) {
+                day = defaults.substring(0, bar);
+                night = defaults.substring(bar + 1);
+            }
+        }
+        if (!THEMES.containsKey(day)) {
+            day = STOCK;
+        }
+        if (!THEMES.containsKey(night)) {
+            night = STOCK;
+        }
+        return new String[]{day, night};
+    }
+
+    private static byte[] transform(byte[] data, int length, String name, String dayDefault, String nightDefault) {
         try {
             if (data == null || name == null || length <= 0) {
                 return data;
@@ -365,7 +401,8 @@ public final class MapThemeHook {
             if (!night && !day) {
                 return data;
             }
-            String theme = ForsighSettings.flagText(night ? KEY_NIGHT : KEY_DAY, STOCK);
+            String theme = ForsighSettings.flagText(night ? KEY_NIGHT : KEY_DAY,
+                    night ? nightDefault : dayDefault);
             if (theme == null || STOCK.equals(theme) || !THEMES.containsKey(theme)) {
                 return data;
             }
