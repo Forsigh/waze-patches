@@ -79,6 +79,94 @@ public final class SettingsBar {
         }
     }
 
+    /**
+     * Entry point that survives 5.29: Waze no longer instantiates SettingsNavHostFragment, so the
+     * Application hook registers lifecycle callbacks and probes each resumed activity's decor.
+     * The probe stays silent unless the drawer's Settings identifier is present, so the map screen
+     * never receives a stray row.
+     */
+    public static void watchActivities(android.app.Application app) {
+        if (app == null) {
+            return;
+        }
+        app.registerActivityLifecycleCallbacks(new android.app.Application.ActivityLifecycleCallbacks() {
+            @Override
+            public void onActivityCreated(Activity activity, android.os.Bundle state) {
+            }
+
+            @Override
+            public void onActivityStarted(Activity activity) {
+            }
+
+            @Override
+            public void onActivityResumed(Activity activity) {
+                probe(activity);
+            }
+
+            @Override
+            public void onActivityPaused(Activity activity) {
+            }
+
+            @Override
+            public void onActivityStopped(Activity activity) {
+            }
+
+            @Override
+            public void onActivitySaveInstanceState(Activity activity, android.os.Bundle state) {
+            }
+
+            @Override
+            public void onActivityDestroyed(Activity activity) {
+                remove(activity);
+            }
+        });
+        android.util.Log.d("ForsighBar", "watching activities");
+    }
+
+    /** Probes the decor a few times: the drawer inflates after the first frame. */
+    private static void probe(final Activity activity) {
+        final View decor = activity.getWindow().getDecorView();
+        final long[] stamps = {0L, 700L, 2200L, 5000L};
+        Runnable pass = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (rowByDescription(decor, "MAIN_MENU_ACTIONS_SETTINGS") == null) {
+                        return;
+                    }
+                    install(decor);
+                } catch (Throwable ignored) {
+                }
+            }
+        };
+        for (long stamp : stamps) {
+            if (stamp == 0L) {
+                decor.post(pass);
+            } else {
+                decor.postDelayed(pass, stamp);
+            }
+        }
+        // The drawer is usually closed when an activity resumes, so the timed passes miss it. This
+        // listener waits for the layout that carries the Settings identifier, then stops.
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                    private long last;
+
+                    @Override
+                    public void onGlobalLayout() {
+                        if (findTagged(decor, TAG) != null) {
+                            return;
+                        }
+                        long now = android.os.SystemClock.elapsedRealtime();
+                        if (now - last < 500L) {
+                            return;
+                        }
+                        last = now;
+                        install(decor);
+                    }
+                });
+    }
+
     /** Compatibility with the older window-focus hook: insertion is layout-driven now. */
     public static void attach(Activity activity) {
         try {
@@ -134,11 +222,6 @@ public final class SettingsBar {
                 }
             }
             if (group == null) {
-                if (pinToHost(settingsView)) {
-                    android.util.Log.d("ForsighBar", "pinned bar to host "
-                            + settingsView.getClass().getName());
-                    return;
-                }
                 android.util.Log.d("ForsighBar", "no container under " + settingsView.getClass().getName());
                 return;
             }
@@ -152,35 +235,6 @@ public final class SettingsBar {
         }
     }
 
-    /**
-     * Last resort: the settings screen is a frame (the nav host's container) whose content is not a
-     * plain LinearLayout list - a Recycler inside it, typically. Pin the bar to the bottom of that
-     * frame and pad the content so nothing hides behind it.
-     */
-    private static boolean pinToHost(View host) {
-        if (!(host instanceof FrameLayout)) {
-            return false;
-        }
-        final FrameLayout frame = (FrameLayout) host;
-        View style = frame.getChildCount() > 0 ? frame.getChildAt(0) : host;
-        final View bar = buildRow(host, style);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        params.gravity = Gravity.BOTTOM;
-        frame.addView(bar, params);
-        bar.post(new Runnable() {
-            @Override
-            public void run() {
-                int height = bar.getHeight();
-                View content = frame.getChildCount() > 1 ? frame.getChildAt(0) : null;
-                if (content != null && height > 0) {
-                    content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
-                            content.getPaddingRight(), height);
-                }
-            }
-        });
-        return true;
-    }
 
     /** Finds a row by its content description - an identifier Waze does not translate. */
     private static View rowByDescription(View root, String description) {
@@ -268,7 +322,40 @@ public final class SettingsBar {
         if (((LinearLayout) group).getOrientation() != LinearLayout.VERTICAL) {
             return false;
         }
-        return group.getChildCount() >= 3 && clickableChildren(group) >= 2;
+        // Waze's menu and settings lists are long and every row is a labelled, clickable item. The
+        // map's sheets are shorter and mix label-less controls, so a high bar keeps the row off the
+        // map screen - the identifiers this used to match on are accessibility values, not view
+        // content descriptions, so structure is the only signal available at this level.
+        return group.getChildCount() >= 6 && clickableChildren(group) >= 4
+                && labelledChildren(group) >= 5;
+    }
+
+    private static int labelledChildren(ViewGroup group) {
+        int count = 0;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            if (hasText(group.getChildAt(i))) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static boolean hasText(View view) {
+        if (view instanceof android.widget.TextView) {
+            CharSequence text = ((android.widget.TextView) view).getText();
+            if (text != null && text.length() > 0) {
+                return true;
+            }
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (hasText(group.getChildAt(i))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static int clickableChildren(ViewGroup group) {

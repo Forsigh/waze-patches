@@ -94,11 +94,15 @@ val forsighSettingsPatch = bytecodePatch(
         println("forsighSettingsPatch: settings row hooked on SettingsNavHostFragment.onViewCreated")
 
         // Hand the store a Context once, early: the switches are read from static, contextless code.
+        // The same call registers the activity watcher that puts the row on screen: on 5.29 the
+        // settings nav host fragment is never instantiated, so this is the only hook that runs.
         ApplicationOnCreateFingerprint.method.addInstructions(
             0,
-            "invoke-static {p0}, Lio/github/forsigh/waze/extension/audioapps/settings/ForsighSettings;->init(Landroid/content/Context;)V",
+            "invoke-static {p0}, Lio/github/forsigh/waze/extension/audioapps/settings/ForsighSettings;->init(Landroid/content/Context;)V\n" +
+                "invoke-static {p0}, $SETTINGS_BAR->watchActivities(Landroid/app/Application;)V",
         )
         println("forsighSettingsPatch: settings store initialised from Application.onCreate")
+        println("forsighSettingsPatch: activity watcher registered from Application.onCreate")
     }
 
     // Runs after every patch has executed: by then each one has marked itself present, and the list
