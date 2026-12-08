@@ -72,7 +72,8 @@ public final class AudioApps {
         } else {
             set.remove(packageName);
         }
-        prefs(context).edit().putStringSet(KEY_PACKAGES, set).apply();
+        // on disk at once: closing the picker restarts Waze straight away (System.exit)
+        prefs(context).edit().putStringSet(KEY_PACKAGES, set).commit();
     }
 
     /**
