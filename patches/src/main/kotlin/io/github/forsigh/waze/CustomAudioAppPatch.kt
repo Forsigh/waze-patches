@@ -259,6 +259,35 @@ private object MediaBrowserSuspendedFingerprint : Fingerprint(
     parameters = listOf(),
 )
 
+/** The support library's media item, which Waze keeps unobfuscated. */
+private const val MEDIA_ITEM = "Landroid/support/v4/media/MediaBrowserCompat\$MediaItem;"
+/** The runtime half of the folder navigation (see `Folders`). */
+private const val FOLDERS = "Lio/github/forsigh/waze/extension/audioapps/Folders;"
+
+/**
+ * The subscription callback of an app's top level (`com.waze.sdk.a.d.b(List)` on 5.29): each folder
+ * becomes a group, the playable items go in an untitled group on top.
+ */
+private object TopChildrenFingerprint : Fingerprint(
+    name = "b",
+    isStatic = false,
+    returnType = "V",
+    parameters = listOf("Ljava/util/List;"),
+    filters = listOf(string("WazeSdk: unexpected null item, skipping to avoid NPE")),
+)
+
+/** A row of the "Show list" (`com.waze.sdk.aa.onClick`): plays the row's item, then closes the list. */
+private object ListRowClickFingerprint : Fingerprint(
+    name = "onClick",
+    isStatic = false,
+    returnType = "V",
+    parameters = listOf("Landroid/view/View;"),
+    filters = listOf(
+        methodCall(definingClass = MEDIA_ITEM, name = "getMediaId"),
+        methodCall(name = "d", parameters = listOf("Ljava/lang/String;", "Landroid/os/Bundle;"), returnType = "V"),
+    ),
+)
+
 private fun MethodReference.toSmali() =
     "$definingClass->$name(${parameterTypes.joinToString("")})$returnType"
 
@@ -861,6 +890,147 @@ val customAudioAppPatch = bytecodePatch(
             "customAudioAppPatch: the player buttons wake a picked app whose process died " +
                 "(${buttons.joinToString { "${it.first}->${it.second}" }})",
         )
+
+        // endregion
+
+        // region 9: folders in the "Show list" of a picked app.
+
+        // Waze lists two levels of an app's library and keeps only the playable items of the second, so
+        // an app built for Android Auto (Library > Playlists > a playlist) showed empty groups. A
+        // sub-folder now comes as a row; tapping it shows that folder in the list, under a Back row.
+        val topMethod = TopChildrenFingerprint.method
+        val topClass = mutableClassDefBy(topMethod.definingClass)
+        val callbackType = topClass.superclass
+            ?: throw PatchException("customAudioAppPatch: the list's top-level callback has no superclass")
+        val topInstructions = TopChildrenFingerprint.originalMethod.implementation!!.instructions.toList()
+        // The groups: `new h(connection, item)` for each folder of the top level.
+        val groupType = topInstructions.firstNotNullOfOrNull { instruction ->
+            ((instruction as? ReferenceInstruction)?.reference as? MethodReference)?.takeIf {
+                instruction.opcode == Opcode.INVOKE_DIRECT && it.name == "<init>" &&
+                    it.parameterTypes.map { type -> type.toString() } == listOf(connectionClass.type, MEDIA_ITEM)
+            }?.definingClass
+        } ?: throw PatchException("customAudioAppPatch: the list no longer builds a group per folder")
+        val groupClass = mutableClassDefBy(groupType)
+        // A group subscribes to its folder with its own callback, created in its constructor.
+        val groupCallbackType = groupClass.methods.first { it.name == "<init>" && it.parameterTypes.size == 2 }
+            .implementation!!.instructions.firstNotNullOfOrNull { instruction ->
+                (instruction as? ReferenceInstruction)?.reference?.toString()?.takeIf {
+                    instruction.opcode == Opcode.NEW_INSTANCE
+                }
+            } ?: throw PatchException("customAudioAppPatch: a group no longer creates its callback")
+        val groupCallbackClass = mutableClassDefBy(groupCallbackType)
+        if (groupCallbackClass.superclass != callbackType) throw PatchException(
+            "customAudioAppPatch: the group callback is not a subscription callback",
+        )
+        val groupMethod = groupCallbackClass.methods.singleOrNull { method ->
+            method.name == "b" && method.parameterTypes.map { it.toString() } == listOf("Ljava/util/List;") &&
+                method.implementation?.instructions?.any { instruction ->
+                    (instruction as? ReferenceInstruction)?.reference?.toString() == "$MEDIA_ITEM->isPlayable()Z"
+                } == true
+        } ?: throw PatchException("customAudioAppPatch: the group callback no longer keeps the playable items")
+
+        fun connectionFieldOf(owner: app.morphe.patcher.util.proxy.mutableTypes.MutableClass, type: String) =
+            owner.fields.singleOrNull { !AccessFlags.STATIC.isSet(it.accessFlags) && it.type == type }
+                ?: throw PatchException("customAudioAppPatch: ${owner.type} no longer holds a single $type")
+        val groupOfCallback = connectionFieldOf(groupCallbackClass, groupType)
+        val connectionOfGroup = connectionFieldOf(groupClass, connectionClass.type)
+        val connectionOfTop = connectionFieldOf(topClass, connectionClass.type)
+        val topOfConnection = connectionFieldOf(connectionClass, callbackType)
+        // The hooks read these fields from other classes of the same package: package access is enough,
+        // and widening a private field changes no existing access.
+        listOf(groupOfCallback, connectionOfGroup, connectionOfTop, topOfConnection).forEach { field ->
+            field.accessFlags = field.accessFlags and AccessFlags.PRIVATE.value.inv()
+        }
+        // The row tap sits in the panel's package, one level above the connection's: it needs the
+        // connection class and its top-level callback public.
+        connectionClass.accessFlags = connectionClass.accessFlags or AccessFlags.PUBLIC.value
+        topOfConnection.accessFlags = topOfConnection.accessFlags or AccessFlags.PUBLIC.value
+
+        // Both callbacks: (this, List), with locals below; the first local is free at their start.
+        for ((method, chain) in listOf(
+            groupMethod to listOf(groupOfCallback, connectionOfGroup),
+            topMethod to listOf(connectionOfTop),
+        )) {
+            val frame = method.implementation!!.registerCount
+            if (frame - 2 < 1 || frame - 1 > 15) throw PatchException(
+                "customAudioAppPatch: ${method.definingClass}.${method.name} has no free register in reach",
+            )
+            if (method.implementation!!.instructions.toList().isBranchTarget(0)) throw PatchException(
+                "customAudioAppPatch: a branch lands on the start of ${method.definingClass}.${method.name}",
+            )
+            val hook = if (method === groupMethod) "folderRows" else "topLoaded"
+            method.addInstructions(
+                0,
+                buildString {
+                    var from = "p0"
+                    chain.forEach { field ->
+                        appendLine("iget-object v0, $from, ${field.definingClass}->${field.name}:${field.type}")
+                        from = "v0"
+                    }
+                    appendLine("invoke-static { v0 }, ${packageAccessor.toSmali()}")
+                    appendLine("move-result-object v0")
+                    appendLine("invoke-static { v0, p1 }, $FOLDERS->$hook(Ljava/lang/String;Ljava/util/List;)Ljava/util/List;")
+                    append("move-result-object p1")
+                },
+            )
+        }
+
+        // The row tap: a folder row or the Back row shows a new top level instead of playing. Waze's own
+        // tap reaches the connection through holder > adapter > panel; the hook takes the same path.
+        val rowMethod = ListRowClickFingerprint.method
+        val rowInstructions = ListRowClickFingerprint.originalMethod.implementation!!.instructions.toList()
+        val itemRead = rowInstructions.getOrNull(0)
+        if (itemRead?.opcode != Opcode.IGET_OBJECT ||
+            !(itemRead as ReferenceInstruction).reference.toString().endsWith(":$MEDIA_ITEM")
+        ) throw PatchException("customAudioAppPatch: the list row no longer starts by reading its item")
+        val panelGetter = rowInstructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            instruction.opcode == Opcode.INVOKE_STATIC && reference?.definingClass == PLAYER_PANEL &&
+                reference.parameterTypes.map { it.toString() } == listOf(PLAYER_PANEL) &&
+                reference.returnType != "Ljava/lang/String;" && reference.returnType.startsWith("Lcom/waze/sdk/")
+        }
+        // Holder, adapter, panel: the three reads before the first call that takes the panel.
+        val firstPanelCall = rowInstructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            instruction.opcode == Opcode.INVOKE_STATIC && reference?.definingClass == PLAYER_PANEL &&
+                reference.parameterTypes.map { it.toString() } == listOf(PLAYER_PANEL)
+        }
+        val chainReads = (firstPanelCall - 3 until firstPanelCall).map { rowInstructions.getOrNull(it) }
+        if (panelGetter < 0 || firstPanelCall < 3 || chainReads.any { it?.opcode != Opcode.IGET_OBJECT } ||
+            (chainReads.last() as ReferenceInstruction).reference.toString().substringAfterLast(':') != PLAYER_PANEL
+        ) throw PatchException("customAudioAppPatch: the list row no longer reaches the panel's connection")
+        val rowFrame = ListRowClickFingerprint.originalMethod.implementation!!.registerCount
+        // this + the View above two locals; the View is passed to the hook first (to scroll its list
+        // back up), then serves as a third register.
+        if (rowFrame - 2 < 2 || rowInstructions.isBranchTarget(0)) throw PatchException(
+            "customAudioAppPatch: the list row tap has no room for the folder hook",
+        )
+        val chainSmali = chainReads.mapIndexed { index, instruction ->
+            val field = (instruction as ReferenceInstruction).reference.toString()
+            "iget-object v1, ${if (index == 0) "p0" else "v1"}, $field"
+        }
+        rowMethod.addInstructionsWithLabels(
+            0,
+            (
+                listOf(
+                    "iget-object v0, p0, ${(itemRead as ReferenceInstruction).reference}",
+                    "invoke-static { v0, p1 }, $FOLDERS->tap(Ljava/lang/Object;Landroid/view/View;)Ljava/util/List;",
+                    "move-result-object v0",
+                    "if-eqz v0, :original",
+                ) + chainSmali + listOf(
+                    "invoke-static { v1 }, ${(rowInstructions[panelGetter] as ReferenceInstruction).reference}",
+                    "move-result-object v1",
+                    "instance-of p1, v1, ${connectionClass.type}",
+                    "if-eqz p1, :original",
+                    "check-cast v1, ${connectionClass.type}",
+                    "iget-object v1, v1, ${connectionClass.type}->${topOfConnection.name}:$callbackType",
+                    "invoke-virtual { v1, v0 }, $callbackType->b(Ljava/util/List;)V",
+                    "return-void",
+                )
+            ).joinToString("\n"),
+            ExternalLabel("original", rowMethod.getInstruction(0)),
+        )
+        println("customAudioAppPatch: the folders of a picked app open in Waze's list")
 
         // endregion
     }

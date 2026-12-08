@@ -22,6 +22,12 @@ final class Texts {
                 "ar", "إضافة", "hi", "जोड़ें", "id", "Tambah", "ms", "Tambah", "th", "เพิ่ม",
                 "vi", "Thêm", "ja", "追加", "ko", "추가", "zh", "添加", "zh_TW", "新增",
                 "sv", "Lägg till", "fi", "Lisää", "et", "Lisa", "hu", "Hozzáadás");
+        put("back", "Back",
+                "fr", "Retour", "de", "Zurück", "es", "Atrás", "it", "Indietro", "pt", "Voltar",
+                "nl", "Terug", "pl", "Wstecz", "ru", "Назад", "uk", "Назад", "tr", "Geri",
+                "ar", "رجوع", "hi", "वापस", "id", "Kembali", "ms", "Kembali", "th", "ย้อนกลับ",
+                "vi", "Quay lại", "ja", "戻る", "ko", "뒤로", "zh", "返回", "zh_TW", "返回",
+                "sv", "Tillbaka", "fi", "Takaisin", "et", "Tagasi", "hu", "Vissza");
         put("title", "Audio apps",
                 "fr", "Applications audio", "de", "Audio-Apps", "es", "Apps de audio", "it", "App audio",
                 "pt", "Apps de áudio", "nl", "Audio-apps", "pl", "Aplikacje audio", "ru", "Аудиоприложения",
@@ -162,6 +168,11 @@ final class Texts {
     /** Label under the tile in Waze's audio panel. */
     static String addTile() {
         return text("add");
+    }
+
+    /** The row that goes back up in the folders of Waze's audio list. */
+    static String back() {
+        return text("back");
     }
 
     static String title() {
