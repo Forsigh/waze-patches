@@ -1,3 +1,10 @@
+## [0.30.75-dev.24] (2026-12-08)
+
+- **The restart question survives the back gesture.** `./gradlew check` failed on
+  `GestureBackNavigation`: on Android 16 the back gesture never reaches `onBackPressed`, so leaving
+  the panel that way skipped "Changes made / Restart Waze now to apply them?". The panel now
+  registers an `OnBackInvokedCallback` on API 33+ and keeps the legacy override for older releases.
+
 ## [0.30.75-dev.23] (2026-12-08)
 
 - **Extension lambdas keep their own names.** From PR #38 `a887ebf`: `-dontobfuscate` stops R8

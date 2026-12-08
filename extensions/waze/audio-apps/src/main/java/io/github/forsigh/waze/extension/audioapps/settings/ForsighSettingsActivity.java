@@ -92,6 +92,20 @@ public final class ForsighSettingsActivity extends Activity {
         }
         getWindow().getDecorView().setSystemUiVisibility(night ? 0 : ui);
 
+        // Android 16 delivers the back gesture through OnBackInvokedDispatcher and never calls
+        // onBackPressed, so the panel would swallow it and skip the restart question. Register the
+        // same exit path there; the legacy override below still serves older releases.
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    new android.window.OnBackInvokedCallback() {
+                        @Override
+                        public void onBackInvoked() {
+                            leaving();
+                        }
+                    });
+        }
+
         final FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(panelColor());
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
@@ -255,6 +269,7 @@ public final class ForsighSettingsActivity extends Activity {
     }
 
     @Override
+    @android.annotation.SuppressLint("GestureBackNavigation") // API 33+ exits through the dispatcher above
     public void onBackPressed() {
         leaving();
     }
