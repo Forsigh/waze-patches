@@ -164,8 +164,9 @@ public final class Radars {
     }
 
     /**
-     * False for the toll-check pillars on German trunk roads (TT): they only check trucks' toll, so
-     * a car driver is not warned about them.
+     * False for electronic toll checkpoints (TT): truck toll pillars and gantries (Germany's trunk
+     * roads, Belgium, Poland) and free-flow toll gantries (Portugal, the French A79). None of them
+     * checks speed, so a driver is not warned about them.
      */
     static boolean forCars(int[] cam) {
         return !"TT".equals(typeOf(cam));
@@ -193,8 +194,12 @@ public final class Radars {
     }
 
     static void setEnabled(Context context, boolean on) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON, on).apply();
-        if (!on) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON, on).commit();
+        if (on) {
+            start(context); // off at launch: nothing ran yet
+            final Context app = context.getApplicationContext();
+            if (CarCard.active()) MAIN.post(() -> listen(app)); // the car screen has no activity to resume
+        } else {
             MAIN.post(() -> {
                 hide();
                 unlisten();
@@ -214,10 +219,16 @@ public final class Radars {
 
     // endregion
 
-    /** Starts once per process: data, location and the card. Safe to call again. */
+    /**
+     * Starts once per process: data, location and the card. Safe to call again. Nothing starts while
+     * the cameras are off: no download, no location.
+     */
     static void start(Context context) {
         if (context != null) {
             Texts.unitChoice = units(context);
+        }
+        if (context == null || !enabled(context)) {
+            return;
         }
         synchronized (LOCK) {
             if (started || context == null) {
@@ -240,6 +251,7 @@ public final class Radars {
 
     /** Car session up: the feed and its location run without Waze's phone screen. */
     static void startForCar(Context context) {
+        if (context == null || !enabled(context)) return;
         start(context);
         listen(context.getApplicationContext());
     }
@@ -337,7 +349,7 @@ public final class Radars {
             if (!force && now - ts < RB_RETRY_MS && ts > 0) {
                 continue; // tried recently, leave it alone this start
             }
-            new Thread(() -> fetchRb(context, cc, false), "RbRefresh-" + cc).start();
+            new Thread(() -> fetchRb(context, cc, force), "RbRefresh-" + cc).start();
         }
     }
 
@@ -574,7 +586,15 @@ public final class Radars {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile Location last;
     private static int[] active;
-    private static int activeBest;
+    /** The camera the last beep was for, kept while the card is briefly gone, and when it was last seen. */
+    private static int[] announced;
+    private static long announcedAt;
+    /** An announced camera unseen this long counts as news again (a later trip past it). */
+    private static final long ANNOUNCED_MS = 5 * 60_000L;
+    /** Over the limit this close to a camera, the beep repeats until it is passed. */
+    private static final int OVERSPEED_M = 500;
+    private static final long OVERSPEED_BEEP_MS = 1500;
+    private static long overspeedBeepAt;
 
     private static LocationListener listener;
 
@@ -628,6 +648,10 @@ public final class Radars {
     }
 
     private static void unlisten() {
+        if (listener == null) {
+            last = null;
+            return;
+        }
         Context context = AlertDistances.appContext();
         try {
             if (context != null) {
@@ -667,7 +691,11 @@ public final class Radars {
         // Stability gate: garbage or stale GPS freezes the current decision instead of
         // flickering cards in and out (accuracy bounce near thresholds was the flicker).
         if (fix.hasAccuracy() && fix.getAccuracy() > MAX_ACC_M) return;
-        if (now - fix.getTime() > MAX_FIX_AGE_MS) return;
+        // age on the boot clock: the wall clock can be off by minutes on a phone set by hand
+        long ageMs = fix.getElapsedRealtimeNanos() > 0
+                ? (android.os.SystemClock.elapsedRealtimeNanos() - fix.getElapsedRealtimeNanos()) / 1_000_000
+                : now - fix.getTime();
+        if (ageMs > MAX_FIX_AGE_MS) return;
         if (now - countryCheckAt > 30000) {
             countryCheckAt = now;
             try {
@@ -731,14 +759,20 @@ public final class Radars {
             if (missStrikes++ >= MISS_STRIKES) {
                 missStrikes = 0;
                 hide();
+                announced = null; // passed or left behind: the next time it comes up is news again
             }
             return;
         }
         missStrikes = 0;
-        // By position: a data refresh rebuilds every record, and the same camera must not beep again.
-        boolean fresh = active == null || best[0] != active[0] || best[1] != active[1];
+        // By position, against the last camera announced: a data refresh rebuilds every record, and
+        // Waze's screen pausing for a moment (notification shade, a call) clears the card; neither
+        // makes the same camera news again.
+        long nowMs = android.os.SystemClock.elapsedRealtime();
+        boolean fresh = announced == null || best[0] != announced[0] || best[1] != announced[1]
+                || nowMs - announcedAt > ANNOUNCED_MS;
+        announced = best;
+        announcedAt = nowMs; // counted from the last fix that saw it: a long jam stays one camera
         active = best;
-        activeBest = Math.min(fresh ? bestDist : activeBest, bestDist);
         show(best, bestDist, speed, WARN_M, fresh);
     }
 
@@ -831,6 +865,18 @@ public final class Radars {
             Log.v(TAG, "card: type=" + cam[3] + " (" + title(cam) + ") dist=" + distance
                     + "m limit=" + cam[2] + " speedKmh=" + Math.round(speedMs * 3.6f));
             beep();
+            overspeedBeepAt = android.os.SystemClock.elapsedRealtime();
+        } else if (cam[2] > 0 && !"SC".equals(typeOf(cam)) && Math.round(speedMs * 3.6f) > cam[2]
+                && distance <= OVERSPEED_M) {
+            // Still over the camera's limit this close: keep beeping until the driver slows down or
+            // the camera is passed. Not for a section, which checks the average.
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - overspeedBeepAt >= OVERSPEED_BEEP_MS) {
+                overspeedBeepAt = now;
+                Log.v(TAG, "overspeed: dist=" + distance + "m limit=" + cam[2]
+                        + " speedKmh=" + Math.round(speedMs * 3.6f));
+                beep();
+            }
         }
     }
 
