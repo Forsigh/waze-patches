@@ -108,27 +108,25 @@ public final class SettingsBar {
             if (findTagged(settingsView, TAG) != null) {
                 return;
             }
-            // Text anchors first (they guarantee placement next to a known row), then the list
-            // container itself. The text path only works in the language Waze was read in, so a
-            // Polish or German phone used to get no row at all - the container path does not care
-            // what the rows say.
+            // 1. English text anchors, when they exist, drop the row into the right section.
+            // 2. Otherwise the Settings entry itself, found by an identifier Waze never translates.
+            // 3. Otherwise the list found by shape, then the bottom of the screen.
             View style = anchorRow(settingsView);
-            if (style == null) {
-                // The drawer's own list: sit right under the Settings item, so the entry reads as a
-                // child of Settings rather than something bolted onto the end of the menu. The
-                // content description is an identifier, not a translation.
-                style = rowByDescription(settingsView, "MAIN_MENU_ACTIONS_SETTINGS");
-            }
             ViewGroup group = style != null && style.getParent() instanceof ViewGroup
                     ? (ViewGroup) style.getParent() : null;
             int index = group != null ? group.indexOfChild(style) : -1;
             if (group == null) {
+                View anchor = rowByDescription(settingsView, "MAIN_MENU_ACTIONS_SETTINGS");
+                if (anchor != null && anchor.getParent() instanceof ViewGroup) {
+                    group = (ViewGroup) anchor.getParent();
+                    index = group.indexOfChild(anchor);
+                    style = anchor;
+                }
+            }
+            if (group == null) {
                 group = rowContainer(settingsView);
                 if (group != null) {
-                    // If the list is the drawer, sit directly under its Settings item instead of at
-                    // the very end of the menu.
-                    int anchorIndex = indexOfDescription(group, "MAIN_MENU_ACTIONS_SETTINGS");
-                    index = anchorIndex >= 0 ? anchorIndex : group.getChildCount() - 1;
+                    index = group.getChildCount() - 1;
                     style = group.getChildAt(index);
                 }
             }
@@ -179,18 +177,6 @@ public final class SettingsBar {
             }
         });
         return true;
-    }
-
-    /** Index of a direct child carrying [description], or -1. */
-    private static int indexOfDescription(ViewGroup group, String description) {
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
-            CharSequence value = child.getContentDescription();
-            if (value != null && description.contentEquals(value)) {
-                return i;
-            }
-        }
-        return -1;
     }
 
     /** Finds a row by its content description - an identifier Waze does not translate. */
