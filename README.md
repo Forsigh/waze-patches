@@ -29,9 +29,9 @@ is skipped on the other, so nothing is ever applied twice.
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.74](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.74)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;39 patches total
+> **[v0.30.74](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.74)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;40 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;39 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;40 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -42,9 +42,9 @@ is skipped on the other, so nothing is ever applied twice.
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|
 | **Accept AARE as car host** | Lets AARE and other non-Google hosts show Waze's car screen. |  |
-| **Alert distances** | How early alerts sound, plus a speed-bump switch and per-alert distances. Pick a level; Standard changes nothing. | • Alert distance level<br>• Speed bump (ramp) warnings<br>• Police<br>• Hazards<br>• Crashes<br>• Traffic jams<br>• Speed cams - streets<br>• Speed cams - highways<br>• Speed cams - freeways<br>• Blocked lanes<br>• Gap between alerts<br>• Speed cameras - all types |
+| **Alert distances** | How early alerts sound, plus a speed-bump switch and per-alert distances. On 5.29 they can be changed inside Waze (Settings > Mod settings > Alert distances); the nearest alert gets the banner, except a priority type (police by default), so early alerts do not block each other, and the banner names the other alert; new reports arrive sooner (every 30 s instead of 2 min). On 5.28 the options apply as they are. Standard changes nothing. | • Alert distance level<br>• Speed bump (ramp) warnings<br>• Police<br>• Hazards<br>• Crashes<br>• Traffic jams<br>• Speed cams - streets<br>• Speed cams - highways<br>• Speed cams - freeways<br>• Blocked lanes<br>• Gap between alerts<br>• Speed cameras - all types<br>• Enforcement zones |
 | **Allow high refresh rate** | Runs above 60 Hz, up to your screen's limit. | • Target refresh rate (Hz) |
-| **Any audio app as a Waze audio partner** | Adds a music app of your choice to Waze's audio player, even though it does not ship Waze's SDK. It only needs a media browser service, like Android Auto. Default: BitChord. | • Audio app package name<br>• Audio app name |
+| **Any audio app as a Waze audio partner** | Lets you add any music app to Waze's audio player from inside Waze: an "Add app" tile in the player opens a list of the media apps on your phone. The app only needs a media browser service, like Android Auto. | |
 | **Auto zoom** | Keeps your auto-zoom choice from being reset. | • Auto-zoom mode |
 | **Bigger alert pins** | Grows the alert pins on the map, phone and car screen alike. | • Pin size |
 | **Brief voice guidance** | Shorter spoken directions. |  |
@@ -99,6 +99,10 @@ is skipped on the other, so nothing is ever applied twice.
 - **Morphe YouTube Music as a Waze audio partner**: ported from [Loupric/morphe-waze-music-patch](https://github.com/Loupric/morphe-waze-music-patch) (GPLv3), extended here to force Waze's audio-extension switches, so the partner does not depend on Waze's server flags.
 - **Unlock driver moods** and the resource refresh: ported from [aaayd/waze-custom-patches](https://github.com/aaayd/waze-custom-patches) (GPLv3).
 - **Disable Play Store updates**: adapted from [MorpheApp/morphe-patches](https://github.com/MorpheApp/morphe-patches) (GPLv3).
+- **Alert distances sheet**, and the **Speed cameras** feed with its Android Auto card: built from
+  pull requests by [@Raitofod](https://github.com/Raitofod) ([#38](https://github.com/Forsigh/waze-patches/pull/38),
+  [#39](https://github.com/Forsigh/waze-patches/pull/39)), then ported onto the in-app panel in place of
+  their Mod settings page.
 - **Speed-limit sign style**, **Report speed limit**, the phone side of **Keep Waze alive**, and the extra keys in **Remove ads**, **Enable police & enforcement alerts** and **Alert distances**: ported from [bearinmindcat/morphe-patches](https://github.com/bearinmindcat/morphe-patches) (GPLv3).
 
 More detail in [CREDITS.md](CREDITS.md).

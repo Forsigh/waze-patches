@@ -34,9 +34,14 @@ val noCarAlertCardPatch = bytecodePatch(
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_WAZE_529)
+    dependsOn(featureFlagPatch("no_car_alert_card"))
     category("Android Auto")
 
+    // The row reads its own switch at runtime, so the settings extension has to be in the APK.
+    dependsOn(forsighSettingsPatch)
+
     execute {
+    markPresent("no-duplicate-car-alerts")
         val appManager = mutableClassDefBy("Landroidx/car/app/AppManager;")
         val showAlert: MutableMethod = appManager.methods.firstOrNull {
             it.name == "showAlert" &&
@@ -45,7 +50,26 @@ val noCarAlertCardPatch = bytecodePatch(
             "noCarAlertCardPatch: androidx/car/app/AppManager;->showAlert(Alert) is missing - " +
                 "refusing to leave the duplicate in place without saying so"
         )
-        showAlert.addInstructions(0, "return-void")
-        println("noCarAlertCardPatch: car alert card suppressed; only the alert Waze draws on its map remains")
+        // Off means the stock path runs untouched; on returns before Waze ever asks the host for a
+        // card. The switch is read on every call, so it flips without a restart.
+        if (showAlert.implementation == null || showAlert.implementation!!.registerCount < 2) {
+            throw PatchException(
+                "noCarAlertCardPatch: showAlert has no room for a local register - refusing to gate it"
+            )
+        }
+        showAlert.addInstructions(
+            0,
+            """
+                invoke-static {}, Lio/github/forsigh/waze/extension/audioapps/settings/ForsighSettings;->noCarAlertCardEnabled()Z
+                move-result v0
+                if-eqz v0, :keep
+                return-void
+                :keep
+            """.trimIndent(),
+        )
+                println(
+            "noCarAlertCardPatch: car alert card gated on the Forsigh Waze Settings switch " +
+                "(default off, applies without a restart)"
+        )
     }
 }

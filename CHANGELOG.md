@@ -1,5 +1,81 @@
 # Changelog
 
+## [0.30.75] (2026-12-08)
+- **Speed cameras, in our own menu.** Port of PR #39's Radarbot feed onto the 0.30.75 panel instead of
+  its Mod settings page: two rows in Alerts (*Speed cameras*, off by default, and *Camera units*:
+  Waze / km/h / mph), the feed started from `MainActivity.onCreate`, and the Android Auto card hooked
+  on Waze's car session and alert box. Runtime code lives in our extension as `audioapps.radars`, with
+  no lambdas, because D8's default-package synthetics collide with Waze's classes. Verified on 5.29:
+  the France database downloads (3,845 rows, ETag kept), the card fires 890 m out ("FIXED SPEED
+  CAMERA", 46 km/h against a 90 limit), units persist, no crash.
+
+- **Customization section, and an exit prompt.** The map rows are now part of *Customization*, with the UI
+  chrome themes beside them: *Day UI theme* and *Night UI theme* report the palette the APK was built with
+  (the patch writes it into the manifest, because compiled resources cannot be swapped at runtime).
+  Leaving the panel with changes parked now asks "Changes made - restart Waze now?" with Yes / No; Yes
+  relaunches and clears the queue, No closes and keeps it.
+
+- **Rows can set a value, not just on/off.** ConfigGate now answers with the value picked in the panel
+  when one is set, so keys that used to be frozen at patch time can be changed inside Waze: *Auto zoom
+  mode* (patched value / off / on / by speed) and *Limit sign style* (patched value / US rectangle /
+  world circle) are the first two. Picking "patched value" deletes the override. Verified on 5.29 by
+  logcat at launch: `ForsighConfigGate: value CONFIG_VALUE_ROUTING_AUTO_ZOOM = no` and
+  `CONFIG_VALUE_MAP_SPEEDOMETER_STYLE = world` come from the panel's picks, and the reset removes the
+  key with no log line.
+
+- **Runtime patches have their own screen.** The read-only rows no longer sit inline: one row at the
+  bottom of the panel opens *Runtime patches*, which lists what this build carries and what it skipped.
+  Verified on 5.29: the row reads "2 patches run on their own", the screen shows *Built into this APK*
+  (Bigger alert pins, Unlock driver moods) and *Not in this build*, and Back returns to the panel.
+
+
+- **The in-app menu is split by what a tap can do.** Switchable rows sit under *More patches*; everything
+  wired in with nothing to switch sits under *Always on*; patches this APK does not carry are named once
+  under *Not in this build*. The last row is *Report an issue*, opening this repository's issue page.
+- **Alert distances are edited inside Waze** on 5.29: the Alerts row opens the folded sheet - level chips,
+  per-alert steppers, enforcement zones, banner priority, alert refresh rate - and what it writes survives
+  a restart. Verified on device: choosing `Heavier` and relaunching Waze put 1200 / 1200 / 2000 / 3000 /
+  1000 / 2000 / 4000 into `com.waze.config.offline.xml`, with the base values saved first for the reset.
+- **The panel opened with no lambdas.** D8's synthetic lambda classes land in the default package, where
+  one collided with a Waze class and the screen died with `NoSuchMethodError`; anonymous listeners carry
+  `ForsighSettingsActivity$N` names instead. Muted text contrast raised from 0.58 to 0.7 of the foreground.
+
+
+**Forsigh Patches: a real row inside Waze's own settings, and a panel that looks like Waze.**
+
+- **The native config writes now land.** Every helper that pushes values into Waze's own config store
+  returned before its first write: the key check was inverted (`if-nez` where it had to be `if-eqz`),
+  and on 5.29 the `ConfigManager` singleton field is declared but never assigned, so the write skipped
+  even when reached. The instance now comes from Waze's DI getter when the field is unassigned. Alert
+  distances, Car map zoom and the speed-camera sound option were the rows affected; confirmed on
+  5.29.0.0 by reading `com.waze.config.offline.xml` back - the Heavier table is in the store
+  (police 1200, crash 2000, jam 3000, cameras 1000/2000/4000) with the time-window switch off.
+
+- **Forsigh Patches** is a row inside Waze's settings list, directly under Privacy, carrying the GitHub
+  avatar; it scrolls with the list instead of floating over it, and it is inserted into the section it
+  belongs to, not appended at the bottom.
+- The row is cloned from Waze's own anchor row - height, icon slot, title typeface, size and colour,
+  hairline and chevron - so a Waze redesign drags it along instead of leaving a foreign entry behind.
+- The panel behind it paints itself in the host's colours: the background, title colour and accent are
+  sampled from the Waze row that opened it, including the row drawable unwrapped out of ripples and
+  layer lists. Waze's day theme gives a white panel, its night theme `#202124`, and its AMOLED themes
+  pure black; nothing is hardcoded to light or dark any more.
+- Every patch in the bundle is listed in the menu: 35 catalogue rows plus dedicated rows for Audio
+  apps, Theme, No duplicate car alerts, Resume drive prompt and Forsigh Patches itself - all 40
+  accounted for, with anything missing from the build greyed out as "Not built into this APK".
+- Rows that only take effect on the next Waze start now say so and park a restart: the car-session
+  keys, keep-alive, the audio-partner list and live drive sharing. Every other switch is read when it
+  matters and applies immediately - no restart prompt for a change that already took effect.
+- The restart bar appears only while something is parked ("N changes will apply when Waze restarts"),
+  warns once that the car screen drops, and clears the count when Waze relaunches.
+- The panel names the bundle it is running in, read from the manifest meta-data the settings patch
+  writes; `verifyVersion` fails the build when that number and `gradle.properties` disagree.
+- A row that opens one of our screens is gated on a build-time manifest flag, and every launch goes
+  through a guard, so a build without that patch cannot crash Waze with a missing activity.
+- The panel and the theme picker follow Waze's configuration changes and recreate themselves instead of
+  showing stale colours, and switches carry a TalkBack description with their state.
+- 40 patches in the bundle, 39 selectable per build; the row and the panel verified on both 5.28.4.900
+  and 5.29.0.0 - row under Privacy, panel open, correct version string, crash buffer empty.
 ## [0.30.74.1] (2026-12-06)
 
 **Hotfix: the audio-partner rows no longer break 5.29 builds, which is what made Waze's dark mode
