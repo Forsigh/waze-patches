@@ -7,9 +7,6 @@ import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.stringOption
-import app.morphe.patcher.patch.BytecodePatchContext
-import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.string
@@ -18,12 +15,12 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_529
 import org.w3c.dom.Element
 
 /**
@@ -61,12 +58,11 @@ private const val THEME_COLOR = 0xFF1DB954.toInt()
 private const val PARTNER_MODEL = "Lcom/waze/sdk/aw;"
 private const val PARTNER_ENTRY = "Lcom/waze/sdk/av;"
 private const val ICON_CALLBACK = "Lcom/waze/sdk/as;"
+/** The audio player panel shown over the map. */
+private const val PLAYER_PANEL = "Lcom/waze/sdk/ae;"
+/** The support library's MediaControllerCompat.TransportControls. */
+private const val TRANSPORT_CONTROLS = "Landroid/support/v4/media/a/m;"
 private const val PARTNER_MAP = "$PARTNER_MODEL->d:Ljava/util/Map;"
-
-/** Audio-only scope flag (5.28 `SdkConfiguration`). No transport bits. */
-private const val SCOPE_AUDIO = 0x200000
-
-private const val SDK_CONFIGURATION = "Lcom/waze/sdk/SdkConfiguration;"
 
 /** The runtime half, shipped as an extension dex (see `extensions/waze/audio-apps`). */
 private const val AUDIO_APPS = "Lio/github/forsigh/waze/extension/audioapps/AudioApps;"
@@ -263,6 +259,35 @@ private object MediaBrowserSuspendedFingerprint : Fingerprint(
     parameters = listOf(),
 )
 
+/** The support library's media item, which Waze keeps unobfuscated. */
+private const val MEDIA_ITEM = "Landroid/support/v4/media/MediaBrowserCompat\$MediaItem;"
+/** The runtime half of the folder navigation (see `Folders`). */
+private const val FOLDERS = "Lio/github/forsigh/waze/extension/audioapps/Folders;"
+
+/**
+ * The subscription callback of an app's top level (`com.waze.sdk.a.d.b(List)` on 5.29): each folder
+ * becomes a group, the playable items go in an untitled group on top.
+ */
+private object TopChildrenFingerprint : Fingerprint(
+    name = "b",
+    isStatic = false,
+    returnType = "V",
+    parameters = listOf("Ljava/util/List;"),
+    filters = listOf(string("WazeSdk: unexpected null item, skipping to avoid NPE")),
+)
+
+/** A row of the "Show list" (`com.waze.sdk.aa.onClick`): plays the row's item, then closes the list. */
+private object ListRowClickFingerprint : Fingerprint(
+    name = "onClick",
+    isStatic = false,
+    returnType = "V",
+    parameters = listOf("Landroid/view/View;"),
+    filters = listOf(
+        methodCall(definingClass = MEDIA_ITEM, name = "getMediaId"),
+        methodCall(name = "d", parameters = listOf("Ljava/lang/String;", "Landroid/os/Bundle;"), returnType = "V"),
+    ),
+)
+
 private fun MethodReference.toSmali() =
     "$definingClass->$name(${parameterTypes.joinToString("")})$returnType"
 
@@ -277,464 +302,22 @@ private fun List<Instruction>.isBranchTarget(index: Int): Boolean {
     }
 }
 
-
-private object LegacyRegisterAudioPartnerFingerprint : Fingerprint(
-    isStatic = false,
-    returnType = "Z",
-    parameters = listOf(
-        "Landroid/content/res/Resources;",
-        "Ljava/lang/String;",
-        "Ljava/lang/String;",
-        "Landroid/os/Bundle;",
-        "Landroid/os/Messenger;",
-    ),
-    filters = listOf(
-        methodCall(definingClass = SDK_CONFIGURATION, name = "getAppConfig"),
-        methodCall(definingClass = SDK_CONFIGURATION, name = "isWhiteListed"),
-    ),
-)
-
-private object LegacyConnectAudioPartnerFingerprint : Fingerprint(
-    isStatic = false,
-    returnType = "Z",
-    parameters = listOf("Ljava/lang/String;", "Ljava/lang/String;", "Ljava/lang/Runnable;"),
-    filters = listOf(
-        string("com.spotify.music"),
-        literal(15000L),
-    ),
-)
-
-private object LegacyAudioAppsListFingerprint : Fingerprint(
-    definingClass = SDK_CONFIGURATION,
-    name = "getPartnerAudioApps",
-    isStatic = true,
-    returnType = "Ljava/util/List;",
-    parameters = listOf("Landroid/content/Context;", "Z"),
-)
-
-/**
- * The 5.28 body: `SdkConfiguration` still exists there, so the row appends the package to its
- * partner arrays, teaches the installed check and registers on connect. Unchanged from 0.30.74.
- */
-private fun BytecodePatchContext.registerCustomAudioApp528() {
-    val packageName = audioAppPackageOption.value!!
-    val appName = audioAppNameOption.value!!
-
-        // region 1: append the package to the arrays Waze turns into partner entries.
-
-        val configClass = mutableClassDefBy(SDK_CONFIGURATION)
-        val implementation: MutableMethodImplementation
-        val host: com.android.tools.smali.dexlib2.iface.Method
-        val instance: String
-        val registers: Triple<Int, Int, Int>
-        val insertIndex: Int
-
-        val partnersMethod = configClass.methods.firstOrNull {
-            it.name == "getPartners" && it.parameterTypes.isEmpty() &&
-                it.returnType == "Ljava/util/List;"
-        }
-        if (partnersMethod != null) {
-            host = partnersMethod
-            implementation = partnersMethod.implementation
-                ?: throw PatchException("customAudioAppPatch: getPartners() has no body")
-            instance = "p0"
-            registers = Triple(5, 6, 7)
-            // Must land before `array-length`, not before `new-array`: getPartners sizes the au[]
-            // from the length it read off PackageNames, so appending after that read adds an entry
-            // the loop never copies.
-            insertIndex = implementation.instructions.indexOfFirst { it.opcode == Opcode.ARRAY_LENGTH }
-            if (insertIndex < 0) throw PatchException(
-                "customAudioAppPatch: getPartners() no longer measures the partner arrays"
-            )
-        } else {
-            host = configClass.methods.firstOrNull { it.name == "updateAppList" }
-                ?: throw PatchException(
-                    "customAudioAppPatch: neither getPartners() nor updateAppList() is present"
-                )
-            implementation = host.implementation
-                ?: throw PatchException("customAudioAppPatch: updateAppList() has no body")
-            val instructions = implementation.instructions
-            val configIndex = instructions.indexOfFirst { instruction ->
-                (instruction as? ReferenceInstruction)?.reference?.toString()
-                    ?.contains("configGetSdkConfigurationNTV") == true
-            }
-            if (configIndex < 0) throw PatchException(
-                "customAudioAppPatch: updateAppList() no longer fetches the SDK configuration"
-            )
-            instance = "v" + host.getInstruction<OneRegisterInstruction>(configIndex + 1).registerA
-            registers = Triple(10, 9, 8)
-            val hashMapIndex = instructions.drop(configIndex).indexOfFirst { instruction ->
-                instruction.opcode == Opcode.NEW_INSTANCE &&
-                    (instruction as? ReferenceInstruction)?.reference?.toString()
-                        ?.contains("Ljava/util/HashMap;") == true
-            }
-            if (hashMapIndex < 0) throw PatchException(
-                "customAudioAppPatch: updateAppList() no longer builds its app config map"
-            )
-            insertIndex = configIndex + hashMapIndex
-        }
-        if (implementation.registerCount <= registers.third) throw PatchException(
-            "customAudioAppPatch: ${host.name} has only ${implementation.registerCount} registers"
-        )
-
-        val (rArray, rIndex, rValue) = registers
-        fun stringArray(field: String, values: List<String>): String = buildString {
-            append("iget-object v$rArray, $instance, $SDK_CONFIGURATION->$field:[Ljava/lang/String;\n")
-            append("array-length v$rIndex, v$rArray\n")
-            append("add-int/lit8 v$rIndex, v$rIndex, ${values.size}\n")
-            append("invoke-static {v$rArray, v$rIndex}, Ljava/util/Arrays;->copyOf([Ljava/lang/Object;I)[Ljava/lang/Object;\n")
-            append("move-result-object v$rArray\n")
-            append("check-cast v$rArray, [Ljava/lang/String;\n")
-            append("array-length v$rIndex, v$rArray\n")
-            append("add-int/lit8 v$rIndex, v$rIndex, -${values.size}\n")
-            values.forEachIndexed { position, value ->
-                if (position > 0) append("add-int/lit8 v$rIndex, v$rIndex, 0x1\n")
-                append("const-string v$rValue, \"$value\"\n")
-                append("aput-object v$rValue, v$rArray, v$rIndex\n")
-            }
-            append("iput-object v$rArray, $instance, $SDK_CONFIGURATION->$field:[Ljava/lang/String;\n")
-        }
-        fun intArray(field: String, values: List<Int>): String = buildString {
-            append("iget-object v$rArray, $instance, $SDK_CONFIGURATION->$field:[I\n")
-            append("array-length v$rIndex, v$rArray\n")
-            append("add-int/lit8 v$rIndex, v$rIndex, ${values.size}\n")
-            append("invoke-static {v$rArray, v$rIndex}, Ljava/util/Arrays;->copyOf([II)[I\n")
-            append("move-result-object v$rArray\n")
-            append("array-length v$rIndex, v$rArray\n")
-            append("add-int/lit8 v$rIndex, v$rIndex, -${values.size}\n")
-            values.forEachIndexed { position, value ->
-                if (position > 0) append("add-int/lit8 v$rIndex, v$rIndex, 0x1\n")
-                append("const v$rValue, 0x${value.toString(16)}\n")
-                append("aput v$rValue, v$rArray, v$rIndex\n")
-            }
-            append("iput-object v$rArray, $instance, $SDK_CONFIGURATION->$field:[I\n")
-        }
-
-        host.addInstructions(
-            insertIndex,
-            buildString {
-                append(stringArray("PackageNames", listOf(packageName)))
-                append(stringArray("AppNames", listOf(appName)))
-                append(stringArray("InstallationUrls", listOf("https://play.google.com/store/apps/details?id=$packageName")))
-                append(intArray("Scopes", listOf(SCOPE_AUDIO)))
-            }.trimIndent(),
-        )
-        println("customAudioAppPatch: appended $packageName to Waze's partner arrays inside ${host.name}")
-
-        if (partnersMethod != null) {
-            // getPartners() reads PackageNames.length BEFORE the appends and uses that stale count to
-            // size the au[] roster, so the appended entries were dropped from the partner list. Reload
-            // the length in the register new-array reads its size from.
-            val mutated = host.implementation
-                ?: throw PatchException("customAudioAppPatch: getPartners() lost its body")
-            val newArrayIndex = mutated.instructions.indexOfFirst { instruction ->
-                instruction.opcode == Opcode.NEW_ARRAY &&
-                    (instruction as? ReferenceInstruction)?.reference?.toString()
-                        ?.contains("/au;") == true
-            }
-            if (newArrayIndex < 0) throw PatchException(
-                "customAudioAppPatch: getPartners() no longer builds its au[] roster"
-            )
-            val sizeRegister = (implementation.instructions.elementAt(newArrayIndex) as TwoRegisterInstruction).registerB
-            host.addInstructions(
-                newArrayIndex,
-                """
-                    iget-object v$sizeRegister, $instance, $SDK_CONFIGURATION->PackageNames:[Ljava/lang/String;
-                    array-length v$sizeRegister, v$sizeRegister
-                """.trimIndent(),
-            )
-            println("customAudioAppPatch: roster size reloaded into v$sizeRegister before new-array")
-        }
-
-        // endregion
-
-        // region 1b: put the entry straight into the map the list is built from.
-
-        // The arrays feed getPartners() on 5.27.9x, but that list is cached and the map is built once;
-        // writing the entry into appConfigs as well removes every dependency on that ordering branch.
-        if (partnersMethod != null) {
-            val updateMethod = configClass.methods.firstOrNull { it.name == "updateAppList" }
-                ?: throw PatchException("customAudioAppPatch: updateAppList() is missing")
-            val updateImpl = updateMethod.implementation
-                ?: throw PatchException("customAudioAppPatch: updateAppList() has no body")
-            val putIndex = updateImpl.instructions.indexOfFirst { instruction ->
-                (instruction as? ReferenceInstruction)?.reference?.toString()
-                    ?.contains("savePackageScopesToSharedPref") == true
-            }
-            if (putIndex < 0) throw PatchException(
-                "customAudioAppPatch: updateAppList() no longer saves the package scopes"
-            )
-            updateMethod.apply {
-                addInstructions(
-                    putIndex,
-                    """
-                        sget-object v3, Lcom/waze/sdk/SdkConfiguration;->appConfigs:Ljava/util/Map;
-                        new-instance v4, Lcom/waze/sdk/aw;
-                        const-string v5, "$packageName"
-                        const-string v6, "$appName"
-                        const v7, 0x200000
-                        const-string v8, "https://play.google.com/store/apps/details?id=$packageName"
-                        const/4 v9, 0x0
-                        invoke-direct/range { v4 .. v9 }, Lcom/waze/sdk/aw;-><init>(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;[B)V
-                        invoke-interface { v3, v5, v4 }, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-                    """.trimIndent(),
-                )
-            }
-            println("customAudioAppPatch: $packageName inserted into appConfigs directly")
-        }
-
-        // region 1c: guarantee the entry in the list the screen actually renders.
-
-        // getPartnerAudioApps() is the render path. Putting the entry into appConfigs here means the row
-        // shows up even if updateAppList() has not run yet in this process.
-        try {
-            val originalList = LegacyAudioAppsListFingerprint.originalMethod.implementation
-                ?: throw PatchException("customAudioAppPatch: getPartnerAudioApps() has no body")
-            if (originalList.registerCount - 2 < 7) throw PatchException(
-                "customAudioAppPatch: getPartnerAudioApps() has only ${originalList.registerCount - 2} local registers"
-            )
-            // Read the shape from the original body: the mutable copy does not always expose the same
-            // opcode list, which is how the monitor-enter lookup came back empty.
-            val monitorIndex = originalList.instructions
-                .indexOfFirst { it.opcode == Opcode.MONITOR_ENTER }
-            if (monitorIndex < 0) throw PatchException(
-                "customAudioAppPatch: getPartnerAudioApps() lost its monitor"
-            )
-            LegacyAudioAppsListFingerprint.method.apply {
-                addInstructions(
-                    0,
-                    """
-                        sget-object v0, Lcom/waze/sdk/SdkConfiguration;->appConfigs:Ljava/util/Map;
-                        if-nez v0, :hasMap
-                        new-instance v0, Ljava/util/HashMap;
-                        invoke-direct { v0 }, Ljava/util/HashMap;-><init>()V
-                        sput-object v0, Lcom/waze/sdk/SdkConfiguration;->appConfigs:Ljava/util/Map;
-                        :hasMap
-                        new-instance v1, Lcom/waze/sdk/aw;
-                        const-string v2, "$packageName"
-                        const-string v3, "$appName"
-                        const v4, 0x200000
-                        const-string v5, "https://play.google.com/store/apps/details?id=$packageName"
-                        const/4 v6, 0x0
-                        invoke-direct/range { v1 .. v6 }, Lcom/waze/sdk/aw;-><init>(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;[B)V
-                        invoke-interface { v0, v2, v1 }, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-                    """.trimIndent(),
-                )
-            }
-            println("customAudioAppPatch: $packageName inserted into the audio partner list itself")
-        } catch (e: PatchException) {
-            println("customAudioAppPatch: getPartnerAudioApps() skipped: ${e.message}")
-        }
-
-        // region 2: answer "installed" for this package without its ACTION_INIT receiver.
-
-        // The mutable copy reports a padded frame; the original method carries the real one, and an
-        // oversized register here is a VerifyError at class load, not a patch error.
-        val installedFrame = IsAudioPartnerInstalledFingerprint.originalMethod.implementation?.registerCount
-            ?: throw PatchException("customAudioAppPatch: installed check has no body")
-        if (installedFrame < 2) throw PatchException(
-            "customAudioAppPatch: installed check has only $installedFrame registers"
-        )
-        IsAudioPartnerInstalledFingerprint.method.apply {
-            val registerCount = installedFrame
-            val thisRegister = registerCount - 2
-            val packageNameRegister = registerCount - 1
-            val freeRegister = if (thisRegister > 0) {
-                0
-            } else {
-                val first = getInstruction<OneRegisterInstruction>(0)
-                if (first.opcode !in listOf(Opcode.CONST_4, Opcode.CONST_16, Opcode.CONST) ||
-                    first.registerA != thisRegister
-                ) {
-                    throw PatchException(
-                        "customAudioAppPatch: no free register in the installed check"
-                    )
-                }
-                thisRegister
-            }
-            addInstructionsWithLabels(
-                0,
-                """
-                    const-string v$freeRegister, "$packageName"
-                    invoke-virtual { v$freeRegister, v$packageNameRegister }, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-                    move-result v$freeRegister
-                    if-eqz v$freeRegister, :original
-                    return v$freeRegister
-                """.trimIndent(),
-                ExternalLabel("original", getInstruction(0)),
-            )
-        }
-        println("customAudioAppPatch: $packageName reports as installed")
-
-        // endregion
-
-        // region 2b: make the entry survive the list filter.
-
-        // getPartnerAudioApps() drops a partner whose aw.g(Context) is false, and that check looks for
-        // the ACTION_INIT receiver. We bypass it for this one package. The class only exists on 5.27.9x
-        // (5.27.4.900 keeps the check elsewhere), so an absent fingerprint is not an error.
-        try {
-
-            val installedFrameAw = PartnerInstalledFingerprint.originalMethod.implementation?.registerCount
-                ?: throw PatchException("customAudioAppPatch: partner installed check has no body")
-            if (installedFrameAw - 2 < 2) throw PatchException(
-                "customAudioAppPatch: partner installed check has ${installedFrameAw - 2} local registers"
-            )
-            PartnerInstalledFingerprint.method.apply {
-                addInstructionsWithLabels(
-                    0,
-                    """
-                        iget-object v0, p0, Lcom/waze/sdk/aw;->a:Ljava/lang/String;
-                        const-string v1, "$packageName"
-                        invoke-virtual { v1, v0 }, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-                        move-result v0
-                        if-eqz v0, :original
-                        const/4 v0, 0x1
-                        return v0
-                    """.trimIndent(),
-                    ExternalLabel("original", getInstruction(0)),
-                )
-            }
-            println("customAudioAppPatch: $packageName survives the audio partner list filter")
-
-            // endregion
-
-        } catch (e: PatchException) {
-            println("customAudioAppPatch: no aw.g(Context) on this base, relying on the installed check")
-        }
-
-        // region 3: register the app on connect instead of waiting for the SDK callback.
-
-        val registerMethod = LegacyRegisterAudioPartnerFingerprint.originalMethod
-        val sdkManagerClass = LegacyRegisterAudioPartnerFingerprint.originalClassDef
-        val sdkManagerGetter = sdkManagerClass.methods.singleOrNull { method ->
-            method.isStaticMethod() && method.parameterTypes.isEmpty() &&
-                method.returnType == sdkManagerClass.type
-        } ?: throw PatchException("customAudioAppPatch: no SDK manager singleton getter")
-
-        val connectClass = LegacyConnectAudioPartnerFingerprint.originalClassDef
-        if (AccessFlags.PRIVATE.isSet(registerMethod.accessFlags) &&
-            sdkManagerClass.type.substringBeforeLast('/') != connectClass.type.substringBeforeLast('/')
-        ) {
-            throw PatchException(
-                "customAudioAppPatch: the register method is private to another package"
-            )
-        }
-
-        val connectFrame = LegacyConnectAudioPartnerFingerprint.originalMethod.implementation?.registerCount
-            ?: throw PatchException("customAudioAppPatch: connect has no body")
-        LegacyConnectAudioPartnerFingerprint.method.apply {
-            val registerCount = connectFrame
-            val localCount = registerCount - 4
-            if (localCount < 2) throw PatchException(
-                "customAudioAppPatch: not enough registers in the connect method"
-            )
-            val manager = localCount - 2
-            val resources = localCount - 1
-            val pkg = localCount
-            val token = localCount + 1
-            val options = localCount + 2
-            val messenger = localCount + 3
-            val packageNameParam = localCount + 1
-            val tokenParam = localCount + 2
-            if (messenger >= registerCount) throw PatchException(
-                "customAudioAppPatch: connect needs v$messenger but only has $registerCount registers"
-            )
-
-            addInstructionsWithLabels(
-                0,
-                """
-                    const-string v$manager, "$packageName"
-                    invoke-virtual { v$manager, v$packageNameParam }, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-                    move-result v$manager
-                    if-eqz v$manager, :original
-
-                    move-object v$manager, v$packageNameParam
-                    move-object v$resources, v$tokenParam
-                    move-object v$pkg, v$manager
-                    move-object v$token, v$resources
-
-                    new-instance v$options, Landroid/os/Bundle;
-                    invoke-direct { v$options }, Landroid/os/Bundle;-><init>()V
-                    const-string v$messenger, "themeColor"
-                    const v$manager, $THEME_COLOR
-                    invoke-virtual { v$options, v$messenger, v$manager }, Landroid/os/Bundle;->putInt(Ljava/lang/String;I)V
-                    const/4 v$messenger, 0x0
-
-                    invoke-static { }, ${sdkManagerGetter.toSmali()}
-                    move-result-object v$manager
-                    invoke-static { }, Landroid/content/res/Resources;->getSystem()Landroid/content/res/Resources;
-                    move-result-object v$resources
-
-                    invoke-virtual/range { v$manager .. v$messenger }, ${registerMethod.toSmali()}
-                    move-result v$manager
-                    return v$manager
-                """.trimIndent(),
-                ExternalLabel("original", getInstruction(0)),
-            )
-        }
-        println("customAudioAppPatch: $packageName registers without the Waze SDK callback")
-
-        // endregion
-}
-
-private val PACKAGE_NAME_REGEX = Regex("^[a-zA-Z]\\w*(\\.[a-zA-Z]\\w*)+$")
-
-internal val audioAppPackageOption = stringOption(
-    key = "audioApp",
-    default = "com.music.bitchord",
-    title = "Audio app package name",
-    description = "Package of an app to add without the picker. It must expose a media browser service, " +
-        "the same one Android Auto uses (BitChord, myspoti and other media clients do).",
-    required = true,
-) { it != null && it.matches(PACKAGE_NAME_REGEX) }
-
-internal val audioAppNameOption = stringOption(
-    key = "audioAppName",
-    default = "BitChord",
-    title = "Audio app name",
-    description = "Name Waze shows for that app.",
-    required = true,
-) { !it.isNullOrBlank() }
-
 @Suppress("unused")
 val customAudioAppPatch = bytecodePatch(
     name = "Any audio app as a Waze audio partner",
     description = "Lets you add any music app to Waze's audio player from inside Waze: an \"Add app\" " +
         "tile in the player opens a list of the media apps on your phone. The app only needs a media " +
         "browser service, like Android Auto.",
-    default = true,
+    default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE)
+    compatibleWith(COMPATIBILITY_WAZE_529)
     category("Audio & Partners")
     dependsOn(audioAppVisibilityPatch)
     dependsOn(configOverridesPatch)
-    // The panel only offers "Audio apps" where this row is in the build: the picker activity is
-    // declared by audioAppVisibilityPatch, so on any other build the link would be a crash.
-    dependsOn(featureFlagPatch("audio_apps"))
 
-    // The settings row owns the extension merge; audio depends on it so the dex is present once.
-    dependsOn(forsighSettingsPatch)
-
-    audioAppPackageOption()
-    audioAppNameOption()
+    extendWith("extensions/waze/audio-apps.mpe")
 
     execute {
-    markPresent("any-audio-app-as-a-waze-audio-partner")
-        // 5.28 still has SdkConfiguration and no aw.h; the picker cannot reach it, so that build keeps
-        // the manual row exactly as it shipped in 0.30.74.
-        if (!hasPartnerModel529()) {
-            registerCustomAudioApp528()
-            return@execute
-        }
-
-        // The manually named app is honoured on 5.29 too, so the option doubles as the fallback for
-        // anything the picker does not list.
-        registerPartners529(
-            listOf(audioAppPackageOption.value!! to audioAppNameOption.value!!),
-            SCOPE_AUDIO,
-        )
-
         val modelClass = mutableClassDefBy(PARTNER_MODEL)
 
         // region 1: fill the partner map from the user's picks.
@@ -1180,6 +763,274 @@ val customAudioAppPatch = bytecodePatch(
             )
         }
         println("customAudioAppPatch: a picked app reconnects after its process dies")
+
+        // endregion
+
+        // region 8: the player buttons wake a picked app whose process died.
+
+        // Region 7 reconnects on a tap of the app's tile, which means going through the app list. The
+        // player's own buttons (play/pause, next, previous) call the connection's transport controls,
+        // which a dead app no longer has, so they did nothing. Each button now checks the connection
+        // first: a picked app that is not connected is reconnected like the tile does, the panel is
+        // pointed at the connection that comes back (it may be a new object), and the press is replayed
+        // once that connection has its transport controls back.
+        val controllerType = currentConnection.returnType
+        val controllerClass = mutableClassDefBy(controllerType)
+        // ah.l(): whether the media browser is still bound (the teardown drops it).
+        val isConnected = controllerClass.methods.singleOrNull { method ->
+            method.parameterTypes.isEmpty() && method.returnType == "Z"
+        } ?: throw PatchException("customAudioAppPatch: the audio controller no longer says whether it is connected")
+        val panelClass = mutableClassDefBy(PLAYER_PANEL)
+        val panelController = panelClass.fields.singleOrNull { field ->
+            !AccessFlags.STATIC.isSet(field.accessFlags) && field.type == controllerType
+        } ?: throw PatchException("customAudioAppPatch: the player panel no longer holds one audio controller")
+
+        // The button handlers: static, one argument (the panel), calling no-argument controller commands.
+        // Play/pause calls pause or play depending on the playing state, play last: that is what a press
+        // means while the app is gone.
+        val buttons = panelClass.methods.filter { method ->
+            method.isStaticMethod() && method.returnType == "V" &&
+                method.parameterTypes.map { it.toString() } == listOf(PLAYER_PANEL)
+        }.mapNotNull { method ->
+            val commands = method.implementation?.instructions?.mapNotNull { instruction ->
+                if (instruction.opcode != Opcode.INVOKE_INTERFACE) return@mapNotNull null
+                ((instruction as ReferenceInstruction).reference as? MethodReference)?.takeIf {
+                    it.definingClass == controllerType && it.parameterTypes.isEmpty() && it.returnType == "V"
+                }
+            }.orEmpty()
+            if (commands.isEmpty()) null else method.name to commands.last().name
+        }
+        if (buttons.size < 3) throw PatchException(
+            "customAudioAppPatch: found ${buttons.size} player buttons, expected play/pause, next and previous",
+        )
+        buttons.forEach { (buttonName, command) ->
+            panelClass.methods.single { method ->
+                method.name == buttonName && method.isStaticMethod() &&
+                    method.parameterTypes.map { it.toString() } == listOf(PLAYER_PANEL)
+            }.apply {
+                val body = implementation
+                    ?: throw PatchException("customAudioAppPatch: player button $buttonName has no body")
+                // Three locals below the panel argument: v0 controller, v1 current app, v2 command.
+                if (body.registerCount - 1 < 3) throw PatchException(
+                    "customAudioAppPatch: player button $buttonName has fewer than 3 free registers",
+                )
+                if (body.instructions.toList().isBranchTarget(0)) throw PatchException(
+                    "customAudioAppPatch: a branch lands on the start of player button $buttonName",
+                )
+                addInstructionsWithLabels(
+                    0,
+                    """
+                        iget-object v0, p0, $PLAYER_PANEL->${panelController.name}:$controllerType
+                        if-eqz v0, :original
+                        invoke-interface { v0 }, $controllerType->${isConnected.name}()Z
+                        move-result v0
+                        invoke-static { }, ${currentPartner.toSmali()}
+                        move-result-object v1
+                        const-string v2, "$command"
+                        invoke-static { v1, v0, v2 }, $AUDIO_APPS->wake(Ljava/lang/String;ZLjava/lang/String;)Z
+                        move-result v0
+                        if-eqz v0, :original
+                        invoke-static { }, ${sdkManagerGetter.toSmali()}
+                        move-result-object v0
+                        invoke-virtual { v0 }, ${currentConnection.toSmali()}
+                        move-result-object v0
+                        if-eqz v0, :done
+                        iput-object v0, p0, $PLAYER_PANEL->${panelController.name}:$controllerType
+                        :done
+                        return-void
+                    """.trimIndent(),
+                    ExternalLabel("original", getInstruction(0)),
+                )
+            }
+        }
+
+        // Replay: right after onConnected gives the connection its transport controls (`i.H(i, m)`).
+        val connectedMethod = MediaBrowserConnectedFingerprint.method
+        val connectedInstructions = connectedMethod.implementation?.instructions?.toList()
+            ?: throw PatchException("customAudioAppPatch: onConnected has no body")
+        val transportType = connectionClass.fields.singleOrNull { field ->
+            !AccessFlags.STATIC.isSet(field.accessFlags) && field.type == TRANSPORT_CONTROLS
+        }?.type ?: throw PatchException("customAudioAppPatch: the media connection no longer holds transport controls")
+        val setTransport = connectedInstructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            instruction.opcode == Opcode.INVOKE_STATIC && reference != null &&
+                reference.definingClass == connectionClass.type &&
+                reference.parameterTypes.map { it.toString() } == listOf(connectionClass.type, transportType)
+        }
+        if (setTransport < 0) throw PatchException("customAudioAppPatch: onConnected no longer sets the transport controls")
+        val connectedConnection = (connectedInstructions[setTransport] as FiveRegisterInstruction).registerC
+        // The package accessor onConnected itself uses for its log line.
+        val packageAccessor = connectedInstructions.firstNotNullOfOrNull { instruction ->
+            ((instruction as? ReferenceInstruction)?.reference as? MethodReference)?.takeIf {
+                instruction.opcode == Opcode.INVOKE_STATIC && it.definingClass == connectionClass.type &&
+                    it.parameterTypes.map { type -> type.toString() } == listOf(connectionClass.type) &&
+                    it.returnType == "Ljava/lang/String;"
+            }
+        } ?: throw PatchException("customAudioAppPatch: onConnected no longer reads the package")
+        // The next two instructions read the controller back into a register they then overwrite: that
+        // register is free at this point.
+        val next = connectedInstructions.getOrNull(setTransport + 1)
+        val nextResult = connectedInstructions.getOrNull(setTransport + 2)
+        if (next?.opcode != Opcode.INVOKE_STATIC || nextResult?.opcode != Opcode.MOVE_RESULT_OBJECT ||
+            connectedInstructions.isBranchTarget(setTransport + 1)
+        ) throw PatchException("customAudioAppPatch: onConnected changed shape after the transport controls")
+        val connectedFree = (nextResult as OneRegisterInstruction).registerA
+        if (connectedFree == connectedConnection) throw PatchException(
+            "customAudioAppPatch: onConnected has no free register after the transport controls",
+        )
+        connectedMethod.addInstructions(
+            setTransport + 1,
+            """
+                invoke-static { v$connectedConnection }, ${packageAccessor.toSmali()}
+                move-result-object v$connectedFree
+                invoke-static { v$connectedConnection, v$connectedFree }, $AUDIO_APPS->onTransportReady(Ljava/lang/Object;Ljava/lang/String;)V
+            """.trimIndent(),
+        )
+        println(
+            "customAudioAppPatch: the player buttons wake a picked app whose process died " +
+                "(${buttons.joinToString { "${it.first}->${it.second}" }})",
+        )
+
+        // endregion
+
+        // region 9: folders in the "Show list" of a picked app.
+
+        // Waze lists two levels of an app's library and keeps only the playable items of the second, so
+        // an app built for Android Auto (Library > Playlists > a playlist) showed empty groups. A
+        // sub-folder now comes as a row; tapping it shows that folder in the list, under a Back row.
+        val topMethod = TopChildrenFingerprint.method
+        val topClass = mutableClassDefBy(topMethod.definingClass)
+        val callbackType = topClass.superclass
+            ?: throw PatchException("customAudioAppPatch: the list's top-level callback has no superclass")
+        val topInstructions = TopChildrenFingerprint.originalMethod.implementation!!.instructions.toList()
+        // The groups: `new h(connection, item)` for each folder of the top level.
+        val groupType = topInstructions.firstNotNullOfOrNull { instruction ->
+            ((instruction as? ReferenceInstruction)?.reference as? MethodReference)?.takeIf {
+                instruction.opcode == Opcode.INVOKE_DIRECT && it.name == "<init>" &&
+                    it.parameterTypes.map { type -> type.toString() } == listOf(connectionClass.type, MEDIA_ITEM)
+            }?.definingClass
+        } ?: throw PatchException("customAudioAppPatch: the list no longer builds a group per folder")
+        val groupClass = mutableClassDefBy(groupType)
+        // A group subscribes to its folder with its own callback, created in its constructor.
+        val groupCallbackType = groupClass.methods.first { it.name == "<init>" && it.parameterTypes.size == 2 }
+            .implementation!!.instructions.firstNotNullOfOrNull { instruction ->
+                (instruction as? ReferenceInstruction)?.reference?.toString()?.takeIf {
+                    instruction.opcode == Opcode.NEW_INSTANCE
+                }
+            } ?: throw PatchException("customAudioAppPatch: a group no longer creates its callback")
+        val groupCallbackClass = mutableClassDefBy(groupCallbackType)
+        if (groupCallbackClass.superclass != callbackType) throw PatchException(
+            "customAudioAppPatch: the group callback is not a subscription callback",
+        )
+        val groupMethod = groupCallbackClass.methods.singleOrNull { method ->
+            method.name == "b" && method.parameterTypes.map { it.toString() } == listOf("Ljava/util/List;") &&
+                method.implementation?.instructions?.any { instruction ->
+                    (instruction as? ReferenceInstruction)?.reference?.toString() == "$MEDIA_ITEM->isPlayable()Z"
+                } == true
+        } ?: throw PatchException("customAudioAppPatch: the group callback no longer keeps the playable items")
+
+        fun connectionFieldOf(owner: app.morphe.patcher.util.proxy.mutableTypes.MutableClass, type: String) =
+            owner.fields.singleOrNull { !AccessFlags.STATIC.isSet(it.accessFlags) && it.type == type }
+                ?: throw PatchException("customAudioAppPatch: ${owner.type} no longer holds a single $type")
+        val groupOfCallback = connectionFieldOf(groupCallbackClass, groupType)
+        val connectionOfGroup = connectionFieldOf(groupClass, connectionClass.type)
+        val connectionOfTop = connectionFieldOf(topClass, connectionClass.type)
+        val topOfConnection = connectionFieldOf(connectionClass, callbackType)
+        // The hooks read these fields from other classes of the same package: package access is enough,
+        // and widening a private field changes no existing access.
+        listOf(groupOfCallback, connectionOfGroup, connectionOfTop, topOfConnection).forEach { field ->
+            field.accessFlags = field.accessFlags and AccessFlags.PRIVATE.value.inv()
+        }
+        // The row tap sits in the panel's package, one level above the connection's: it needs the
+        // connection class and its top-level callback public.
+        connectionClass.accessFlags = connectionClass.accessFlags or AccessFlags.PUBLIC.value
+        topOfConnection.accessFlags = topOfConnection.accessFlags or AccessFlags.PUBLIC.value
+
+        // Both callbacks: (this, List), with locals below; the first local is free at their start.
+        for ((method, chain) in listOf(
+            groupMethod to listOf(groupOfCallback, connectionOfGroup),
+            topMethod to listOf(connectionOfTop),
+        )) {
+            val frame = method.implementation!!.registerCount
+            if (frame - 2 < 1 || frame - 1 > 15) throw PatchException(
+                "customAudioAppPatch: ${method.definingClass}.${method.name} has no free register in reach",
+            )
+            if (method.implementation!!.instructions.toList().isBranchTarget(0)) throw PatchException(
+                "customAudioAppPatch: a branch lands on the start of ${method.definingClass}.${method.name}",
+            )
+            val hook = if (method === groupMethod) "folderRows" else "topLoaded"
+            method.addInstructions(
+                0,
+                buildString {
+                    var from = "p0"
+                    chain.forEach { field ->
+                        appendLine("iget-object v0, $from, ${field.definingClass}->${field.name}:${field.type}")
+                        from = "v0"
+                    }
+                    appendLine("invoke-static { v0 }, ${packageAccessor.toSmali()}")
+                    appendLine("move-result-object v0")
+                    appendLine("invoke-static { v0, p1 }, $FOLDERS->$hook(Ljava/lang/String;Ljava/util/List;)Ljava/util/List;")
+                    append("move-result-object p1")
+                },
+            )
+        }
+
+        // The row tap: a folder row or the Back row shows a new top level instead of playing. Waze's own
+        // tap reaches the connection through holder > adapter > panel; the hook takes the same path.
+        val rowMethod = ListRowClickFingerprint.method
+        val rowInstructions = ListRowClickFingerprint.originalMethod.implementation!!.instructions.toList()
+        val itemRead = rowInstructions.getOrNull(0)
+        if (itemRead?.opcode != Opcode.IGET_OBJECT ||
+            !(itemRead as ReferenceInstruction).reference.toString().endsWith(":$MEDIA_ITEM")
+        ) throw PatchException("customAudioAppPatch: the list row no longer starts by reading its item")
+        val panelGetter = rowInstructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            instruction.opcode == Opcode.INVOKE_STATIC && reference?.definingClass == PLAYER_PANEL &&
+                reference.parameterTypes.map { it.toString() } == listOf(PLAYER_PANEL) &&
+                reference.returnType != "Ljava/lang/String;" && reference.returnType.startsWith("Lcom/waze/sdk/")
+        }
+        // Holder, adapter, panel: the three reads before the first call that takes the panel.
+        val firstPanelCall = rowInstructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            instruction.opcode == Opcode.INVOKE_STATIC && reference?.definingClass == PLAYER_PANEL &&
+                reference.parameterTypes.map { it.toString() } == listOf(PLAYER_PANEL)
+        }
+        val chainReads = (firstPanelCall - 3 until firstPanelCall).map { rowInstructions.getOrNull(it) }
+        if (panelGetter < 0 || firstPanelCall < 3 || chainReads.any { it?.opcode != Opcode.IGET_OBJECT } ||
+            (chainReads.last() as ReferenceInstruction).reference.toString().substringAfterLast(':') != PLAYER_PANEL
+        ) throw PatchException("customAudioAppPatch: the list row no longer reaches the panel's connection")
+        val rowFrame = ListRowClickFingerprint.originalMethod.implementation!!.registerCount
+        // this + the View above two locals; the View is passed to the hook first (to scroll its list
+        // back up), then serves as a third register.
+        if (rowFrame - 2 < 2 || rowInstructions.isBranchTarget(0)) throw PatchException(
+            "customAudioAppPatch: the list row tap has no room for the folder hook",
+        )
+        val chainSmali = chainReads.mapIndexed { index, instruction ->
+            val field = (instruction as ReferenceInstruction).reference.toString()
+            "iget-object v1, ${if (index == 0) "p0" else "v1"}, $field"
+        }
+        rowMethod.addInstructionsWithLabels(
+            0,
+            (
+                listOf(
+                    "iget-object v0, p0, ${(itemRead as ReferenceInstruction).reference}",
+                    "invoke-static { v0, p1 }, $FOLDERS->tap(Ljava/lang/Object;Landroid/view/View;)Ljava/util/List;",
+                    "move-result-object v0",
+                    "if-eqz v0, :original",
+                ) + chainSmali + listOf(
+                    "invoke-static { v1 }, ${(rowInstructions[panelGetter] as ReferenceInstruction).reference}",
+                    "move-result-object v1",
+                    "instance-of p1, v1, ${connectionClass.type}",
+                    "if-eqz p1, :original",
+                    "check-cast v1, ${connectionClass.type}",
+                    "iget-object v1, v1, ${connectionClass.type}->${topOfConnection.name}:$callbackType",
+                    "invoke-virtual { v1, v0 }, $callbackType->b(Ljava/util/List;)V",
+                    "return-void",
+                )
+            ).joinToString("\n"),
+            ExternalLabel("original", rowMethod.getInstruction(0)),
+        )
+        println("customAudioAppPatch: the folders of a picked app open in Waze's list")
 
         // endregion
     }
