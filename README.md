@@ -15,7 +15,7 @@ For Android Auto visibility, install with Morphe Manager's **Install as Play Sto
 KingInstaller as a fallback).
 
 > **Channels.** The last stable bundle is `0.30.74.1` - that is what everyone gets by default. The
-> build documented below, `0.30.75-dev.27`, is a **pre-release** on the `dev` branch: it shows up in
+> build documented below, `0.30.75-dev.28`, is a **pre-release** on the `dev` branch: it shows up in
 > Morphe Manager once *Pre-release patches* is on.
 
 > GPLv3 · Not affiliated with Waze. Targets the Waze versions in the patch list below.
@@ -38,7 +38,7 @@ After a clean install 5.28 runs fine with the patches, and the settings panel is
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.75-dev.27](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.27)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev` · pre-release&nbsp;&nbsp;•&nbsp;&nbsp;41 patches total
+> **[v0.30.75-dev.28](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.28)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev` · pre-release&nbsp;&nbsp;•&nbsp;&nbsp;41 patches total
 <details open>
 <summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;41 patches</summary>
 <br>
