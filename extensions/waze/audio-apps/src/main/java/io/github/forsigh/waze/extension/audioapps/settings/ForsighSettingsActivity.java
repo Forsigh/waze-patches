@@ -432,7 +432,7 @@ public final class ForsighSettingsActivity extends Activity {
         WHAT.put("car-map-zoom", "Zooms the map on the car screen.");
         WHAT.put("car-trip-screen-text", "Arrival time and time left in the car screen's trip bar.");
         WHAT.put("enable-police-enforcement-alerts", "Police and enforcement alerts, even where Waze hides them.");
-        WHAT.put("extra-map-info", "Compass always on the map and toll prices on routes, as chosen when patching.");
+        WHAT.put("extra-map-info", "Compass always on the phone map (Waze has none on Android Auto) and toll prices on routes, as chosen when patching.");
         WHAT.put("instrument-cluster-support", "Map, next turn, arrival time and alerts on the car's cluster screen.");
         WHAT.put("keep-waze-alive", "Waze keeps running in the background instead of closing.");
         WHAT.put("lane-guidance", "Shows which lane to take, keep-straight hints included.");
