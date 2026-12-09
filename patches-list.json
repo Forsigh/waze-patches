@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.30.75",
+  "version": "0.30.76",
   "patches": [
     {
       "name": "Accept AARE as car host",
@@ -19,6 +19,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -57,6 +64,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -214,6 +228,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -262,6 +283,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -290,6 +318,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -340,6 +375,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -393,6 +435,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -428,6 +477,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -531,6 +587,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -582,6 +645,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -615,6 +685,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -684,6 +761,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -720,6 +804,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -755,6 +846,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -811,6 +909,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -844,6 +949,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -880,6 +992,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -926,6 +1045,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -987,6 +1113,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -1020,6 +1153,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -1082,6 +1222,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -1115,6 +1262,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -1153,6 +1307,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -1181,6 +1342,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -1219,6 +1387,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -1254,6 +1429,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -1301,6 +1483,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -1334,6 +1523,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -1381,6 +1577,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -1432,6 +1635,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -1465,6 +1675,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -1502,6 +1719,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -1538,6 +1762,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -1566,6 +1797,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -1644,6 +1882,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -1721,6 +1966,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -1831,6 +2083,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -1866,6 +2125,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,
@@ -1935,6 +2201,13 @@
           "signatures": null,
           "targets": [
             {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "5.29.0.0",
               "versionCodes": null,
               "isExperimental": false,
@@ -1981,6 +2254,13 @@
           "appIconColor": "#33CCFF",
           "signatures": null,
           "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
             {
               "version": "5.29.0.0",
               "versionCodes": null,

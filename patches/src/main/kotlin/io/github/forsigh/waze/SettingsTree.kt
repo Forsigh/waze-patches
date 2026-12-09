@@ -28,15 +28,29 @@ private const val ICON = "Lcom/waze/settings/tree/d;"
 private const val DRAWABLE_ICON = "Lcom/waze/settings/tree/b;"
 private const val NO_ICON = "Lcom/waze/settings/tree/c;"
 private const val TEXT = "Lcom/waze/ui/aa/n;"
-private const val TEXT_FACTORY = "Lcom/waze/ui/x/bh;"
 
-/** `bh.d(String)`: a raw string as Waze's settings text. */
+/**
+ * Classes that carry `static (String) -> n`: 5.29.0.0 `ui/x/bh.d`, 5.29.5.0 `ui/ab/b.a`. The factory
+ * moved letter-for-letter in the 5.29.5.0 build; the shape is the same, so try each and take the one
+ * whose method matches instead of pinning a name that a release can re-letter.
+ */
+private val TEXT_FACTORIES = listOf("Lcom/waze/ui/x/bh;", "Lcom/waze/ui/ab/b;")
+
+/** `static (String) -> n`: a raw string as Waze's settings text. */
 private fun BytecodePatchContext.textFactory(): String {
-    val factory = mutableClassDefBy(TEXT_FACTORY).methods.firstOrNull {
-        it.name == "d" && AccessFlags.STATIC.isSet(it.accessFlags) &&
-            it.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;") && it.returnType == TEXT
-    } ?: throw PatchException("settings tree: $TEXT_FACTORY.d(String) is gone")
-    return "$TEXT_FACTORY->${factory.name}(Ljava/lang/String;)$TEXT"
+    val tried = mutableListOf<String>()
+    for (type in TEXT_FACTORIES) {
+        val factory = runCatching { mutableClassDefBy(type) }.getOrNull()?.methods?.firstOrNull {
+            AccessFlags.STATIC.isSet(it.accessFlags) &&
+                it.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;") &&
+                it.returnType == TEXT
+        }
+        if (factory != null) {
+            return "$type->${factory.name}(Ljava/lang/String;)$TEXT"
+        }
+        tried += type
+    }
+    throw PatchException("settings tree: no static (String)$TEXT factory in ${tried.joinToString()}")
 }
 
 /** Writes `newRow(id, label, subtitle)` of [extension]: Waze's plain row with no icon. */
