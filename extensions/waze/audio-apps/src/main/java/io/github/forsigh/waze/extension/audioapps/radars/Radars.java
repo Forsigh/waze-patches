@@ -71,6 +71,11 @@ public final class Radars {
     private static final double LATERAL_M = 45;
     /** Half-angle of the "ahead" cone. */
     private static final double CONE_DEG = 30;
+    /**
+     * A camera checks one direction of travel (its record's heading). A driver heading more than this
+     * away from it is on the other carriageway, a crossing road or a road that forks off: no alert.
+     */
+    private static final double HEADING_TOL_DEG = 60;
     /** Feeds whose limits are in mph: UK, US, Isle of Man, Jersey, Puerto Rico, Bahamas, Belize. */
     private static final List<String> MPH_COUNTRIES = java.util.Arrays.asList("gb", "us", "im", "je", "pr", "bs", "bz");
 
@@ -180,6 +185,21 @@ public final class Radars {
      */
     static boolean forCars(int[] cam) {
         return !"TT".equals(typeOf(cam));
+    }
+
+    /** Angle between two headings, 0..180. */
+    private static double angleBetween(double a, double b) {
+        return Math.abs(((a - b) % 360 + 540) % 360 - 180);
+    }
+
+    /** False when the camera's own heading is known and a driver going {@code bearing} is not on its way. */
+    private static boolean headingOk(int[] cam, double bearing) {
+        return cam.length < 6 || cam[5] < 0 || angleBetween(cam[5], bearing) <= HEADING_TOL_DEG;
+    }
+
+    /** Two records are one camera only when they face the same way (the opposite carriageway is another). */
+    private static boolean sameWay(int[] a, int[] b) {
+        return a.length < 6 || b.length < 6 || a[5] < 0 || b[5] < 0 || angleBetween(a[5], b[5]) <= 90;
     }
 
     /** True for cameras that take pictures, as opposed to warning zones (mobile-camera areas, blackspots). */
@@ -568,8 +588,17 @@ public final class Radars {
                     if (TYPES[k].equals(ty)) { t = k; break; }
                 }
                 int decimals = Math.min(decimals(f[1].trim()), decimals(f[2].trim()));
+                // field 8: the direction of travel the camera checks, in degrees; -1 when absent
+                int heading = -1;
+                if (f.length > 8) {
+                    try {
+                        double h = Double.parseDouble(f[8].trim());
+                        if (h >= 0 && h <= 360) heading = (int) Math.round(h) % 360;
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
                 out.add(new int[] {(int) Math.round(la * 1e6), (int) Math.round(lo * 1e6),
-                        limit, t, decimals >= 4 ? 1 : 0});
+                        limit, t, decimals >= 4 ? 1 : 0, heading});
                 ok++;
             } catch (NumberFormatException ignored) {
             }
@@ -612,6 +641,7 @@ public final class Radars {
                         if (ids == null) continue;
                         for (int id : ids) {
                             int[] m = merged.get(id);
+                            if (!sameWay(m, r)) continue;
                             double d = meters(la, lo, m[0] / 1e6, m[1] / 1e6);
                             if (d < bestD) { bestD = d; best = id; }
                         }
@@ -741,6 +771,7 @@ public final class Radars {
             if (d < min || d > max) continue;
             double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
             if (off > CONE_DEG + 15) continue; // the road may bend before a far camera
+            if (!headingOk(c, bearing)) continue;
             double gap = Math.abs(d - routeMeters);
             if (gap < bestGap) {
                 bestGap = gap;
@@ -910,7 +941,7 @@ public final class Radars {
                 if (idx == null) continue;
                 for (int i : idx) {
                     int[] c = list[i];
-                    if (!forCars(c)) continue;
+                    if (!forCars(c) || !headingOk(c, bearing)) continue;
                     Location.distanceBetween(lat, lon, c[0] / 1e6, c[1] / 1e6, out);
                     double d = out[0];
                     if (d > WARN_M || d >= bestDist) continue;
