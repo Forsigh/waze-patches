@@ -78,8 +78,11 @@ public final class SettingsEntry {
                 }
             }
             if (at < 0) {
+                // 5.29 splits Voice & sound into its own page, so its id never appears among the main
+                // page's children. Index 3 is where the row reads naturally (after the first rows);
+                // log at debug, because otherwise every settings build prints a warning.
                 at = Math.min(3, result.size());
-                Log.w(TAG, "Voice & sound not found on the main settings page; the entry goes at " + at);
+                Log.d(TAG, "Voice & sound is a sibling page on this build; entry goes at " + at);
             }
             Context context = ForsighSettings.appContext();
             result.add(at, newPage(ENTRY_ID, Brand.NAME, context == null ? null : icon(context),
