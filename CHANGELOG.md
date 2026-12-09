@@ -1,3 +1,39 @@
+## [0.30.75] (2026-12-09)
+
+- **Stable promotion of `0.30.75-dev.29`.** Same code, version string apart: `Forsigh Patches` opens
+  from Waze's own settings list (PR #41 by Raitofod), speed-camera icons come through the map's
+  marker pipeline, `Show FPS` keeps a phone and a car rate, and the compass keys move together.
+- Skin writes are atomic (temp file + rename under one lock) and the FPS hook refuses a static frame
+  method, so a future Waze build fails at patch time instead of assembling an invalid instruction.
+
+## [0.30.75-dev.29] (2026-12-09)
+
+- **The panel is reachable from Waze's own settings**. `Forsigh Patches` is injected into the
+  settings list (PR #41 by Raitofod), so it opens like a native screen instead of only through the
+  floating pill, and the panel paints opaque - no stale map frame behind it.
+- **Speed cameras are drawn with Waze's own marker pipeline.** With the Radarbot feed on, camera
+  icons now come through the map's icon funnel (one pin per camera, real pin art) instead of a
+  separate overlay.
+- **The frame counter separates phone and car.** `Show FPS` keeps one rate per surface instead of a
+  single shared number, and the car figure only appears when the car renderer is drawing.
+- **Compass rows force both keys together**, so the on-screen compass and the tap-to-show behaviour
+  cannot contradict each other.
+- **Theme writes are atomic.** The picker's palette write goes to a temp file and renames over the
+  live skin, and two writers serialise - a reader can no longer open a half-written file, which was
+  the blank-map failure mode. `Where these live` / `Which rows act` stay gone.
+- **FPS hook refuses a static frame method** and uses the range form above v15, so a future build
+  fails at patch time instead of assembling an invalid instruction.
+
+## [0.30.75-dev.28] (2026-12-08)
+
+- **The theme picker now drives the map even when the build already baked a theme.** The bytecode
+  hook that rewrites the map palette was installed only when the patch option was set to `In-app`;
+  for every other build a pick in the panel only rewrote files, and anything that re-extracted the
+  skins put them back. The hook is now installed in every build, reads the picked slots first and
+  falls back to the theme chosen at patch time, so `Stock` in the panel really returns the shipped
+  palette instead of leaving the baked one in place.
+- Both skin sets (`default/` and `default/experiment/`) are painted, as in dev.26.
+
 ## [0.30.75-dev.27] (2026-12-08)
 
 - **About section trimmed.** `Where these live` and `Which rows act` are gone from the panel;
