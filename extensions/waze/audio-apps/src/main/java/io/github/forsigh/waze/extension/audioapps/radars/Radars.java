@@ -69,8 +69,6 @@ public final class Radars {
     private static final double DEDUP_M = 40;
     /** A camera this far to the side of the heading line is on another road. */
     private static final double LATERAL_M = 45;
-    /** Same, for a camera whose heading and coordinates are both reliable: a parallel road is told apart. */
-    private static final double TIGHT_LATERAL_M = 25;
     /** Half-angle of the "ahead" cone. */
     private static final double CONE_DEG = 30;
     /**
@@ -197,29 +195,6 @@ public final class Radars {
     /** False when the camera's own heading is known and a driver going {@code bearing} is not on its way. */
     private static boolean headingOk(int[] cam, double bearing) {
         return cam.length < 6 || cam[5] < 0 || angleBetween(cam[5], bearing) <= HEADING_TOL_DEG;
-    }
-
-    /** A heading as -180..180. */
-    private static double signed(double deg) {
-        return ((deg % 360) + 540) % 360 - 180;
-    }
-
-    /**
-     * How far (m) the camera sits off the path a driver on its road would follow to reach it. The path
-     * is taken as an arc that leaves along the driver's heading and arrives along the camera's: such an
-     * arc points at the camera halfway between the two headings, so a road that bends is not mistaken
-     * for another one, while a parallel road (same headings, camera to the side) is. Without a camera
-     * heading, the straight line ahead.
-     */
-    private static double missM(int[] cam, double bearing, double toCam, double distance) {
-        double expected = cam.length >= 6 && cam[5] >= 0 ? signed(cam[5] - bearing) / 2 : 0;
-        return distance * Math.sin(Math.toRadians(Math.abs(signed(signed(toCam - bearing) - expected))));
-    }
-
-    /** The miss {@link #missM} that still counts as on its road at this distance. */
-    private static double toleranceM(int[] cam, double distance) {
-        boolean sure = cam.length >= 6 && cam[5] >= 0 && cam[4] == 1;
-        return sure ? Math.max(TIGHT_LATERAL_M, distance * 0.05) : Math.max(LATERAL_M, distance * 0.1);
     }
 
     /** Two records are one camera only when they face the same way (the opposite carriageway is another). */
@@ -971,9 +946,10 @@ public final class Radars {
                     double d = out[0];
                     if (d > WARN_M || d >= bestDist) continue;
                     double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
-                    // ahead and on this road: inside the cone, and on the path that road would take to it
-                    // (the tolerance grows with the distance: far away, headings are less sure)
-                    if (off > CONE_DEG || missM(c, bearing, out[1], d) > toleranceM(c, d)) continue;
+                    // ahead and on this road: inside the cone, close to the heading line
+                    // the road bends: far away the camera may sit further off the heading line
+                    double lateral = Math.max(LATERAL_M, d * 0.1);
+                    if (off > CONE_DEG || d * Math.sin(Math.toRadians(off)) > lateral) continue;
                     best = c;
                     bestDist = (int) d;
                 }
@@ -985,10 +961,7 @@ public final class Radars {
         if (active != null && best != active) {
             Location.distanceBetween(lat, lon, active[0] / 1e6, active[1] / 1e6, out);
             double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
-            // a shown camera the driver is clearly not heading to any more (a road that forked away, a
-            // parallel one) goes too: one and a half times the tolerance of a new one, and any camera at hand stays
-            if (off <= 120 && out[0] <= WARN_EXIT_M
-                    && (out[0] <= 60 || missM(active, bearing, out[1], out[0]) <= 1.5 * toleranceM(active, out[0]))) {
+            if (off <= 120 && out[0] <= WARN_EXIT_M) {
                 best = active;
                 bestDist = (int) out[0];
             }
