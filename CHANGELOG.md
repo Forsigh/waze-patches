@@ -3,7 +3,7 @@
 - **Waze 5.29.5.0 (versionCode 1030759) is supported.** Every row that ships for the 5.29 line now
   applies to it: 40 of 41, with `Car alerts as notifications` staying on 5.28.4.900 as it always has.
 - **The settings text factory moved.** `Lcom/waze/ui/x/bh;.d(String)` is gone from this build; the same
-  `static (String) -> n` now lives in `Lcom/waze/ui/ab/b;.a(String)`. The tree hook tries both shapes and
+  `static (String) -> n` now lives in `Lcom/waze/ui/ab/b;.d(String)`. The tree hook tries both shapes and
   takes the one that matches, so a re-lettered factory is found instead of claimed missing.
 - 5.29.5.0 joins the version list (`5.29.5.0`, `5.29.0.0`, `5.28.4.900`); the 5.29-only rows
   declare both 5.29 builds, so nothing that needs the 5.29 model is offered to 5.28.
