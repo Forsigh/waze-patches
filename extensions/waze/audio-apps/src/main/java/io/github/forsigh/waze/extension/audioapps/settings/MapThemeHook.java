@@ -150,7 +150,7 @@ public final class MapThemeHook {
      * first time this runs; every launch then regenerates the file from that copy with the theme the
      * panel currently holds, which makes switching back to Stock work as well as switching themes.
      */
-    public static void prepare(Context context) {
+    public static synchronized void prepare(Context context) {
         try {
             if (!context.getPackageManager()
                     .getApplicationInfo(context.getPackageName(), android.content.pm.PackageManager.GET_META_DATA)
@@ -319,15 +319,45 @@ public final class MapThemeHook {
         }
     }
 
+    /** One writer at a time: the picker writes on a background thread while Waze may still read. */
+    private static final Object WRITE_LOCK = new Object();
+
     private static void write(File file, String text) {
-        try {
-            java.io.FileOutputStream out = new java.io.FileOutputStream(file);
+        // Temp file + rename, never truncate the live skin in place: Waze reads these files while it
+        // draws, and a reader that opens the file mid-write would see a partial palette (blank map).
+        synchronized (WRITE_LOCK) {
+            File tmp = new File(file.getParentFile(), file.getName() + ".forsigh.tmp");
+            java.io.FileOutputStream out = null;
             try {
+                out = new java.io.FileOutputStream(tmp);
                 out.write(text.getBytes("UTF-8"));
-            } finally {
+                out.flush();
+                out.getFD().sync();
                 out.close();
+                out = null;
+                if (!tmp.renameTo(file)) {
+                    // Some app-private mounts refuse rename over an existing file; fall back to a
+                    // direct write so the theme still lands, accepting the tiny truncation window.
+                    java.io.FileOutputStream direct = new java.io.FileOutputStream(file);
+                    try {
+                        direct.write(text.getBytes("UTF-8"));
+                    } finally {
+                        direct.close();
+                    }
+                    tmp.delete();
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (out != null) {
+                    try {
+                        out.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (tmp.exists()) {
+                    tmp.delete();
+                }
             }
-        } catch (Throwable ignored) {
         }
     }
 

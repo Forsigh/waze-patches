@@ -51,11 +51,19 @@ val showFpsPatch = bytecodePatch(
             } == true
         } ?: throw PatchException("showFpsPatch: no frame method calling nativeRender in $RENDERER")
         val instructions = render.implementation!!.instructions.toList()
+        if (render.accessFlags and com.android.tools.smali.dexlib2.AccessFlags.STATIC.value != 0) {
+            throw PatchException("showFpsPatch: ${render.name}() is static - the renderer instance hook would be wrong")
+        }
         val returns = instructions.indices.filter { instructions[it].opcode == Opcode.RETURN }
         if (returns.isEmpty()) throw PatchException("showFpsPatch: the frame method has no return")
         for (index in returns.reversed()) {
             val register = (instructions[index] as OneRegisterInstruction).registerA
-            render.addInstructions(index, "invoke-static {v$register}, $FPS_METER->end(Z)V")
+            // 35c encodes v0-v15 only; a wider result register needs the range form or assembly fails.
+            if (register > 15) {
+                render.addInstructions(index, "invoke-static/range {v$register .. v$register}, $FPS_METER->end(Z)V")
+            } else {
+                render.addInstructions(index, "invoke-static {v$register}, $FPS_METER->end(Z)V")
+            }
         }
         render.addInstructions(0, "invoke-static {p0}, $FPS_METER->begin(Ljava/lang/Object;)V")
         println("showFpsPatch: map frames counted in ${render.name}() (${returns.size} return(s))")
