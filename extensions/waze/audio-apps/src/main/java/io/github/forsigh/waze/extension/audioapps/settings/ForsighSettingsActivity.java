@@ -79,6 +79,7 @@ public final class ForsighSettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        KeepWazeForeground.apply(this);
         palette = Brand.palette(this, getIntent());
         night = palette.night;
         hasCarAlertCard = feature("no_car_alert_card");

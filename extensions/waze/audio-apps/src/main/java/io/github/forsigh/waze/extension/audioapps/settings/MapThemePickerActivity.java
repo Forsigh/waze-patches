@@ -59,6 +59,7 @@ public final class MapThemePickerActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        KeepWazeForeground.apply(this);
         palette = Brand.palette(this, getIntent());
         night = palette.night;
         slot = getIntent() == null ? MapThemeHook.KEY_DAY : getIntent().getStringExtra("slot");
