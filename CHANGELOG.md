@@ -1,3 +1,11 @@
+## [0.30.75] (2026-12-09)
+
+- **Stable promotion of `0.30.75-dev.29`.** Same code, version string apart: `Forsigh Patches` opens
+  from Waze's own settings list (PR #41 by Raitofod), speed-camera icons come through the map's
+  marker pipeline, `Show FPS` keeps a phone and a car rate, and the compass keys move together.
+- Skin writes are atomic (temp file + rename under one lock) and the FPS hook refuses a static frame
+  method, so a future Waze build fails at patch time instead of assembling an invalid instruction.
+
 ## [0.30.75-dev.29] (2026-12-09)
 
 - **The panel is reachable from Waze's own settings**. `Forsigh Patches` is injected into the
