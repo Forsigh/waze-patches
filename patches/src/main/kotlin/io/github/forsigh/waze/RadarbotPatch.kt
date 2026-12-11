@@ -69,11 +69,11 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookRoute() {
     } ?: throw PatchException("radarbotPatch: no onRouteGeometryUpdatedJNI([B)")
     geometry.addInstructions(0, "invoke-static {p1}, $RADARS->onRouteGeometry([B)V")
     var cleared = 0
-    for (name in listOf("onRoutingDestinationClearJNI", "onRoutingIdClearedJNI")) {
+    for ((name, hook) in listOf("onRoutingDestinationClearJNI" to "onRouteCleared", "onRoutingIdClearedJNI" to "onRouteIdCleared")) {
         val method = manager.methods.singleOrNull { m ->
             m.name == name && m.parameterTypes.isEmpty() && m.implementation != null
         } ?: continue
-        method.addInstructions(0, "invoke-static {}, $RADARS->onRouteCleared()V")
+        method.addInstructions(0, "invoke-static {}, $RADARS->$hook()V")
         cleared++
     }
     println("radarbotPatch: route geometry hooked, $cleared clear callback(s)")

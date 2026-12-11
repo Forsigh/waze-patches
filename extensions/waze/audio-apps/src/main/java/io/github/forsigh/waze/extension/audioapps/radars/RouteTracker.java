@@ -83,7 +83,7 @@ final class RouteTracker {
     }
 
     /** A new route (or the same one, reshaped): replaces the old one. */
-    static void onGeometry(byte[] bytes) {
+    static void onGeometry(byte[] bytes, boolean dump) {
         try {
             Class<?> type = Class.forName(GEOMETRY);
             Method parse = type.getMethod("parseFrom", byte[].class);
@@ -113,6 +113,17 @@ final class RouteTracker {
                 progress = 0;
             }
             DebugLog.log(TAG, "route: " + n + " points, " + Math.round(r.length()) + " m");
+            if (dump) {
+                // test builds only: lets the drive simulator follow the exact road Waze guides along
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < n; i++) {
+                    sb.append(String.format(java.util.Locale.ROOT, "%.6f,%.6f;", lat[i], lon[i]));
+                    if (sb.length() > 3000 || i == n - 1) {
+                        android.util.Log.i("ForsighRouteDump", sb.toString());
+                        sb.setLength(0);
+                    }
+                }
+            }
         } catch (Throwable t) {
             DebugLog.log(TAG, "route: geometry unreadable: " + t);
         }

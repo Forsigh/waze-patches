@@ -325,12 +325,18 @@ public final class Radars {
         if (bytes == null) return;
         Context context = Contexts.app();
         if (context == null || !enabled(context)) return;
-        RouteTracker.onGeometry(bytes);
+        boolean debuggable = (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        RouteTracker.onGeometry(bytes, debuggable);
     }
 
-    /** Waze has no route any more (arrived, cancelled): back to free driving. */
+    /** Waze clears its destination: it does so on every reroute too, so this is only logged. */
     public static void onRouteCleared() {
-        RouteTracker.clear();
+        DebugLog.log("ForsighRoute", "callback: destination cleared");
+    }
+
+    /** Waze swaps the id of its route (every reroute does): the new geometry follows, so nothing to drop. */
+    public static void onRouteIdCleared() {
+        DebugLog.log("ForsighRoute", "callback: route id cleared");
     }
 
     /** Car session up: the feed and its location run without Waze's phone screen. */
@@ -918,6 +924,8 @@ public final class Radars {
 
     // --- free mode: no route, so a new camera needs evidence over several fixes ---
     /** Fixes in a row a new camera must stay ahead and on the heading line before it is announced. */
+    private static final int OFF_ROUTE_FIXES = 60;
+    private static int offRouteFixes;
     private static final int FREE_STREAK = 2;
     private static int[] rawBest;
     private static int rawStreak;
@@ -990,6 +998,17 @@ public final class Radars {
                     }
                 }
             }
+        }
+        // Waze's "cleared" callbacks fire on every reroute, so they cannot tell a finished trip: a car that
+        // stays off the route for a minute has left it (arrived, cancelled), the route is dropped
+        if (rt != null && !routeMode) {
+            if (++offRouteFixes >= OFF_ROUTE_FIXES) {
+                DebugLog.log(TAG, "route: left for " + OFF_ROUTE_FIXES + " fixes, dropped");
+                RouteTracker.clear();
+                offRouteFixes = 0;
+            }
+        } else {
+            offRouteFixes = 0;
         }
         if (modeKnown && routeMode != lastRouteMode) {
             DebugLog.log(TAG, "mode: " + (routeMode ? "route (following Waze's route)" : "free driving"));
