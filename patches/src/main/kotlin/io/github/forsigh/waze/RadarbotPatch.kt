@@ -51,7 +51,32 @@ val radarbotPatch = bytecodePatch(
 
         hookCar()
         hookMapIcons()
+        hookRoute()
     }
+}
+
+private const val ROUTE_MANAGER = "Lcom/waze/navigate/ActiveNavigationRouteNativeManagerBase;"
+
+/**
+ * The route Waze guides along. Its native side pushes the polyline to Java through JNI callbacks;
+ * JNI binds them by name, so these names (and the class holding them) survive every obfuscation pass.
+ * With the route the radars know the driver's road exactly instead of guessing it from the heading.
+ */
+private fun app.morphe.patcher.patch.BytecodePatchContext.hookRoute() {
+    val manager = mutableClassDefBy(ROUTE_MANAGER)
+    val geometry = manager.methods.singleOrNull { m ->
+        m.name == "onRouteGeometryUpdatedJNI" && m.parameterTypes.singleOrNull() == "[B" && m.implementation != null
+    } ?: throw PatchException("radarbotPatch: no onRouteGeometryUpdatedJNI([B)")
+    geometry.addInstructions(0, "invoke-static {p1}, $RADARS->onRouteGeometry([B)V")
+    var cleared = 0
+    for (name in listOf("onRoutingDestinationClearJNI", "onRoutingIdClearedJNI")) {
+        val method = manager.methods.singleOrNull { m ->
+            m.name == name && m.parameterTypes.isEmpty() && m.implementation != null
+        } ?: continue
+        method.addInstructions(0, "invoke-static {}, $RADARS->onRouteCleared()V")
+        cleared++
+    }
+    println("radarbotPatch: route geometry hooked, $cleared clear callback(s)")
 }
 
 /** Android Auto: Waze draws its own car map, so the card has to be one of its alerts. */

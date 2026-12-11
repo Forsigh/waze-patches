@@ -79,6 +79,7 @@ public final class ForsighSettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        io.github.forsigh.waze.extension.audioapps.DebugLog.init(this);
         KeepWazeForeground.apply(this);
         palette = Brand.palette(this, getIntent());
         night = palette.night;
@@ -219,6 +220,14 @@ public final class ForsighSettingsActivity extends Activity {
 
         list.addView(section("About"));
         list.addView(infoRow("Version", bundleVersion() + " · Waze " + wazeVersion()));
+        list.addView(linkRow("Logs",
+                "What the mod did lately, to share or save when you report a problem. No positions.",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        openLogs();
+                    }
+                }));
         // Very last row on purpose: a complaint should never need scrolling past a wall of switches.
         list.addView(linkRow("Report an issue", ISSUES, new Runnable() {
             @Override
@@ -547,6 +556,59 @@ public final class ForsighSettingsActivity extends Activity {
         } catch (Throwable ignored) {
             // Nothing to open: stay on the panel instead of dying.
         }
+    }
+
+    /** Builds the report off the main thread, then offers to share it or save it in Downloads. */
+    private void openLogs() {
+        final android.widget.Toast wait = android.widget.Toast.makeText(this, "Collecting the log...",
+                android.widget.Toast.LENGTH_SHORT);
+        wait.show();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String report;
+                try {
+                    report = io.github.forsigh.waze.extension.audioapps.DebugLog.report(
+                            ForsighSettingsActivity.this,
+                            "Bundle " + bundleVersion() + ", Waze " + wazeVersion());
+                } catch (Throwable t) {
+                    return;
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) return;
+                        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(
+                                ForsighSettingsActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+                        b.setTitle("Logs");
+                        b.setMessage((report.length() / 1024) + " KB of diagnostics. Positions are masked.");
+                        b.setPositiveButton("Share", new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int which) {
+                                try {
+                                    io.github.forsigh.waze.extension.audioapps.DebugLog.share(
+                                            ForsighSettingsActivity.this, report);
+                                } catch (Throwable ignored) {
+                                    // No app to share with: Save to Downloads still works.
+                                }
+                            }
+                        });
+                        b.setNeutralButton("Save to Downloads", new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int which) {
+                                String name = io.github.forsigh.waze.extension.audioapps.DebugLog
+                                        .saveToDownloads(ForsighSettingsActivity.this, report);
+                                android.widget.Toast.makeText(ForsighSettingsActivity.this,
+                                        name == null ? "Could not save the log" : "Saved in Downloads: " + name,
+                                        android.widget.Toast.LENGTH_LONG).show();
+                            }
+                        });
+                        b.setNegativeButton("Close", null);
+                        b.show();
+                    }
+                });
+            }
+        }, "forsigh-log").start();
     }
 
     /** The issue tracker, opened in whatever browser the phone has. */

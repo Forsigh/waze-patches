@@ -1,5 +1,7 @@
 package io.github.forsigh.waze.extension.audioapps.radars;
 
+import io.github.forsigh.waze.extension.audioapps.DebugLog;
+
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Application;
@@ -283,6 +285,7 @@ public final class Radars {
     public static void start(Context context) {
         if (context != null) {
             Texts.unitChoice = units(context);
+            io.github.forsigh.waze.extension.audioapps.DebugLog.init(context);
         }
         // Nothing starts while the cameras are off: no download, no location.
         if (context == null || !enabled(context)) {
@@ -315,6 +318,19 @@ public final class Radars {
                 }
             }
         });
+    }
+
+    /** Waze reports the geometry of the route it guides along (a new trip, a reroute). */
+    public static void onRouteGeometry(byte[] bytes) {
+        if (bytes == null) return;
+        Context context = Contexts.app();
+        if (context == null || !enabled(context)) return;
+        RouteTracker.onGeometry(bytes);
+    }
+
+    /** Waze has no route any more (arrived, cancelled): back to free driving. */
+    public static void onRouteCleared() {
+        RouteTracker.clear();
     }
 
     /** Car session up: the feed and its location run without Waze's phone screen. */
@@ -892,6 +908,22 @@ public final class Radars {
 
     private static long countryCheckAt;
 
+    // --- route mode: Waze guides along a known polyline ---
+    /** A camera this close to the route (metres) is on the driver's road. */
+    private static final double ROUTE_LATERAL_M = 35;
+    /** A camera this far behind the car (metres) still counts as the one being passed. */
+    private static final double ROUTE_PASS_M = 60;
+    private static boolean lastRouteMode;
+    private static boolean modeKnown;
+
+    // --- free mode: no route, so a new camera needs evidence over several fixes ---
+    /** Fixes in a row a new camera must stay ahead and on the heading line before it is announced. */
+    private static final int FREE_STREAK = 2;
+    private static int[] rawBest;
+    private static int rawStreak;
+    private static int rawDist;
+    private static final android.location.Location[] TRAIL = new android.location.Location[12];
+
     private static void onFix(Location fix) {
         Location prev = last;
         if (prev != null && fix.getTime() <= prev.getTime()) return; // two providers: keep the newest
@@ -935,7 +967,39 @@ public final class Radars {
         }
         double lat = fix.getLatitude(), lon = fix.getLongitude();
         float[] out = new float[2];
-        for (int dy = -1; dy <= 1; dy++) {
+        boolean routeMode = false;
+        RouteTracker.Route rt = RouteTracker.current();
+        if (rt != null && rt.size() >= 2) {
+            double acc = fix.hasAccuracy() ? fix.getAccuracy() : 10;
+            RouteTracker.Fit me = RouteTracker.locate(rt, lat, lon, Math.max(60, acc * 2));
+            if (me != null) {
+                routeMode = true;
+                double lateralMax = ROUTE_LATERAL_M + Math.min(acc, 20) * 0.5;
+                for (int[] c : near(lat, lon, WARN_EXIT_M + 100, 48)) {
+                    if (!forCars(c)) continue;
+                    RouteTracker.Fit f = RouteTracker.ahead(rt, me.segment, c[0] / 1e6, c[1] / 1e6, WARN_EXIT_M);
+                    if (f == null || f.lateral > lateralMax) continue;
+                    double ds = f.along - me.along;
+                    boolean isActive = active != null && c[0] == active[0] && c[1] == active[1];
+                    if (ds < (isActive ? -ROUTE_PASS_M : 0) || ds > (isActive ? WARN_EXIT_M : WARN_M)) continue;
+                    if (!headingOk(c, f.bearing)) continue;
+                    int d = (int) Math.max(0, ds);
+                    if (d < bestDist) {
+                        best = c;
+                        bestDist = d;
+                    }
+                }
+            }
+        }
+        if (modeKnown && routeMode != lastRouteMode) {
+            DebugLog.log(TAG, "mode: " + (routeMode ? "route (following Waze's route)" : "free driving"));
+        } else if (!modeKnown) {
+            DebugLog.log(TAG, "mode: " + (routeMode ? "route" : "free driving"));
+        }
+        modeKnown = true;
+        lastRouteMode = routeMode;
+        pushTrail(fix);
+        for (int dy = -1; !routeMode && dy <= 1; dy++) {
             for (int dx = -1; dx <= 1; dx++) {
                 List<Integer> idx = g.get(cell(lat + dy * 0.05, lon + dx * 0.05));
                 if (idx == null) continue;
@@ -958,7 +1022,26 @@ public final class Radars {
         // Hysteresis: the shown camera survives GPS jitter until it is clearly passed
         // (well behind, > 120° off) or clearly left behind (beyond the exit band) —
         // not on a single bad fix. The old +30 m margin made cards blink city-wide.
-        if (active != null && best != active) {
+        if (!routeMode && best != null && best != active) {
+            // A new camera needs two fixes in a row, closer each time, with a steady heading: one
+            // fix on a bend or a parallel road must not raise an alert.
+            boolean same = rawBest != null && rawBest[0] == best[0] && rawBest[1] == best[1];
+            if (same && bestDist <= rawDist + 5) {
+                rawStreak++;
+            } else {
+                rawStreak = 1;
+            }
+            rawBest = best;
+            rawDist = bestDist;
+            if (rawStreak < FREE_STREAK || !steadyHeading(bearing)) {
+                best = null;
+                bestDist = Integer.MAX_VALUE;
+            }
+        } else if (!routeMode && best == null) {
+            rawBest = null;
+            rawStreak = 0;
+        }
+        if (!routeMode && active != null && best != active) {
             Location.distanceBetween(lat, lon, active[0] / 1e6, active[1] / 1e6, out);
             double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
             if (off <= 120 && out[0] <= WARN_EXIT_M) {
@@ -971,7 +1054,11 @@ public final class Radars {
             // single bounced fix never rips an alert off the screen.
             if (missStrikes++ >= MISS_STRIKES) {
                 missStrikes = 0;
-                if (active != null) WazeCameras.passed(active, activeBest);
+                if (active != null) {
+                    WazeCameras.passed(active, activeBest);
+                    DebugLog.log(TAG, "alert ended: closest " + activeBest + " m"
+                            + (activeBest <= 80 ? " (passed)" : " (left behind)"));
+                }
                 hide();
                 announced = null; // passed or left behind: the next time it comes up is news again
             }
@@ -992,6 +1079,29 @@ public final class Radars {
         activeBest = other ? bestDist : Math.min(activeBest, bestDist);
         active = best;
         show(best, bestDist, speed, WARN_M, fresh);
+    }
+
+    private static void pushTrail(Location fix) {
+        System.arraycopy(TRAIL, 0, TRAIL, 1, TRAIL.length - 1);
+        TRAIL[0] = fix;
+    }
+
+    /**
+     * True when the car has held its heading: the bearing of the last stretch (about 60 m or more
+     * back) agrees with the fix's own. Too little trail counts as steady, so a drive's first seconds
+     * are not blocked.
+     */
+    private static boolean steadyHeading(float bearing) {
+        Location now = TRAIL[0];
+        if (now == null) return true;
+        for (int i = 1; i < TRAIL.length; i++) {
+            Location old = TRAIL[i];
+            if (old == null) break;
+            if (old.distanceTo(now) >= 60) {
+                return angleBetween(old.bearingTo(now), bearing) <= 25;
+            }
+        }
+        return true;
     }
 
     // endregion
@@ -1090,6 +1200,9 @@ public final class Radars {
             // Verbose on purpose: invisible to normal logcat reads, kept for field diagnostics.
             Log.v(TAG, "card: type=" + cam[3] + " (" + title(cam) + ") dist=" + distance
                     + "m limit=" + cam[2] + " speedKmh=" + Math.round(speedMs * 3.6f));
+            DebugLog.log(TAG, "alert: " + title(cam) + " type=" + cam[3] + " in " + distance + " m, limit="
+                    + cam[2] + ", " + Math.round(speedMs * 3.6f) + " km/h, "
+                    + (lastRouteMode ? "on the route" : "free driving"));
             beep();
             overspeedBeepAt = android.os.SystemClock.elapsedRealtime();
         } else if (cam[2] > 0 && !"SC".equals(typeOf(cam)) && Math.round(speedMs * 3.6f) > cam[2]
