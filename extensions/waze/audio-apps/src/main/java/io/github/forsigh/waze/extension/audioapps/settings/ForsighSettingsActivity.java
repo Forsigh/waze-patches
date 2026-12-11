@@ -79,6 +79,7 @@ public final class ForsighSettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Tr.init(this);
         io.github.forsigh.waze.extension.audioapps.DebugLog.init(this);
         KeepWazeForeground.apply(this);
         palette = Brand.palette(this, getIntent());
@@ -144,8 +145,8 @@ public final class ForsighSettingsActivity extends Activity {
         // the audio-apps patch, so section and row only exist in a build that carries it - otherwise
         // the tap is an ActivityNotFoundException inside Waze, and an empty heading above nothing.
         if (feature("audio_apps")) {
-            list.addView(section("Audio"));
-            list.addView(linkRow("Audio apps", "Pick the apps Waze offers in its audio player.",
+            list.addView(section(Tr.t("Audio")));
+            list.addView(linkRow(Tr.t("Audio apps"), Tr.t("Pick the apps Waze offers in its audio player."),
                     new Runnable() {
                         @Override
                         public void run() {
@@ -159,10 +160,10 @@ public final class ForsighSettingsActivity extends Activity {
         // The sheet exists from 5.29 (its patch says so); on 5.28 the same row stays a fixed switch
         // in the catalogue below, and a tap here would open an activity whose hooks were never filled.
         if (feature("alert_distances") && wazeVersion().startsWith("5.29")) {
-            list.addView(section("Alerts"));
+            list.addView(section(Tr.t("Alerts")));
             alertsSection = true;
-            list.addView(linkRow("Alert distances",
-                    "How early each alert sounds, per alert type. Waze restarts to apply.",
+            list.addView(linkRow(Tr.t("Alert distances"),
+                    Tr.t("How early each alert sounds, per alert type. Waze restarts to apply."),
                     new Runnable() {
                         @Override
                         public void run() {
@@ -172,23 +173,23 @@ public final class ForsighSettingsActivity extends Activity {
         }
         if (presentIds().contains("radars")) {
             if (!alertsSection) {
-                list.addView(section("Alerts"));
+                list.addView(section(Tr.t("Alerts")));
                 alertsSection = true;
             }
-            list.addView(switchRow("Speed cameras",
-                    "Radarbot's fixed cameras, about a kilometre ahead: phone card and Android Auto.",
+            list.addView(switchRow(Tr.t("Speed cameras"),
+                    Tr.t("Radarbot's fixed cameras, about a kilometre ahead: phone card and Android Auto."),
                     "radars_on", false, false));
-            list.addView(switchRow("Camera icons on the map",
-                    "A limit sign on the map, phone and Android Auto, for each camera Waze does not show itself. Tap one for its type.",
+            list.addView(switchRow(Tr.t("Camera icons on the map"),
+                    Tr.t("A limit sign on the map, phone and Android Auto, for each camera Waze does not show itself. Tap one for its type."),
                     "radars_map_icons", true, false));
             list.addView(unitsRow());
         }
         if (hasCarAlertCard) {
             if (!alertsSection) {
-                list.addView(section("Alerts"));
+                list.addView(section(Tr.t("Alerts")));
             }
-            list.addView(switchRow("No duplicate car alerts",
-                    "Stops the second, car-side alert card. The map alert stays.",
+            list.addView(switchRow(Tr.t("No duplicate car alerts"),
+                    Tr.t("Stops the second, car-side alert card. The map alert stays."),
                     ForsighSettings.KEY_NO_CAR_ALERT_CARD, false, false));
         }
 
@@ -196,32 +197,32 @@ public final class ForsighSettingsActivity extends Activity {
         // UI Themes has no feature flag of its own - presence in the build is the honest test.
         boolean uiThemes = presentIds().contains("ui-themes");
         if (feature("map_theme") || uiThemes) {
-            list.addView(section("Customization"));
+            list.addView(section(Tr.t("Customization")));
             if (feature("map_theme")) {
-                list.addView(themeRow("Day map", MapThemeHook.KEY_DAY));
-                list.addView(themeRow("Night map", MapThemeHook.KEY_NIGHT));
+                list.addView(themeRow(Tr.t("Day map"), MapThemeHook.KEY_DAY));
+                list.addView(themeRow(Tr.t("Night map"), MapThemeHook.KEY_NIGHT));
             }
             if (uiThemes) {
                 // Colours are compiled into the APK's resources, so these say what the build carries
                 // instead of pretending to be pickers.
-                list.addView(infoRow("Day UI theme", metaText("io.github.forsigh.ui_day")));
-                list.addView(infoRow("Night UI theme", metaText("io.github.forsigh.ui_night")));
+                list.addView(infoRow(Tr.t("Day UI theme"), metaText("io.github.forsigh.ui_day")));
+                list.addView(infoRow(Tr.t("Night UI theme"), metaText("io.github.forsigh.ui_night")));
             }
         }
 
         if (feature("resume_drive_prompt")) {
-            list.addView(section("Driving"));
-            list.addView(switchRow("Resume drive prompt",
-                    "Offer your last trip when Waze starts. Off keeps the map clean.",
+            list.addView(section(Tr.t("Driving")));
+            list.addView(switchRow(Tr.t("Resume drive prompt"),
+                    Tr.t("Offer your last trip when Waze starts. Off keeps the map clean."),
                     ForsighSettings.KEY_RESUME_DRIVE_PROMPT, false, true));
         }
 
         addCatalogueRows(list);
 
-        list.addView(section("About"));
-        list.addView(infoRow("Version", bundleVersion() + " · Waze " + wazeVersion()));
-        list.addView(linkRow("Logs",
-                "What the mod did lately, to share or save when you report a problem. No positions.",
+        list.addView(section(Tr.t("About")));
+        list.addView(infoRow(Tr.t("Version"), bundleVersion() + " · Waze " + wazeVersion()));
+        list.addView(linkRow(Tr.t("Logs"),
+                Tr.t("What the mod did lately, to share or save when you report a problem. No positions."),
                 new Runnable() {
                     @Override
                     public void run() {
@@ -229,7 +230,7 @@ public final class ForsighSettingsActivity extends Activity {
                     }
                 }));
         // Very last row on purpose: a complaint should never need scrolling past a wall of switches.
-        list.addView(linkRow("Report an issue", ISSUES, new Runnable() {
+        list.addView(linkRow(Tr.t("Report an issue"), ISSUES, new Runnable() {
             @Override
             public void run() {
                 reportIssue();
@@ -268,15 +269,15 @@ public final class ForsighSettingsActivity extends Activity {
         }
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this,
                 android.R.style.Theme_DeviceDefault_Dialog_Alert);
-        builder.setTitle("Changes made");
-        builder.setMessage("Restart Waze now to apply them?");
-        builder.setPositiveButton("Yes", new android.content.DialogInterface.OnClickListener() {
+        builder.setTitle(Tr.t("Changes made"));
+        builder.setMessage(Tr.t("Restart Waze now to apply them?"));
+        builder.setPositiveButton(Tr.t("Yes"), new android.content.DialogInterface.OnClickListener() {
             @Override
             public void onClick(android.content.DialogInterface dialog, int which) {
                 restartWaze();
             }
         });
-        builder.setNegativeButton("No", new android.content.DialogInterface.OnClickListener() {
+        builder.setNegativeButton(Tr.t("No"), new android.content.DialogInterface.OnClickListener() {
             @Override
             public void onClick(android.content.DialogInterface dialog, int which) {
                 finish();
@@ -312,9 +313,9 @@ public final class ForsighSettingsActivity extends Activity {
                         android.content.pm.PackageManager.GET_META_DATA).metaData;
             }
             String value = features == null ? null : features.getString(key);
-            return value == null || value.isEmpty() ? "Set when this APK was built" : value;
+            return value == null || value.isEmpty() ? Tr.t("Set when this APK was built") : value;
         } catch (Throwable ignored) {
-            return "Set when this APK was built";
+            return Tr.t("Set when this APK was built");
         }
     }
 
@@ -472,6 +473,12 @@ public final class ForsighSettingsActivity extends Activity {
         WHAT.put("unlock-driver-moods", "Every mood can be picked.");
     }
 
+    /** What a switch does, in Waze's language. */
+    private static String what(String id) {
+        String text = WHAT.get(id);
+        return text == null ? null : Tr.t(text);
+    }
+
     private void addCatalogueRows(LinearLayout list) {
         java.util.Set<String> present = presentIds();
         java.util.Map<String, java.util.List<String>> configRows = configKeys();
@@ -488,7 +495,7 @@ public final class ForsighSettingsActivity extends Activity {
         boolean sheetDistances = feature("alert_distances") && wazeVersion().startsWith("5.29");
         for (String[] entry : CATALOGUE) {
             String id = entry[0];
-            String title = entry[1];
+            String title = Tr.t(entry[1]);
             boolean built = present.contains(id);
             java.util.List<String> keys = configRows.get(id);
             if (sheetDistances && "alert-distances".equals(id)) {
@@ -510,7 +517,7 @@ public final class ForsighSettingsActivity extends Activity {
                     continue;
                 }
                 runtimeTitles.add(title);
-                runtimeWhats.add(WHAT.get(id));
+                runtimeWhats.add(what(id));
                 runtimeBuilt.add(built);
                 if (built) {
                     runtimeCount++;
@@ -518,7 +525,7 @@ public final class ForsighSettingsActivity extends Activity {
             }
         }
         if (!switches.isEmpty()) {
-            list.addView(section("Waze tweaks"));
+            list.addView(section(Tr.t("Waze tweaks")));
             for (View row : switches) {
                 list.addView(row);
             }
@@ -526,9 +533,9 @@ public final class ForsighSettingsActivity extends Activity {
         // One door at the bottom instead of a wall of dead rows. The count is the honest number of
         // patches this build carries that have nothing to switch.
         if (!runtimeTitles.isEmpty()) {
-            list.addView(linkRow("Runtime patches",
-                    runtimeCount + (runtimeCount == 1 ? " patch is" : " patches are")
-                            + " always on in this APK. See which.",
+            list.addView(linkRow(Tr.t("Runtime patches"),
+                    Tr.f(runtimeCount == 1 ? Tr.t("%d patch is always on in this APK. See which.")
+                            : Tr.t("%d patches are always on in this APK. See which."), runtimeCount),
                     new Runnable() {
                         @Override
                         public void run() {
@@ -560,7 +567,7 @@ public final class ForsighSettingsActivity extends Activity {
 
     /** Builds the report off the main thread, then offers to share it or save it in Downloads. */
     private void openLogs() {
-        final android.widget.Toast wait = android.widget.Toast.makeText(this, "Collecting the log...",
+        final android.widget.Toast wait = android.widget.Toast.makeText(this, Tr.t("Collecting the log..."),
                 android.widget.Toast.LENGTH_SHORT);
         wait.show();
         new Thread(new Runnable() {
@@ -580,9 +587,9 @@ public final class ForsighSettingsActivity extends Activity {
                         if (isFinishing()) return;
                         android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(
                                 ForsighSettingsActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
-                        b.setTitle("Logs");
-                        b.setMessage((report.length() / 1024) + " KB of diagnostics. Positions are masked.");
-                        b.setPositiveButton("Share", new android.content.DialogInterface.OnClickListener() {
+                        b.setTitle(Tr.t("Logs"));
+                        b.setMessage(Tr.f(Tr.t("%d KB of diagnostics. Positions are masked."), report.length() / 1024));
+                        b.setPositiveButton(Tr.t("Share"), new android.content.DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(android.content.DialogInterface d, int which) {
                                 try {
@@ -593,17 +600,17 @@ public final class ForsighSettingsActivity extends Activity {
                                 }
                             }
                         });
-                        b.setNeutralButton("Save to Downloads", new android.content.DialogInterface.OnClickListener() {
+                        b.setNeutralButton(Tr.t("Save to Downloads"), new android.content.DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(android.content.DialogInterface d, int which) {
                                 String name = io.github.forsigh.waze.extension.audioapps.DebugLog
                                         .saveToDownloads(ForsighSettingsActivity.this, report);
                                 android.widget.Toast.makeText(ForsighSettingsActivity.this,
-                                        name == null ? "Could not save the log" : "Saved in Downloads: " + name,
+                                        name == null ? Tr.t("Could not save the log") : Tr.f(Tr.t("Saved in Downloads: %s"), name),
                                         android.widget.Toast.LENGTH_LONG).show();
                             }
                         });
-                        b.setNegativeButton("Close", null);
+                        b.setNegativeButton(Tr.t("Close"), null);
                         b.show();
                     }
                 });
@@ -700,7 +707,7 @@ public final class ForsighSettingsActivity extends Activity {
         }
         column.addView(name);
         if (!built) {
-            TextView sub = text("Not in this build.", 13, mutedColor(), false);
+            TextView sub = text(Tr.t("Not in this build."), 13, mutedColor(), false);
             sub.setAlpha(0.45f);
             sub.setPadding(0, dp(3), 0, 0);
             column.addView(sub);
@@ -727,6 +734,14 @@ public final class ForsighSettingsActivity extends Activity {
         CHOICES.put("CONFIG_VALUE_MAP_SPEEDOMETER_STYLE", new Choice("Limit sign style",
                 new String[]{"As patched", "Rectangle (US)", "Circle (Europe & world)"},
                 new String[]{null, "us", "world"}));
+    }
+
+    private static String[] translated(String[] english) {
+        String[] out = new String[english.length];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = Tr.t(english[i]);
+        }
+        return out;
     }
 
     private static final class Choice {
@@ -756,9 +771,9 @@ public final class ForsighSettingsActivity extends Activity {
         LinearLayout row = rowShell();
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.addView(text(choice.title, 17, textColor(), false));
+        column.addView(text(Tr.t(choice.title), 17, textColor(), false));
 
-        final TextView sub = text(choice.labels[choice.indexOf(ForsighSettings.value(cfgKey))],
+        final TextView sub = text(Tr.t(choice.labels[choice.indexOf(ForsighSettings.value(cfgKey))]),
                 13, mutedColor(), false);
         sub.setPadding(0, dp(3), 0, 0);
         column.addView(sub);
@@ -773,8 +788,8 @@ public final class ForsighSettingsActivity extends Activity {
             public void onClick(View v) {
                 android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(
                         ForsighSettingsActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
-                builder.setTitle(choice.title);
-                builder.setSingleChoiceItems(choice.labels,
+                builder.setTitle(Tr.t(choice.title));
+                builder.setSingleChoiceItems(translated(choice.labels),
                         choice.indexOf(ForsighSettings.value(cfgKey)),
                         new android.content.DialogInterface.OnClickListener() {
                             @Override
@@ -785,7 +800,7 @@ public final class ForsighSettingsActivity extends Activity {
                                 } else {
                                     ForsighSettings.setValue(ForsighSettingsActivity.this, cfgKey, value);
                                 }
-                                sub.setText(choice.labels[which]);
+                                sub.setText(Tr.t(choice.labels[which]));
                                 if (restartRow) {
                                     ForsighSettings.markPending(ForsighSettingsActivity.this,
                                             "cfg_" + patchId);
@@ -806,15 +821,15 @@ public final class ForsighSettingsActivity extends Activity {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.addView(text(title, 17, textColor(), false));
-        String what = WHAT.get(id);
+        String what = what(id);
         if (what != null) {
             TextView sub = text(what, 13, mutedColor(), false);
             sub.setPadding(0, dp(3), 0, 0);
             column.addView(sub);
         }
         TextView when = text(restartRow
-                        ? "Off: no longer forced. Applies after a restart."
-                        : "Off: no longer forced. Applies right away.",
+                        ? Tr.t("Off: no longer forced. Applies after a restart.")
+                        : Tr.t("Off: no longer forced. Applies right away."),
                 12, mutedColor(), false);
         when.setAlpha(0.7f);
         when.setPadding(0, dp(3), 0, 0);
@@ -931,7 +946,7 @@ public final class ForsighSettingsActivity extends Activity {
         LinearLayout row = rowShell();
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.addView(text("Camera units", 17, textColor(), false));
+        column.addView(text(Tr.t("Camera units"), 17, textColor(), false));
         final TextView sub = text(unitsLabel(), 13, mutedColor(), false);
         sub.setPadding(0, dp(3), 0, 0);
         column.addView(sub);
@@ -942,10 +957,10 @@ public final class ForsighSettingsActivity extends Activity {
         row.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                final String[] labels = {"Waze's setting", "km/h", "mph"};
+                final String[] labels = {Tr.t("Waze's setting"), "km/h", "mph"};
                 new android.app.AlertDialog.Builder(ForsighSettingsActivity.this,
                         android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                        .setTitle("Camera units")
+                        .setTitle(Tr.t("Camera units"))
                         .setSingleChoiceItems(labels, units(), new android.content.DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(android.content.DialogInterface dialog, int which) {
@@ -971,7 +986,7 @@ public final class ForsighSettingsActivity extends Activity {
 
     private String unitsLabel() {
         int units = units();
-        return units == 1 ? "km/h" : units == 2 ? "mph" : "Follows Waze";
+        return units == 1 ? "km/h" : units == 2 ? "mph" : Tr.t("Follows Waze");
     }
 
     private View themeRow(String title, final String key) {
@@ -1128,12 +1143,12 @@ public final class ForsighSettingsActivity extends Activity {
         barText = text("", 15, textColor(), true);
         column.addView(barText);
 
-        barNote = text("If Android Auto is connected, the car screen drops while Waze restarts.",
+        barNote = text(Tr.t("If Android Auto is connected, the car screen drops while Waze restarts."),
                 12, mutedColor(), false);
         barNote.setPadding(0, dp(4), 0, 0);
         column.addView(barNote);
 
-        barAction = text("Restart now", 15, accent(), true);
+        barAction = text(Tr.t("Restart now"), 15, accent(), true);
         barAction.setGravity(Gravity.END);
         barAction.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1172,8 +1187,8 @@ public final class ForsighSettingsActivity extends Activity {
             return;
         }
         barText.setText(pending == 1
-                ? "1 change will apply when Waze restarts"
-                : pending + " changes will apply when Waze restarts");
+                ? Tr.t("1 change will apply when Waze restarts")
+                : Tr.f(Tr.t("%d changes will apply when Waze restarts"), pending));
         bar.setVisibility(View.VISIBLE);
     }
 

@@ -59,6 +59,7 @@ public final class MapThemePickerActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Tr.init(this);
         KeepWazeForeground.apply(this);
         palette = Brand.palette(this, getIntent());
         night = palette.night;
@@ -131,7 +132,7 @@ public final class MapThemePickerActivity extends Activity {
         });
         header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
-        TextView title = text(MapThemeHook.KEY_NIGHT.equals(slot) ? "Night map" : "Day map",
+        TextView title = text(MapThemeHook.KEY_NIGHT.equals(slot) ? Tr.t("Night map") : Tr.t("Day map"),
                 20, textColor(), true);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -141,7 +142,7 @@ public final class MapThemePickerActivity extends Activity {
     }
 
     private View subtitle() {
-        TextView view = text("Picked here, applied when Waze restarts.", 13, mutedColor(), false);
+        TextView view = text(Tr.t("Picked here, applied when Waze restarts."), 13, mutedColor(), false);
         view.setPadding(dp(20), 0, dp(20), dp(10));
         return view;
     }
