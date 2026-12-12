@@ -194,9 +194,20 @@ public final class Radars {
         return Math.abs(((a - b) % 360 + 540) % 360 - 180);
     }
 
-    /** False when the camera's own heading is known and a driver going {@code bearing} is not on its way. */
+    /**
+     * False when the camera's own heading is known and a driver going {@code bearing} is not on its way.
+     * {@code cam[5]} encoding: {@code < 0} = omnidirectional, {@code 0..359} = one-way compass bearing,
+     * {@code 360..719} = bidirectional along axis {@code cam[5] - 360} (both directions, rejects cross roads).
+     */
     private static boolean headingOk(int[] cam, double bearing) {
-        return cam.length < 6 || cam[5] < 0 || angleBetween(cam[5], bearing) <= HEADING_TOL_DEG;
+        if (cam.length < 6 || cam[5] < 0) return true;
+        int h = cam[5];
+        if (h >= 360) {
+            int axis = h - 360;
+            return angleBetween(axis, bearing) <= HEADING_TOL_DEG
+                    || angleBetween((axis + 180) % 360, bearing) <= HEADING_TOL_DEG;
+        }
+        return angleBetween(h, bearing) <= HEADING_TOL_DEG;
     }
 
     /** Two records are the same physical camera position (safe across country rebuilds). */
@@ -238,7 +249,15 @@ public final class Radars {
 
     /** Two records are one camera only when they face the same way (the opposite carriageway is another). */
     private static boolean sameWay(int[] a, int[] b) {
-        return a.length < 6 || b.length < 6 || a[5] < 0 || b[5] < 0 || angleBetween(a[5], b[5]) <= 90;
+        if (a.length < 6 || b.length < 6 || a[5] < 0 || b[5] < 0) return true;
+        int ha = a[5], hb = b[5];
+        if (ha >= 360 || hb >= 360) {
+            int aa = ha >= 360 ? ha - 360 : ha;
+            int ab = hb >= 360 ? hb - 360 : hb;
+            double d = angleBetween(aa, ab);
+            return d <= 45 || d >= 135;
+        }
+        return angleBetween(ha, hb) <= 90;
     }
 
     /** True for cameras that take pictures, as opposed to warning zones (mobile-camera areas, blackspots). */
@@ -674,12 +693,23 @@ public final class Radars {
                     if (TYPES[k].equals(ty)) { t = k; break; }
                 }
                 int decimals = Math.min(decimals(f[1].trim()), decimals(f[2].trim()));
-                // field 8: the direction of travel the camera checks, in degrees; -1 when absent
+                // field 7: directionality (0 = all directions, 1 = one-way, 2 = bidirectional).
+                // field 8: direction of travel stored in mathematical/trig degrees (0 = East, CCW).
+                // Convert to standard Android compass bearing (0 = North, CW): (90 - angle) mod 360.
+                int dirMode = 1;
+                if (f.length > 7) {
+                    String dm = f[7].trim();
+                    if ("0".equals(dm)) dirMode = 0;
+                    else if ("2".equals(dm)) dirMode = 2;
+                }
                 int heading = -1;
-                if (f.length > 8) {
+                if (dirMode != 0 && f.length > 8) {
                     try {
                         double h = Double.parseDouble(f[8].trim());
-                        if (h >= 0 && h <= 360) heading = (int) Math.round(h) % 360;
+                        if (h >= 0 && h <= 360) {
+                            int compass = ((90 - (int) Math.round(h)) % 360 + 360) % 360;
+                            heading = dirMode == 2 ? (360 + compass) : compass;
+                        }
                     } catch (NumberFormatException ignored) {
                     }
                 }
@@ -1059,11 +1089,13 @@ public final class Radars {
         // Stability gate: garbage or stale GPS freezes the current decision instead of
         // flickering cards in and out (accuracy bounce near thresholds was the flicker).
         if (fix.hasAccuracy() && fix.getAccuracy() > MAX_ACC_M) return;
-        // age on the boot clock: the wall clock can be off by minutes on a phone set by hand
+        // age on the boot clock (immune to hand-set wall clocks), with a wall-clock fallback for
+        // mock/external GNSS providers that populate elapsedRealtimeNanos from uptimeMillis().
+        long wallAgeMs = Math.abs(now - fix.getTime());
         long ageMs = fix.getElapsedRealtimeNanos() > 0
                 ? (android.os.SystemClock.elapsedRealtimeNanos() - fix.getElapsedRealtimeNanos()) / 1_000_000
-                : now - fix.getTime();
-        if (ageMs > MAX_FIX_AGE_MS) return;
+                : wallAgeMs;
+        if (ageMs > MAX_FIX_AGE_MS && wallAgeMs > MAX_FIX_AGE_MS) return;
         if (now - countryCheckAt > 30000) {
             countryCheckAt = now;
             try {
@@ -1107,7 +1139,8 @@ public final class Radars {
         boolean activePassedOnRoute = false;
         if (rt != null && rt.size() >= 2) {
             double acc = fix.hasAccuracy() ? fix.getAccuracy() : 10;
-            RouteTracker.Fit me = RouteTracker.locate(rt, lat, lon, bearing, Math.max(60, acc * 2));
+            RouteTracker.Fit me = RouteTracker.locate(rt, lat, lon, bearing,
+                    Math.max(35, Math.min(60, acc * 2.5)));
             if (me != null) {
                 routeMode = true;
                 if (Float.isNaN(bearing)) {
@@ -1194,8 +1227,8 @@ public final class Radars {
                     if (d > WARN_M || d >= bestDist) continue;
                     double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
                     // ahead and on this road: inside the cone, close to the heading line
-                    // the road bends: far away the camera may sit further off the heading line
-                    double lateral = Math.max(LATERAL_M, d * 0.1);
+                    // mild bend allowance at long range without pulling in parallel roads (>= 65 m away)
+                    double lateral = Math.max(LATERAL_M, Math.min(60.0, d * 0.06));
                     if (off > CONE_DEG || d * Math.sin(Math.toRadians(off)) > lateral) continue;
                     best = c;
                     bestDist = (int) d;

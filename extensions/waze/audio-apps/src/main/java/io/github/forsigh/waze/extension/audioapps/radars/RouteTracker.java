@@ -181,11 +181,11 @@ final class RouteTracker {
         int from = Math.max(0, prog - 8);
         int to = Math.min(n - 1, prog + 400);
         boolean hasBearing = !Double.isNaN(bearing);
-        Fit best = scan(r, lat, lon, from, to, bearing, 75.0, maxLateral);
+        Fit best = scan(r, lat, lon, from, to, bearing, false, 75.0, maxLateral);
         boolean poorFit = best == null || best.lateral > Math.min(maxLateral, 25.0)
                 || (hasBearing && angleBetween(best.bearing, bearing) > 75.0);
         if (poorFit && (from > 0 || to < n - 1)) {
-            Fit full = scan(r, lat, lon, 0, n - 1, bearing, 75.0, maxLateral);
+            Fit full = scan(r, lat, lon, 0, n - 1, bearing, false, 75.0, maxLateral);
             if (betterFit(full, best, bearing, maxLateral)) {
                 best = full;
             }
@@ -221,8 +221,9 @@ final class RouteTracker {
         double forwardLimit = r.cum[anchor] + reachMeters + 200;
         int end = Math.max(start + 1, anchor);
         while (end < n - 1 && r.cum[end] < forwardLimit) end++;
-        double pref = camHeading >= 0 ? camHeading : Double.NaN;
-        return scan(r, lat, lon, start, end, pref, 60.0, 50.0);
+        boolean bidirectional = camHeading >= 360;
+        double pref = camHeading < 0 ? Double.NaN : (bidirectional ? camHeading - 360 : camHeading);
+        return scan(r, lat, lon, start, end, pref, bidirectional, 60.0, 50.0);
     }
 
     /**
@@ -231,7 +232,7 @@ final class RouteTracker {
      * opposite-direction segment (divided highway, overpass, out-and-back loop).
      */
     private static Fit scan(Route r, double lat, double lon, int from, int to,
-                            double preferredBearing, double dirTolDeg, double dirLateralMax) {
+                            double preferredBearing, boolean bidirectional, double dirTolDeg, double dirLateralMax) {
         int n = r.size();
         if (n < 2) return null;
         if (from >= to) {
@@ -274,6 +275,9 @@ final class RouteTracker {
                 }
                 if (checkDir && d2 <= dirMaxD2) {
                     double ang = angleBetween(segBearing, preferredBearing);
+                    if (bidirectional) {
+                        ang = Math.min(ang, angleBetween(segBearing, (preferredBearing + 180.0) % 360.0));
+                    }
                     if (ang <= dirTolDeg
                             && (d2 < bestDirD2 - 1.0 || (d2 <= bestDirD2 + 1.0 && ang < bestDirAngle))) {
                         bestDirD2 = d2;

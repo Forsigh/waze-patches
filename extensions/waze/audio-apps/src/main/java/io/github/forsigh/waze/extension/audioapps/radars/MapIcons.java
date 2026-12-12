@@ -382,10 +382,11 @@ public final class MapIcons {
         if (!hasArea) {
             Location fix = Radars.lastFix();
             if (fix == null) return false;
+            long wallAgeMs = Math.abs(System.currentTimeMillis() - fix.getTime());
             long ageMs = fix.getElapsedRealtimeNanos() > 0
                     ? (SystemClock.elapsedRealtimeNanos() - fix.getElapsedRealtimeNanos()) / 1_000_000L
-                    : System.currentTimeMillis() - fix.getTime();
-            if (ageMs > FIX_MAX_AGE_MS) return false;
+                    : wallAgeMs;
+            if (ageMs > FIX_MAX_AGE_MS && wallAgeMs > FIX_MAX_AGE_MS) return false;
         }
         return Radars.foreground() != null || CarCard.active();
     }
