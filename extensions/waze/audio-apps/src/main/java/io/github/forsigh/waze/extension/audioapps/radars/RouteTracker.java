@@ -26,6 +26,10 @@ final class RouteTracker {
         final double[] lon;
         final double[] cum;
         final double cosLat;
+        /** Segment the car was last on: the next search starts there. */
+        volatile int progress;
+        /** Consecutive GPS fixes that missed this route (main thread only). */
+        int offFixes;
 
         Route(double[] lat, double[] lon) {
             this.lat = lat;
@@ -33,8 +37,10 @@ final class RouteTracker {
             this.cum = new double[lat.length];
             double mid = lat.length == 0 ? 0 : lat[lat.length / 2];
             this.cosLat = Math.cos(Math.toRadians(mid));
+            float[] buf = new float[1];
             for (int i = 1; i < lat.length; i++) {
-                cum[i] = cum[i - 1] + meters(lat[i - 1], lon[i - 1], lat[i], lon[i]);
+                android.location.Location.distanceBetween(lat[i - 1], lon[i - 1], lat[i], lon[i], buf);
+                cum[i] = cum[i - 1] + buf[0];
             }
         }
 
@@ -67,8 +73,10 @@ final class RouteTracker {
     }
 
     private static volatile Route route;
-    /** Segment the car was last on: the next search starts there. */
-    private static int progress;
+    private static volatile Method mParseFrom;
+    private static volatile Method mGetPositionList;
+    private static volatile Method mGetLat;
+    private static volatile Method mGetLon;
 
     private RouteTracker() {
     }
@@ -85,33 +93,46 @@ final class RouteTracker {
     /** A new route (or the same one, reshaped): replaces the old one. */
     static void onGeometry(byte[] bytes, boolean dump) {
         try {
-            Class<?> type = Class.forName(GEOMETRY);
-            Method parse = type.getMethod("parseFrom", byte[].class);
+            Method parse = mParseFrom;
+            Method getList = mGetPositionList;
+            if (parse == null || getList == null) {
+                Class<?> type = Class.forName(GEOMETRY);
+                parse = type.getMethod("parseFrom", byte[].class);
+                getList = type.getMethod("getPositionList");
+                mParseFrom = parse;
+                mGetPositionList = getList;
+            }
             Object message = parse.invoke(null, (Object) bytes);
-            List<?> positions = (List<?>) type.getMethod("getPositionList").invoke(message);
-            int n = positions.size();
+            List<?> positions = (List<?>) getList.invoke(message);
+            int n = positions == null ? 0 : positions.size();
             if (n < 2) {
                 DebugLog.log(TAG, "route: geometry with " + n + " point(s), ignored");
                 return;
             }
-            Method getLat = positions.get(0).getClass().getMethod("getLatitude");
-            Method getLon = positions.get(0).getClass().getMethod("getLongitude");
+            Method getLat = mGetLat;
+            Method getLon = mGetLon;
+            if (getLat == null || getLon == null) {
+                Class<?> posType = positions.get(0).getClass();
+                getLat = posType.getMethod("getLatitude");
+                getLon = posType.getMethod("getLongitude");
+                mGetLat = getLat;
+                mGetLon = getLon;
+            }
             double[] lat = new double[n];
             double[] lon = new double[n];
             for (int i = 0; i < n; i++) {
                 Object p = positions.get(i);
-                lat[i] = ((Number) getLat.invoke(p)).doubleValue() / 1e6;
-                lon[i] = ((Number) getLon.invoke(p)).doubleValue() / 1e6;
-            }
-            if (Math.abs(lat[0]) > 90 || Math.abs(lon[0]) > 180) {
-                DebugLog.log(TAG, "route: coordinates out of range, ignored (unit changed?)");
-                return;
+                double la = ((Number) getLat.invoke(p)).doubleValue() / 1e6;
+                double lo = ((Number) getLon.invoke(p)).doubleValue() / 1e6;
+                if (Double.isNaN(la) || Double.isNaN(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) {
+                    DebugLog.log(TAG, "route: coordinates out of range, ignored (unit changed?)");
+                    return;
+                }
+                lat[i] = la;
+                lon[i] = lo;
             }
             Route r = new Route(lat, lon);
-            synchronized (RouteTracker.class) {
-                route = r;
-                progress = 0;
-            }
+            route = r;
             DebugLog.log(TAG, "route: " + n + " points, " + Math.round(r.length()) + " m");
             if (dump) {
                 // test builds only: lets the drive simulator follow the exact road Waze guides along
@@ -132,76 +153,143 @@ final class RouteTracker {
     /** Navigation over (arrived, cancelled): back to free driving. */
     static void clear() {
         if (route != null) DebugLog.log(TAG, "route: cleared");
-        synchronized (RouteTracker.class) {
-            route = null;
-            progress = 0;
-        }
+        route = null;
     }
 
     /**
      * Where the car is on the route, searching from where it was last: forward first (a car moves
-     * ahead), then the whole route (a reroute, a jump). Null when the car is farther than
-     * {@code maxLateral} metres from every segment.
+     * ahead), then the whole route (a reroute, a jump, or an opposite-carriageway ambiguity). Null
+     * when the car is farther than {@code maxLateral} metres from every segment.
      */
-    static Fit locate(Route r, double lat, double lon, double maxLateral) {
-        int n = r.size();
-        int from = Math.max(0, progress - 8);
-        int to = Math.min(n - 1, progress + 400);
-        Fit best = scan(r, lat, lon, from, to);
-        if (best == null || best.lateral > maxLateral) {
-            best = scan(r, lat, lon, 0, n - 1);
+    static Fit locate(Route r, double lat, double lon, double bearing, double maxLateral) {
+        Fit best = locateInternal(r, lat, lon, bearing, maxLateral);
+        if (best != null) {
+            r.progress = best.segment;
         }
-        if (best == null || best.lateral > maxLateral) return null;
-        progress = best.segment;
         return best;
     }
 
-    /**
-     * A camera's place on the route, searching only the stretch ahead of the car's segment: a
-     * camera on the road behind, or on the opposite carriageway, is not ahead.
-     */
-    static Fit ahead(Route r, int fromSegment, double lat, double lon, double reachMeters) {
-        int n = r.size();
-        int start = Math.max(0, fromSegment - 1);
-        double limit = r.cum[Math.min(n - 1, Math.max(0, fromSegment))] + reachMeters + 200;
-        int end = start;
-        while (end < n - 1 && r.cum[end] < limit) end++;
-        return scan(r, lat, lon, start, end);
+    /** Read-only counterpart of {@link #locate}, safe to call from Waze's banner arbiter thread. */
+    static Fit locateReadOnly(Route r, double lat, double lon, double bearing, double maxLateral) {
+        return locateInternal(r, lat, lon, bearing, maxLateral);
     }
 
-    /** Closest segment of [from, to] to the point. */
-    private static Fit scan(Route r, double lat, double lon, int from, int to) {
-        if (from >= to) from = Math.max(0, to - 1);
-        double bestD2 = Double.MAX_VALUE;
-        int bestI = -1;
-        double bestT = 0;
+    private static Fit locateInternal(Route r, double lat, double lon, double bearing, double maxLateral) {
+        int n = r.size();
+        if (n < 2) return null;
+        int prog = r.progress;
+        int from = Math.max(0, prog - 8);
+        int to = Math.min(n - 1, prog + 400);
+        boolean hasBearing = !Double.isNaN(bearing);
+        Fit best = scan(r, lat, lon, from, to, bearing, 90.0, maxLateral);
+        boolean poorFit = best == null || best.lateral > Math.min(maxLateral, 25.0)
+                || (hasBearing && angleBetween(best.bearing, bearing) > 90.0);
+        if (poorFit && (from > 0 || to < n - 1)) {
+            Fit full = scan(r, lat, lon, 0, n - 1, bearing, 90.0, maxLateral);
+            if (betterFit(full, best, bearing, maxLateral)) {
+                best = full;
+            }
+        }
+        if (best == null || best.lateral > maxLateral) return null;
+        return best;
+    }
+
+    private static boolean betterFit(Fit candidate, Fit current, double bearing, double maxLateral) {
+        if (candidate == null || candidate.lateral > maxLateral) return false;
+        if (current == null || current.lateral > maxLateral) return true;
+        if (!Double.isNaN(bearing)) {
+            boolean candOk = angleBetween(candidate.bearing, bearing) <= 90.0;
+            boolean currOk = angleBetween(current.bearing, bearing) <= 90.0;
+            if (candOk != currOk) return candOk;
+        }
+        return candidate.lateral < current.lateral;
+    }
+
+    /**
+     * A camera's place on the route, searching from {@code backMeters} behind the car's segment to
+     * {@code reachMeters} ahead of it. When {@code camHeading >= 0}, segments facing the same way
+     * as the camera are preferred over opposite-direction crossings or loops.
+     */
+    static Fit ahead(Route r, int fromSegment, double lat, double lon,
+                     double backMeters, double reachMeters, int camHeading) {
+        int n = r.size();
+        if (n < 2) return null;
+        int anchor = Math.min(n - 1, Math.max(0, fromSegment));
+        int start = Math.max(0, anchor - 1);
+        double backLimit = r.cum[anchor] - Math.max(0, backMeters);
+        while (start > 0 && r.cum[start] > backLimit) start--;
+        double forwardLimit = r.cum[anchor] + reachMeters + 200;
+        int end = Math.max(start + 1, anchor);
+        while (end < n - 1 && r.cum[end] < forwardLimit) end++;
+        double pref = camHeading >= 0 ? camHeading : Double.NaN;
+        return scan(r, lat, lon, start, end, pref, 60.0, 50.0);
+    }
+
+    /**
+     * Closest segment of [from, to] to the point. When {@code preferredBearing} is not NaN, an
+     * aligned segment (within {@code dirTolDeg} and {@code dirLateralMax} metres) beats a closer
+     * opposite-direction segment (divided highway, overpass, out-and-back loop).
+     */
+    private static Fit scan(Route r, double lat, double lon, int from, int to,
+                            double preferredBearing, double dirTolDeg, double dirLateralMax) {
+        int n = r.size();
+        if (n < 2) return null;
+        if (from >= to) {
+            from = Math.max(0, Math.min(from, n - 2));
+            to = Math.min(n - 1, from + 1);
+        }
+        boolean checkDir = !Double.isNaN(preferredBearing);
+        double dirMaxD2 = dirLateralMax * dirLateralMax;
+
+        double bestAnyD2 = Double.MAX_VALUE;
+        int bestAnyI = -1;
+        double bestAnyT = 0;
+        double bestAnyBearing = 0;
+
+        double bestDirD2 = Double.MAX_VALUE;
+        int bestDirI = -1;
+        double bestDirT = 0;
+        double bestDirBearing = 0;
+
         double k = r.cosLat * 111320.0;
         double m = 110574.0;
-        for (int i = from; i < to && i + 1 < r.size(); i++) {
+        for (int i = from; i < to && i + 1 < n; i++) {
             double ax = (r.lon[i] - lon) * k, ay = (r.lat[i] - lat) * m;
             double bx = (r.lon[i + 1] - lon) * k, by = (r.lat[i + 1] - lat) * m;
             double dx = bx - ax, dy = by - ay;
             double len2 = dx * dx + dy * dy;
-            double t = len2 == 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
+            if (len2 < 1e-4) continue; // duplicate vertex: has no direction
+            double t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
             double px = ax + t * dx, py = ay + t * dy;
             double d2 = px * px + py * py;
-            if (d2 < bestD2) {
-                bestD2 = d2;
-                bestI = i;
-                bestT = t;
+            if (d2 < bestAnyD2 || (checkDir && d2 <= dirMaxD2 && d2 < bestDirD2)) {
+                double segBearing = Math.toDegrees(Math.atan2(dx, dy));
+                segBearing = (segBearing + 360) % 360;
+                if (d2 < bestAnyD2) {
+                    bestAnyD2 = d2;
+                    bestAnyI = i;
+                    bestAnyT = t;
+                    bestAnyBearing = segBearing;
+                }
+                if (checkDir && d2 <= dirMaxD2 && d2 < bestDirD2
+                        && angleBetween(segBearing, preferredBearing) <= dirTolDeg) {
+                    bestDirD2 = d2;
+                    bestDirI = i;
+                    bestDirT = t;
+                    bestDirBearing = segBearing;
+                }
             }
         }
+        int bestI = bestDirI >= 0 ? bestDirI : bestAnyI;
         if (bestI < 0) return null;
+        double bestT = bestDirI >= 0 ? bestDirT : bestAnyT;
+        double bestD2 = bestDirI >= 0 ? bestDirD2 : bestAnyD2;
+        double bestBearing = bestDirI >= 0 ? bestDirBearing : bestAnyBearing;
         double segLen = r.cum[bestI + 1] - r.cum[bestI];
-        double bearing = Math.toDegrees(Math.atan2((r.lon[bestI + 1] - r.lon[bestI]) * k,
-                (r.lat[bestI + 1] - r.lat[bestI]) * m));
-        bearing = (bearing + 360) % 360;
-        return new Fit(r.cum[bestI] + bestT * segLen, Math.sqrt(bestD2), bestI, bearing);
+        return new Fit(r.cum[bestI] + bestT * segLen, Math.sqrt(bestD2), bestI, bestBearing);
     }
 
-    private static double meters(double la1, double lo1, double la2, double lo2) {
-        float[] out = new float[1];
-        android.location.Location.distanceBetween(la1, lo1, la2, lo2, out);
-        return out[0];
+    private static double angleBetween(double a, double b) {
+        return Math.abs(((a - b) % 360 + 540) % 360 - 180);
     }
 }

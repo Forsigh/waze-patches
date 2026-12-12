@@ -70,7 +70,7 @@ public final class RuntimePatchesActivity extends Activity {
         String[] titles = getIntent().getStringArrayExtra(EXTRA_TITLES);
         String[] whats = getIntent().getStringArrayExtra(EXTRA_WHAT);
         boolean[] built = getIntent().getBooleanArrayExtra(EXTRA_BUILT);
-        if (titles == null) {
+        if (titles == null || built == null || built.length != titles.length) {
             titles = new String[0];
             built = new boolean[0];
         }

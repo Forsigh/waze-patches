@@ -27,6 +27,11 @@ final class Tr {
         lang = languageOf(context);
     }
 
+    /** Current normalized language code ("en", "fr", "zh_TW", ...). */
+    static String lang() {
+        return lang;
+    }
+
     /**
      * Upper case in Waze's language, not the phone's: Turkish and Azeri case "i" differently, and the
      * system locale can differ from the per-app language.
@@ -37,6 +42,9 @@ final class Tr {
 
     /** The text for [english] in Waze's language, else English. */
     static String t(String english) {
+        if ("en".equals(lang)) {
+            return english;
+        }
         HashMap<String, String> entry = TABLE.get(english);
         if (entry == null) {
             return english;
@@ -48,14 +56,25 @@ final class Tr {
     /** {@link #t} with {@link String#format} applied, for texts that carry a number or a name. */
     static String f(String english, Object... args) {
         // Latin digits in every language, as in Waze's map and the other texts of the mod.
-        return String.format(Locale.ROOT, t(english), args);
+        try {
+            return String.format(Locale.ROOT, t(english), args);
+        } catch (Throwable broken) {
+            try {
+                return String.format(Locale.ROOT, english, args);
+            } catch (Throwable ignored) {
+                return english;
+            }
+        }
     }
 
     private static String languageOf(Context context) {
         Locale locale = null;
         try {
             if (context != null) {
-                locale = context.getResources().getConfiguration().getLocales().get(0);
+                android.os.LocaleList locales = context.getResources().getConfiguration().getLocales();
+                if (!locales.isEmpty()) {
+                    locale = locales.get(0);
+                }
             }
         } catch (Throwable ignored) {
             // fall back to the default locale
@@ -67,6 +86,9 @@ final class Tr {
         String language = locale.getLanguage();
         if ("in".equals(language)) {
             return "id"; // legacy code for Indonesian
+        }
+        if ("iw".equals(language)) {
+            return "he"; // legacy code for Hebrew
         }
         if ("zh".equals(language)) {
             String script = locale.getScript();
@@ -3460,5 +3482,105 @@ final class Tr {
                 "fi", "Päällä, nopeuden mukaan",
                 "et", "Sees, kiiruse järgi",
                 "hu", "Be, sebesség szerint");
+        put("UI Themes",
+                "fr", "Thèmes d'interface",
+                "de", "UI-Themes",
+                "es", "Temas de interfaz",
+                "it", "Temi interfaccia",
+                "pt", "Temas de interface",
+                "nl", "UI-thema's",
+                "pl", "Motywy interfejsu",
+                "ru", "Темы интерфейса",
+                "uk", "Теми інтерфейсу",
+                "tr", "Arayüz temaları",
+                "ar", "سمات الواجهة",
+                "hi", "UI थीम",
+                "id", "Tema UI",
+                "ms", "Tema UI",
+                "th", "ธีมอินเทอร์เฟซ",
+                "vi", "Chủ đề giao diện",
+                "ja", "UIテーマ",
+                "ko", "UI 테마",
+                "zh", "界面主题",
+                "zh_TW", "介面主題",
+                "sv", "Gränssnittsteman",
+                "fi", "Käyttöliittymäteemat",
+                "et", "Kasutajaliidese teemad",
+                "hu", "Felületi témák");
+        put("Stock",
+                "fr", "Par défaut",
+                "de", "Standard",
+                "es", "Original",
+                "it", "Predefinito",
+                "pt", "Padrão",
+                "nl", "Standaard",
+                "pl", "Domyślny",
+                "ru", "Стандартный",
+                "uk", "Стандартний",
+                "tr", "Varsayılan",
+                "ar", "الافتراضي",
+                "hi", "डिफ़ॉल्ट",
+                "id", "Bawaan",
+                "ms", "Asal",
+                "th", "ค่าเริ่มต้น",
+                "vi", "Mặc định",
+                "ja", "標準",
+                "ko", "기본",
+                "zh", "默认",
+                "zh_TW", "預設",
+                "sv", "Standard",
+                "fi", "Oletus",
+                "et", "Vaikimisi",
+                "hu", "Alapértelmezett");
+        put("Share the log",
+                "fr", "Partager le journal",
+                "de", "Protokoll teilen",
+                "es", "Compartir el registro",
+                "it", "Condividi il registro",
+                "pt", "Partilhar o registo",
+                "nl", "Logboek delen",
+                "pl", "Udostępnij dziennik",
+                "ru", "Поделиться журналом",
+                "uk", "Поділитися журналом",
+                "tr", "Günlüğü paylaş",
+                "ar", "مشاركة السجل",
+                "hi", "लॉग साझा करें",
+                "id", "Bagikan log",
+                "ms", "Kongsi log",
+                "th", "แชร์บันทึก",
+                "vi", "Chia sẻ nhật ký",
+                "ja", "ログを共有",
+                "ko", "로그 공유",
+                "zh", "分享日志",
+                "zh_TW", "分享記錄",
+                "sv", "Dela loggen",
+                "fi", "Jaa loki",
+                "et", "Jaga logi",
+                "hu", "Napló megosztása");
+        put("Could not collect the log",
+                "fr", "Impossible de collecter le journal",
+                "de", "Protokoll konnte nicht gesammelt werden",
+                "es", "No se pudo recopilar el registro",
+                "it", "Impossibile raccogliere il registro",
+                "pt", "Não foi possível recolher o registo",
+                "nl", "Kan het logboek niet verzamelen",
+                "pl", "Nie udało się zebrać dziennika",
+                "ru", "Не удалось собрать журнал",
+                "uk", "Не вдалося зібрати журнал",
+                "tr", "Günlük toplanamadı",
+                "ar", "تعذّر جمع السجل",
+                "hi", "लॉग एकत्र नहीं किया जा सका",
+                "id", "Tidak dapat mengumpulkan log",
+                "ms", "Tidak dapat mengumpul log",
+                "th", "ไม่สามารถรวบรวมบันทึกได้",
+                "vi", "Không thể thu thập nhật ký",
+                "ja", "ログを収集できませんでした",
+                "ko", "로그를 수집할 수 없습니다",
+                "zh", "无法收集日志",
+                "zh_TW", "無法收集記錄",
+                "sv", "Kunde inte samla in loggen",
+                "fi", "Lokia ei voitu kerätä",
+                "et", "Logi ei õnnestunud koguda",
+                "hu", "Nem sikerült összegyűjteni a naplót");
     }
 }

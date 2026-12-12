@@ -199,6 +199,43 @@ public final class Radars {
         return cam.length < 6 || cam[5] < 0 || angleBetween(cam[5], bearing) <= HEADING_TOL_DEG;
     }
 
+    /** Two records are the same physical camera position (safe across country rebuilds). */
+    private static boolean sameCam(int[] a, int[] b) {
+        return a != null && b != null && a[0] == b[0] && a[1] == b[1];
+    }
+
+    /** Pre-parsed country boxes so {@link #countryAt} never splits strings or parses doubles. */
+    private static final String[] BOX_CC;
+    private static final double[] BOX_MIN_LAT;
+    private static final double[] BOX_MAX_LAT;
+    private static final double[] BOX_MIN_LON;
+    private static final double[] BOX_MAX_LON;
+
+    static {
+        int count = BOXES.length;
+        String[] cc = new String[count];
+        double[] minLa = new double[count];
+        double[] maxLa = new double[count];
+        double[] minLo = new double[count];
+        double[] maxLo = new double[count];
+        int k = 0;
+        for (String box : BOXES) {
+            String[] p = box.split(" ");
+            if (p.length != 5) continue;
+            cc[k] = p[0];
+            minLa[k] = Double.parseDouble(p[1]);
+            maxLa[k] = Double.parseDouble(p[2]);
+            minLo[k] = Double.parseDouble(p[3]);
+            maxLo[k] = Double.parseDouble(p[4]);
+            k++;
+        }
+        BOX_CC = java.util.Arrays.copyOf(cc, k);
+        BOX_MIN_LAT = java.util.Arrays.copyOf(minLa, k);
+        BOX_MAX_LAT = java.util.Arrays.copyOf(maxLa, k);
+        BOX_MIN_LON = java.util.Arrays.copyOf(minLo, k);
+        BOX_MAX_LON = java.util.Arrays.copyOf(maxLo, k);
+    }
+
     /** Two records are one camera only when they face the same way (the opposite carriageway is another). */
     private static boolean sameWay(int[] a, int[] b) {
         return a.length < 6 || b.length < 6 || a[5] < 0 || b[5] < 0 || angleBetween(a[5], b[5]) <= 90;
@@ -325,8 +362,37 @@ public final class Radars {
         if (bytes == null) return;
         Context context = Contexts.app();
         if (context == null || !enabled(context)) return;
+        DebugLog.init(context);
         boolean debuggable = (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         RouteTracker.onGeometry(bytes, debuggable);
+    }
+
+    /** One-line diagnostic state for the panel's Logs report (no positions). */
+    public static String diagnosticSummary(Context context) {
+        try {
+            boolean on = context != null && enabled(context);
+            boolean icons = context != null && mapIcons(context);
+            int total;
+            List<String> countries;
+            synchronized (LOCK) {
+                total = cams.length;
+                countries = new ArrayList<>(rbRows.keySet());
+            }
+            java.util.Collections.sort(countries);
+            RouteTracker.Route rt = RouteTracker.current();
+            String routeState = rt != null && rt.size() >= 2
+                    ? "active (" + rt.size() + " pts, " + Math.round(rt.length()) + " m, mode="
+                    + (lastRouteMode ? "route" : "free") + ")"
+                    : "none";
+            return "Radars: " + (on ? "on" : "off")
+                    + ", mapIcons=" + (icons ? "on" : "off")
+                    + ", countries=" + countries
+                    + ", cams=" + total
+                    + ", route=" + routeState
+                    + ", car=" + (CarCard.active() ? "active" : "off");
+        } catch (Throwable ignored) {
+            return "Radars: unavailable";
+        }
     }
 
     /** Waze clears its destination: it does so on every reroute too, so this is only logged. */
@@ -532,13 +598,10 @@ public final class Radars {
     /** Countries whose coarse box contains the point. */
     static List<String> countryAt(double lat, double lon) {
         List<String> out = new ArrayList<>(2);
-        for (String box : BOXES) {
-            String[] p = box.split(" ");
-            if (p.length != 5) continue;
-            double minLa = Double.parseDouble(p[1]), maxLa = Double.parseDouble(p[2]);
-            double minLo = Double.parseDouble(p[3]), maxLo = Double.parseDouble(p[4]);
-            if (lat >= minLa && lat <= maxLa && lon >= minLo && lon <= maxLo) {
-                out.add(p[0]);
+        for (int i = 0; i < BOX_CC.length; i++) {
+            if (lat >= BOX_MIN_LAT[i] && lat <= BOX_MAX_LAT[i]
+                    && lon >= BOX_MIN_LON[i] && lon <= BOX_MAX_LON[i]) {
+                out.add(BOX_CC[i]);
             }
         }
         return out;
@@ -773,15 +836,60 @@ public final class Radars {
     }
 
     /**
-     * The camera ahead whose straight-line distance fits an alert {@code routeMeters} ahead along the
-     * road, or null. A road is never shorter than the straight line, and bends make it longer: the
-     * camera may sit up to 30% nearer.
+     * The camera ahead whose distance fits an alert {@code routeMeters} ahead along the road, or
+     * null. Uses Waze's active route polyline when available (so bends and ramps match accurately);
+     * otherwise falls back to straight-line distance (which may be up to 30% shorter on bends).
      */
     static int[] aheadAt(int routeMeters) {
         Location fix = last;
         float bearing = lastBearing;
-        if (fix == null || Float.isNaN(bearing) || routeMeters <= 0) return null;
+        if (fix == null || routeMeters <= 0) return null;
         double lat = fix.getLatitude(), lon = fix.getLongitude();
+        RouteTracker.Route rt = RouteTracker.current();
+        if (rt != null && rt.size() >= 2) {
+            double acc = fix.hasAccuracy() ? fix.getAccuracy() : 10;
+            RouteTracker.Fit me = RouteTracker.locateReadOnly(rt, lat, lon, bearing, Math.max(60, acc * 2));
+            if (me != null) {
+                int[][] list;
+                HashMap<Long, List<Integer>> g;
+                synchronized (LOCK) {
+                    list = cams;
+                    g = grid;
+                }
+                double tol = Math.max(120.0, routeMeters * 0.15);
+                double maxStraight = routeMeters + tol + 100.0;
+                double lateralMax = ROUTE_LATERAL_M + 10.0;
+                double cosLat = Math.cos(Math.toRadians(lat));
+                int reach = Math.max(1, (int) Math.ceil(maxStraight / 5000.0));
+                int[] bestRoute = null;
+                double bestGap = Double.MAX_VALUE;
+                for (int dy = -reach; dy <= reach; dy++) {
+                    for (int dx = -reach; dx <= reach; dx++) {
+                        List<Integer> idx = g.get(cell(lat + dy * 0.05, lon + dx * 0.05));
+                        if (idx == null) continue;
+                        for (int i : idx) {
+                            int[] c = list[i];
+                            if (!isCamera(c)) continue;
+                            double cLat = c[0] / 1e6, cLon = c[1] / 1e6;
+                            if (approxMeters(lat, lon, cLat, cLon, cosLat) > maxStraight) continue;
+                            int camHead = c.length >= 6 ? c[5] : -1;
+                            RouteTracker.Fit f = RouteTracker.ahead(rt, me.segment, cLat, cLon,
+                                    0, routeMeters + tol, camHead);
+                            if (f == null || f.lateral > lateralMax) continue;
+                            double ds = f.along - me.along;
+                            double gap = Math.abs(ds - routeMeters);
+                            if (ds < 0 || gap > tol || !headingOk(c, f.bearing)) continue;
+                            if (gap < bestGap) {
+                                bestGap = gap;
+                                bestRoute = c;
+                            }
+                        }
+                    }
+                }
+                if (bestRoute != null) return bestRoute;
+            }
+        }
+        if (Float.isNaN(bearing)) return null;
         double min = routeMeters * 0.7 - 80, max = routeMeters + 80;
         int[] best = null;
         double bestGap = Double.MAX_VALUE;
@@ -801,6 +909,13 @@ public final class Radars {
             }
         }
         return best;
+    }
+
+    /** Fast equirectangular distance (meters) for coarse pre-filtering before route projection. */
+    private static double approxMeters(double la1, double lo1, double la2, double lo2, double cosLat) {
+        double dx = (lo2 - lo1) * cosLat * 111320.0;
+        double dy = (la2 - la1) * 110574.0;
+        return Math.sqrt(dx * dx + dy * dy);
     }
 
     private static double meters(double la1, double lo1, double la2, double lo2) {
@@ -923,9 +1038,8 @@ public final class Radars {
     private static boolean modeKnown;
 
     // --- free mode: no route, so a new camera needs evidence over several fixes ---
-    /** Fixes in a row a new camera must stay ahead and on the heading line before it is announced. */
+    /** Consecutive off-route fixes before a stale route is dropped. */
     private static final int OFF_ROUTE_FIXES = 60;
-    private static int offRouteFixes;
     private static final int FREE_STREAK = 2;
     private static int[] rawBest;
     private static int rawStreak;
@@ -955,15 +1069,27 @@ public final class Radars {
             } catch (Throwable ignored) {
             }
         }
+        RouteTracker.Route rt = RouteTracker.current();
+        boolean moving = false;
         float bearing;
         if (fix.hasBearing() && fix.getSpeed() > 2) {
             bearing = fix.getBearing();
+            moving = true;
         } else if (prev != null && prev.distanceTo(fix) > 5) {
             bearing = prev.bearingTo(fix);
+            moving = true;
+        } else if (!Float.isNaN(lastBearing)) {
+            // Stopped at a red light or in traffic: keep the last heading so the card shows 0 km/h
+            // and Android Auto's 30 s alert timer stays refreshed.
+            bearing = lastBearing;
+        } else if (rt != null && rt.size() >= 2) {
+            bearing = Float.NaN;
         } else {
             return;
         }
-        lastBearing = bearing;
+        if (!Float.isNaN(bearing)) {
+            lastBearing = bearing;
+        }
         float speed = fix.hasSpeed() ? fix.getSpeed() : 0;
         int[] best = null;
         int bestDist = Integer.MAX_VALUE;
@@ -976,39 +1102,72 @@ public final class Radars {
         double lat = fix.getLatitude(), lon = fix.getLongitude();
         float[] out = new float[2];
         boolean routeMode = false;
-        RouteTracker.Route rt = RouteTracker.current();
+        boolean activePassedOnRoute = false;
         if (rt != null && rt.size() >= 2) {
             double acc = fix.hasAccuracy() ? fix.getAccuracy() : 10;
-            RouteTracker.Fit me = RouteTracker.locate(rt, lat, lon, Math.max(60, acc * 2));
+            RouteTracker.Fit me = RouteTracker.locate(rt, lat, lon, bearing, Math.max(60, acc * 2));
             if (me != null) {
                 routeMode = true;
+                if (Float.isNaN(bearing)) {
+                    bearing = (float) me.bearing;
+                    lastBearing = bearing;
+                }
                 double lateralMax = ROUTE_LATERAL_M + Math.min(acc, 20) * 0.5;
-                for (int[] c : near(lat, lon, WARN_EXIT_M + 100, 48)) {
-                    if (!forCars(c)) continue;
-                    RouteTracker.Fit f = RouteTracker.ahead(rt, me.segment, c[0] / 1e6, c[1] / 1e6, WARN_EXIT_M);
-                    if (f == null || f.lateral > lateralMax) continue;
-                    double ds = f.along - me.along;
-                    boolean isActive = active != null && c[0] == active[0] && c[1] == active[1];
-                    if (ds < (isActive ? -ROUTE_PASS_M : 0) || ds > (isActive ? WARN_EXIT_M : WARN_M)) continue;
-                    if (!headingOk(c, f.bearing)) continue;
-                    int d = (int) Math.max(0, ds);
-                    if (d < bestDist) {
-                        best = c;
-                        bestDist = d;
+                double maxStraight = WARN_EXIT_M + 100.0;
+                double cosLat = Math.cos(Math.toRadians(lat));
+                // Scan the 3x3 cells directly instead of capping at 48 nearest cameras: dense cities
+                // easily hold >48 cameras within 1.4 km across parallel streets and opposite lanes.
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        List<Integer> idx = g.get(cell(lat + dy * 0.05, lon + dx * 0.05));
+                        if (idx == null) continue;
+                        for (int i : idx) {
+                            int[] c = list[i];
+                            if (!forCars(c)) continue;
+                            double cLat = c[0] / 1e6, cLon = c[1] / 1e6;
+                            if (approxMeters(lat, lon, cLat, cLon, cosLat) > maxStraight) continue;
+                            boolean isActive = sameCam(c, active);
+                            int camHead = c.length >= 6 ? c[5] : -1;
+                            double back = isActive ? ROUTE_PASS_M + 40.0 : 15.0;
+                            RouteTracker.Fit f = RouteTracker.ahead(rt, me.segment, cLat, cLon,
+                                    back, WARN_EXIT_M, camHead);
+                            if (f == null || f.lateral > lateralMax) continue;
+                            double ds = f.along - me.along;
+                            if (isActive && ds < -ROUTE_PASS_M && activeBest <= 80) {
+                                activePassedOnRoute = true;
+                            }
+                            if (ds < (isActive ? -ROUTE_PASS_M : 0) || ds > (isActive ? WARN_EXIT_M : WARN_M)) continue;
+                            if (!headingOk(c, f.bearing)) continue;
+                            int d = (int) Math.max(0, ds);
+                            if (d < bestDist) {
+                                best = c;
+                                bestDist = d;
+                            }
+                        }
+                    }
+                }
+                if (best == null && active != null && !activePassedOnRoute && activeBest <= 80) {
+                    // Active camera already passed far enough behind the ahead() window: check if it sits
+                    // behind our current position on the route so we can dismiss cleanly.
+                    int camHead = active.length >= 6 ? active[5] : -1;
+                    RouteTracker.Fit f = RouteTracker.ahead(rt, me.segment, active[0] / 1e6, active[1] / 1e6,
+                            ROUTE_PASS_M + 250.0, 0, camHead);
+                    if (f != null && f.lateral <= lateralMax && f.along - me.along < -ROUTE_PASS_M) {
+                        activePassedOnRoute = true;
                     }
                 }
             }
         }
         // Waze's "cleared" callbacks fire on every reroute, so they cannot tell a finished trip: a car that
-        // stays off the route for a minute has left it (arrived, cancelled), the route is dropped
+        // keeps moving off the route for a minute has left it (cancelled, detoured), the route is dropped.
+        // Stationary fixes (a rest stop or fuel station mid-trip) do not count against the route.
         if (rt != null && !routeMode) {
-            if (++offRouteFixes >= OFF_ROUTE_FIXES) {
+            if (moving && ++rt.offFixes >= OFF_ROUTE_FIXES) {
                 DebugLog.log(TAG, "route: left for " + OFF_ROUTE_FIXES + " fixes, dropped");
                 RouteTracker.clear();
-                offRouteFixes = 0;
             }
-        } else {
-            offRouteFixes = 0;
+        } else if (rt != null) {
+            rt.offFixes = 0;
         }
         if (modeKnown && routeMode != lastRouteMode) {
             DebugLog.log(TAG, "mode: " + (routeMode ? "route (following Waze's route)" : "free driving"));
@@ -1017,7 +1176,10 @@ public final class Radars {
         }
         modeKnown = true;
         lastRouteMode = routeMode;
-        pushTrail(fix);
+        if (moving) {
+            pushTrail(fix);
+        }
+        if (!routeMode && Float.isNaN(bearing)) return;
         for (int dy = -1; !routeMode && dy <= 1; dy++) {
             for (int dx = -1; dx <= 1; dx++) {
                 List<Integer> idx = g.get(cell(lat + dy * 0.05, lon + dx * 0.05));
@@ -1041,26 +1203,32 @@ public final class Radars {
         // Hysteresis: the shown camera survives GPS jitter until it is clearly passed
         // (well behind, > 120° off) or clearly left behind (beyond the exit band) —
         // not on a single bad fix. The old +30 m margin made cards blink city-wide.
-        if (!routeMode && best != null && best != active) {
-            // A new camera needs two fixes in a row, closer each time, with a steady heading: one
-            // fix on a bend or a parallel road must not raise an alert.
-            boolean same = rawBest != null && rawBest[0] == best[0] && rawBest[1] == best[1];
-            if (same && bestDist <= rawDist + 5) {
-                rawStreak++;
-            } else {
-                rawStreak = 1;
-            }
-            rawBest = best;
-            rawDist = bestDist;
-            if (rawStreak < FREE_STREAK || !steadyHeading(bearing)) {
+        if (!routeMode && best != null && !sameCam(best, active)) {
+            if (!moving) {
+                // Stationary GPS drift must not raise a brand-new alert in free driving.
                 best = null;
                 bestDist = Integer.MAX_VALUE;
+            } else {
+                // A new camera needs two fixes in a row, closer each time, with a steady heading: one
+                // fix on a bend or a parallel road must not raise an alert.
+                boolean same = sameCam(rawBest, best);
+                if (same && bestDist <= rawDist + 5) {
+                    rawStreak++;
+                } else {
+                    rawStreak = 1;
+                }
+                rawBest = best;
+                rawDist = bestDist;
+                if (rawStreak < FREE_STREAK || !steadyHeading(bearing)) {
+                    best = null;
+                    bestDist = Integer.MAX_VALUE;
+                }
             }
         } else if (!routeMode && best == null) {
             rawBest = null;
             rawStreak = 0;
         }
-        if (!routeMode && active != null && best != active) {
+        if (!routeMode && active != null && !sameCam(best, active)) {
             Location.distanceBetween(lat, lon, active[0] / 1e6, active[1] / 1e6, out);
             double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
             if (off <= 120 && out[0] <= WARN_EXIT_M) {
@@ -1069,9 +1237,11 @@ public final class Radars {
             }
         }
         if (best == null) {
-            // Debounce: four consecutive silent fixes before clearing the card, so a
-            // single bounced fix never rips an alert off the screen.
-            if (missStrikes++ >= MISS_STRIKES) {
+            // Debounce: four consecutive silent fixes before clearing the card, so a single bounced
+            // fix never rips an alert off the screen. Once clearly passed along Waze's route (>60 m
+            // behind), dismiss promptly after 1 confirmation fix instead of lingering for 5 seconds.
+            int strikesNeeded = activePassedOnRoute ? 1 : MISS_STRIKES;
+            if (missStrikes++ >= strikesNeeded) {
                 missStrikes = 0;
                 if (active != null) {
                     WazeCameras.passed(active, activeBest);
@@ -1088,12 +1258,11 @@ public final class Radars {
         // Waze's screen pausing for a moment (notification shade, a call) clears the card; neither
         // makes the same camera news again.
         long nowMs = android.os.SystemClock.elapsedRealtime();
-        boolean fresh = announced == null || best[0] != announced[0] || best[1] != announced[1]
-                || nowMs - announcedAt > ANNOUNCED_MS;
+        boolean fresh = !sameCam(announced, best) || nowMs - announcedAt > ANNOUNCED_MS;
         announced = best;
         announcedAt = nowMs; // counted from the last fix that saw it: a long jam stays one camera
         // by position: a country loaded meanwhile rebuilds the records, the camera stays the same
-        boolean other = active == null || best[0] != active[0] || best[1] != active[1];
+        boolean other = !sameCam(active, best);
         if (other && active != null) WazeCameras.passed(active, activeBest);
         activeBest = other ? bestDist : Math.min(activeBest, bestDist);
         active = best;

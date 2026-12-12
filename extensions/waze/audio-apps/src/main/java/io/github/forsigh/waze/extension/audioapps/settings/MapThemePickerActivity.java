@@ -71,6 +71,11 @@ public final class MapThemePickerActivity extends Activity {
 
         getWindow().setStatusBarColor(panelColor());
         getWindow().setNavigationBarColor(panelColor());
+        int ui = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            ui |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
+        getWindow().getDecorView().setSystemUiVisibility(night ? 0 : ui);
 
         final FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(panelColor());
@@ -124,6 +129,7 @@ public final class MapThemePickerActivity extends Activity {
 
         TextView back = text("\u2039", 30, textColor(), false);
         back.setGravity(Gravity.CENTER);
+        back.setContentDescription(Tr.t("Back"));
         back.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -155,7 +161,8 @@ public final class MapThemePickerActivity extends Activity {
         row.setPadding(dp(20), dp(10), dp(20), dp(10));
         row.setBackgroundColor(panelColor());
 
-        TextView label = text(name, 17, textColor(), false);
+        String display = MapThemeHook.STOCK.equals(name) ? Tr.t(MapThemeHook.STOCK) : name;
+        TextView label = text(display, 17, textColor(), false);
         row.addView(label, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 

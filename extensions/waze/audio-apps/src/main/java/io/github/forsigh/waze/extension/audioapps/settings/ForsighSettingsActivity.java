@@ -36,6 +36,8 @@ public final class ForsighSettingsActivity extends Activity {
 
     private Brand.Palette palette;
     private boolean night;
+    private String lang;
+    private boolean collectingLogs;
     private android.os.Bundle features;
     /** 5.29.0.0 carries the car alert card the one switch can remove; 5.28 has no such card. */
     private boolean hasCarAlertCard;
@@ -80,6 +82,7 @@ public final class ForsighSettingsActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Tr.init(this);
+        lang = Tr.lang();
         io.github.forsigh.waze.extension.audioapps.DebugLog.init(this);
         KeepWazeForeground.apply(this);
         palette = Brand.palette(this, getIntent());
@@ -349,6 +352,7 @@ public final class ForsighSettingsActivity extends Activity {
 
         TextView back = text("\u2039", 30, textColor(), false);
         back.setGravity(Gravity.CENTER);
+        back.setContentDescription(Tr.t("Back"));
         back.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -534,8 +538,8 @@ public final class ForsighSettingsActivity extends Activity {
         // patches this build carries that have nothing to switch.
         if (!runtimeTitles.isEmpty()) {
             list.addView(linkRow(Tr.t("Runtime patches"),
-                    Tr.f(runtimeCount == 1 ? Tr.t("%d patch is always on in this APK. See which.")
-                            : Tr.t("%d patches are always on in this APK. See which."), runtimeCount),
+                    Tr.f(runtimeCount == 1 ? "%d patch is always on in this APK. See which."
+                            : "%d patches are always on in this APK. See which.", runtimeCount),
                     new Runnable() {
                         @Override
                         public void run() {
@@ -567,34 +571,53 @@ public final class ForsighSettingsActivity extends Activity {
 
     /** Builds the report off the main thread, then offers to share it or save it in Downloads. */
     private void openLogs() {
+        if (collectingLogs) {
+            return;
+        }
+        collectingLogs = true;
         final android.widget.Toast wait = android.widget.Toast.makeText(this, Tr.t("Collecting the log..."),
                 android.widget.Toast.LENGTH_SHORT);
         wait.show();
+        final String header = "Bundle " + bundleVersion() + ", Waze " + wazeVersion()
+                + ", lang=" + Tr.lang() + "\n"
+                + io.github.forsigh.waze.extension.audioapps.radars.Radars.diagnosticSummary(this);
         new Thread(new Runnable() {
             @Override
             public void run() {
                 final String report;
                 try {
                     report = io.github.forsigh.waze.extension.audioapps.DebugLog.report(
-                            ForsighSettingsActivity.this,
-                            "Bundle " + bundleVersion() + ", Waze " + wazeVersion());
+                            ForsighSettingsActivity.this, header);
                 } catch (Throwable t) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            collectingLogs = false;
+                            if (!isFinishing()) {
+                                android.widget.Toast.makeText(ForsighSettingsActivity.this,
+                                        Tr.t("Could not collect the log"),
+                                        android.widget.Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    });
                     return;
                 }
+                final int kb = Math.max(1, (report.length() + 512) / 1024);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
+                        collectingLogs = false;
                         if (isFinishing()) return;
                         android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(
                                 ForsighSettingsActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
                         b.setTitle(Tr.t("Logs"));
-                        b.setMessage(Tr.f(Tr.t("%d KB of diagnostics. Positions are masked."), report.length() / 1024));
+                        b.setMessage(Tr.f("%d KB of diagnostics. Positions are masked.", kb));
                         b.setPositiveButton(Tr.t("Share"), new android.content.DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(android.content.DialogInterface d, int which) {
                                 try {
                                     io.github.forsigh.waze.extension.audioapps.DebugLog.share(
-                                            ForsighSettingsActivity.this, report);
+                                            ForsighSettingsActivity.this, report, Tr.t("Share the log"));
                                 } catch (Throwable ignored) {
                                     // No app to share with: Save to Downloads still works.
                                 }
@@ -603,11 +626,23 @@ public final class ForsighSettingsActivity extends Activity {
                         b.setNeutralButton(Tr.t("Save to Downloads"), new android.content.DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(android.content.DialogInterface d, int which) {
-                                String name = io.github.forsigh.waze.extension.audioapps.DebugLog
-                                        .saveToDownloads(ForsighSettingsActivity.this, report);
-                                android.widget.Toast.makeText(ForsighSettingsActivity.this,
-                                        name == null ? Tr.t("Could not save the log") : Tr.f(Tr.t("Saved in Downloads: %s"), name),
-                                        android.widget.Toast.LENGTH_LONG).show();
+                                final Context app = getApplicationContext();
+                                new Thread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        final String name = io.github.forsigh.waze.extension.audioapps.DebugLog
+                                                .saveToDownloads(app, report);
+                                        runOnUiThread(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                android.widget.Toast.makeText(app,
+                                                        name == null ? Tr.t("Could not save the log")
+                                                                : Tr.f("Saved in Downloads: %s", name),
+                                                        android.widget.Toast.LENGTH_LONG).show();
+                                            }
+                                        });
+                                    }
+                                }, "forsigh-log-save").start();
                             }
                         });
                         b.setNegativeButton(Tr.t("Close"), null);
@@ -994,7 +1029,9 @@ public final class ForsighSettingsActivity extends Activity {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.addView(text(title, 17, textColor(), false));
-        TextView sub = text(ForsighSettings.text(this, key, MapThemeHook.STOCK), 13, mutedColor(), false);
+        String chosen = ForsighSettings.text(this, key, MapThemeHook.STOCK);
+        String label = MapThemeHook.STOCK.equals(chosen) ? Tr.t(MapThemeHook.STOCK) : chosen;
+        TextView sub = text(label, 13, mutedColor(), false);
         sub.setPadding(0, dp(3), 0, 0);
         column.addView(sub);
         row.addView(column, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1087,7 +1124,7 @@ public final class ForsighSettingsActivity extends Activity {
      * otherwise a driver hears "button" and learns nothing.
      */
     private void describe(View row, String title, boolean on) {
-        row.setContentDescription(title + (on ? ", on" : ", off"));
+        row.setContentDescription(title + ", " + Tr.t(on ? "On" : "Off"));
     }
 
     private LinearLayout rowShell() {
@@ -1188,7 +1225,7 @@ public final class ForsighSettingsActivity extends Activity {
         }
         barText.setText(pending == 1
                 ? Tr.t("1 change will apply when Waze restarts")
-                : Tr.f(Tr.t("%d changes will apply when Waze restarts"), pending));
+                : Tr.f("%d changes will apply when Waze restarts", pending));
         bar.setVisibility(View.VISIBLE);
     }
 
@@ -1231,7 +1268,8 @@ public final class ForsighSettingsActivity extends Activity {
         super.onConfigurationChanged(newConfig);
         boolean nowNight = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        if (nowNight != night) {
+        Tr.init(this);
+        if (nowNight != night || !Tr.lang().equals(lang)) {
             recreate();
         }
     }
