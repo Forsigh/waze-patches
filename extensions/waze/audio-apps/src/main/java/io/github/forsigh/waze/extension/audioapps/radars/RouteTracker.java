@@ -181,11 +181,11 @@ final class RouteTracker {
         int from = Math.max(0, prog - 8);
         int to = Math.min(n - 1, prog + 400);
         boolean hasBearing = !Double.isNaN(bearing);
-        Fit best = scan(r, lat, lon, from, to, bearing, 90.0, maxLateral);
+        Fit best = scan(r, lat, lon, from, to, bearing, 75.0, maxLateral);
         boolean poorFit = best == null || best.lateral > Math.min(maxLateral, 25.0)
-                || (hasBearing && angleBetween(best.bearing, bearing) > 90.0);
+                || (hasBearing && angleBetween(best.bearing, bearing) > 75.0);
         if (poorFit && (from > 0 || to < n - 1)) {
-            Fit full = scan(r, lat, lon, 0, n - 1, bearing, 90.0, maxLateral);
+            Fit full = scan(r, lat, lon, 0, n - 1, bearing, 75.0, maxLateral);
             if (betterFit(full, best, bearing, maxLateral)) {
                 best = full;
             }
@@ -250,6 +250,7 @@ final class RouteTracker {
         int bestDirI = -1;
         double bestDirT = 0;
         double bestDirBearing = 0;
+        double bestDirAngle = Double.MAX_VALUE;
 
         double k = r.cosLat * 111320.0;
         double m = 110574.0;
@@ -262,7 +263,7 @@ final class RouteTracker {
             double t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
             double px = ax + t * dx, py = ay + t * dy;
             double d2 = px * px + py * py;
-            if (d2 < bestAnyD2 || (checkDir && d2 <= dirMaxD2 && d2 < bestDirD2)) {
+            if (d2 < bestAnyD2 || (checkDir && d2 <= dirMaxD2 && d2 <= bestDirD2 + 1.0)) {
                 double segBearing = Math.toDegrees(Math.atan2(dx, dy));
                 segBearing = (segBearing + 360) % 360;
                 if (d2 < bestAnyD2) {
@@ -271,12 +272,16 @@ final class RouteTracker {
                     bestAnyT = t;
                     bestAnyBearing = segBearing;
                 }
-                if (checkDir && d2 <= dirMaxD2 && d2 < bestDirD2
-                        && angleBetween(segBearing, preferredBearing) <= dirTolDeg) {
-                    bestDirD2 = d2;
-                    bestDirI = i;
-                    bestDirT = t;
-                    bestDirBearing = segBearing;
+                if (checkDir && d2 <= dirMaxD2) {
+                    double ang = angleBetween(segBearing, preferredBearing);
+                    if (ang <= dirTolDeg
+                            && (d2 < bestDirD2 - 1.0 || (d2 <= bestDirD2 + 1.0 && ang < bestDirAngle))) {
+                        bestDirD2 = d2;
+                        bestDirI = i;
+                        bestDirT = t;
+                        bestDirBearing = segBearing;
+                        bestDirAngle = ang;
+                    }
                 }
             }
         }

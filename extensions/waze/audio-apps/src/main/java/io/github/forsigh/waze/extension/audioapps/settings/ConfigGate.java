@@ -26,7 +26,7 @@ public final class ConfigGate {
     private static final String TAG = "ForsighConfigGate";
 
     /** key -> {type, forcedValue}; null until the first question. */
-    private static Map<String, String[]> rows;
+    private static volatile Map<String, String[]> rows;
 
     private ConfigGate() {
     }
@@ -81,40 +81,46 @@ public final class ConfigGate {
         return current == null ? null : current.get(key);
     }
 
-    private static synchronized Map<String, String[]> rows() {
-        if (rows != null) {
-            return rows;
+    private static Map<String, String[]> rows() {
+        Map<String, String[]> current = rows;
+        if (current != null) {
+            return current;
         }
-        Map<String, String[]> parsed = new HashMap<>();
-        try {
-            Class<?> manager = Class.forName("com.waze.ConfigManager");
-            Object raw = manager.getMethod("uaRows").invoke(null);
-            if (raw instanceof String) {
-                JSONArray array = new JSONArray((String) raw);
-                for (int i = 0; i < array.length(); i++) {
-                    JSONObject row = array.optJSONObject(i);
-                    if (row == null) {
-                        continue;
-                    }
-                    JSONArray keys = row.optJSONArray("keys");
-                    for (int k = 0; keys != null && k < keys.length(); k++) {
-                        JSONObject entry = keys.optJSONObject(k);
-                        if (entry == null) {
+        synchronized (ConfigGate.class) {
+            if (rows != null) {
+                return rows;
+            }
+            Map<String, String[]> parsed = new HashMap<>();
+            try {
+                Class<?> manager = Class.forName("com.waze.ConfigManager");
+                Object raw = manager.getMethod("uaRows").invoke(null);
+                if (raw instanceof String) {
+                    JSONArray array = new JSONArray((String) raw);
+                    for (int i = 0; i < array.length(); i++) {
+                        JSONObject row = array.optJSONObject(i);
+                        if (row == null) {
                             continue;
                         }
-                        parsed.put(entry.optString("key"),
-                                new String[]{entry.optString("type"), entry.optString("value")});
+                        JSONArray keys = row.optJSONArray("keys");
+                        for (int k = 0; keys != null && k < keys.length(); k++) {
+                            JSONObject entry = keys.optJSONObject(k);
+                            if (entry == null) {
+                                continue;
+                            }
+                            parsed.put(entry.optString("key"),
+                                    new String[]{entry.optString("type"), entry.optString("value")});
+                        }
                     }
                 }
+            } catch (Throwable t) {
+                // No config patch in this build, or an older build without the row list. Leaving the map
+                // empty means every gate returns null and the forced values never apply - which is the
+                // same as those rows not being built in.
+                Log.i(TAG, "no row list in this build: " + t.getClass().getSimpleName());
             }
-        } catch (Throwable t) {
-            // No config patch in this build, or an older build without the row list. Leaving the map
-            // empty means every gate returns null and the forced values never apply - which is the
-            // same as those rows not being built in.
-            Log.i(TAG, "no row list in this build: " + t.getClass().getSimpleName());
+            rows = parsed;
+            return rows;
         }
-        rows = parsed;
-        return rows;
     }
 
     /** Row list for the panel: one entry per patch that forces config keys. */

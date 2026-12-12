@@ -306,6 +306,7 @@ public final class Radars {
     public static void setUnits(Context context, int choice) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_UNITS, choice).apply();
         Texts.unitChoice = choice;
+        MapIcons.invalidate();
     }
 
     // endregion
@@ -1011,6 +1012,7 @@ public final class Radars {
         }
         listener = null;
         last = null;
+        receiverReportsSpeed = false;
     }
 
     /** The card comes up this far from the camera, whatever its type or limit. */
@@ -1090,7 +1092,7 @@ public final class Radars {
         if (!Float.isNaN(bearing)) {
             lastBearing = bearing;
         }
-        float speed = fix.hasSpeed() ? fix.getSpeed() : 0;
+        float speed = speedOf(fix, prev);
         int[] best = null;
         int bestDist = Integer.MAX_VALUE;
         int[][] list;
@@ -1269,6 +1271,39 @@ public final class Radars {
         show(best, bestDist, speed, WARN_M, fresh);
     }
 
+    private static boolean receiverReportsSpeed;
+
+    /**
+     * Speed in m/s: trusts the receiver's Doppler speed whenever the receiver populates it
+     * (including 0 m/s when braking or stopped at a red light, so a position jump never causes
+     * a phantom overspeed spike). Only derives speed from consecutive fixes when the receiver
+     * genuinely omits Doppler speed (e.g. basic NMEA bridges or emulators without velocity).
+     */
+    private static float speedOf(Location fix, Location prev) {
+        if (fix.hasSpeed()) {
+            float reported = Math.max(0f, fix.getSpeed());
+            if (reported > 0.5f) {
+                receiverReportsSpeed = true;
+                return reported;
+            }
+            if (receiverReportsSpeed) {
+                return reported;
+            }
+        }
+        if (prev != null) {
+            long dtMs = fix.getElapsedRealtimeNanos() > 0 && prev.getElapsedRealtimeNanos() > 0
+                    ? (fix.getElapsedRealtimeNanos() - prev.getElapsedRealtimeNanos()) / 1_000_000L
+                    : fix.getTime() - prev.getTime();
+            if (dtMs >= 800 && dtMs <= 5000) {
+                float dist = prev.distanceTo(fix);
+                if (dist >= 3f && dist <= 180f) {
+                    return Math.min(70f, dist * 1000f / dtMs);
+                }
+            }
+        }
+        return fix.hasSpeed() ? Math.max(0f, fix.getSpeed()) : 0f;
+    }
+
     private static void pushTrail(Location fix) {
         System.arraycopy(TRAIL, 0, TRAIL, 1, TRAIL.length - 1);
         TRAIL[0] = fix;
@@ -1363,17 +1398,26 @@ public final class Radars {
         View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
         if (!(decor instanceof FrameLayout)) return null;
         FrameLayout root = (FrameLayout) decor;
+        float dp = activity.getResources().getDisplayMetrics().density;
+        android.view.WindowInsets insets = root.getRootWindowInsets();
+        int topInset = insets == null ? 0 : insets.getSystemWindowInsetTop();
+        int desiredTop = topInset + (int) ((io.github.forsigh.waze.extension.audioapps.settings.FpsMeter.isVisible()
+                ? 36 : 8) * dp);
         if (card == null || card.getParent() != root) {
             // Only the old view goes: hide() would also forget the camera being shown (a second beep
             // on the next fix) and take the card off the car screen it was just put on.
             removeCard();
             card = new Card(activity);
-            float dp = activity.getResources().getDisplayMetrics().density;
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int) (300 * dp), (int) (196 * dp),
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            android.view.WindowInsets insets = root.getRootWindowInsets();
-            lp.topMargin = (insets == null ? 0 : insets.getSystemWindowInsetTop()) + (int) (8 * dp);
+            lp.topMargin = desiredTop;
             root.addView(card, lp);
+        } else if (card.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
+            if (lp.topMargin != desiredTop) {
+                lp.topMargin = desiredTop;
+                card.setLayoutParams(lp);
+            }
         }
         return card;
     }
