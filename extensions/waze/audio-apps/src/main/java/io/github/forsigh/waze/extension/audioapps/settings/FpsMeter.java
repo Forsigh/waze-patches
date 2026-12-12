@@ -47,7 +47,12 @@ public final class FpsMeter {
     private static Field usage;
     private static Activity resumed;
     private static TextView box;
-    private static final Runnable TICK = FpsMeter::tick;
+    private static final Runnable TICK = new Runnable() {
+        @Override
+        public void run() {
+            tick();
+        }
+    };
 
     private FpsMeter() {
     }

@@ -1102,6 +1102,10 @@ public final class Radars {
         }
         listener = null;
         last = null;
+        lastBearing = Float.NaN;
+        rawBest = null;
+        rawStreak = 0;
+        java.util.Arrays.fill(TRAIL, null);
         receiverReportsSpeed = false;
     }
 

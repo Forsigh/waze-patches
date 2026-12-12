@@ -275,7 +275,8 @@ val skipSignInPatch = bytecodePatch(
             "welcome carousel", WelcomeStateFingerprint, WelcomeStateV2Fingerprint,
         )
         val guestFailure = runCatching { GuestLoginFailureFingerprint.method }.getOrNull()
-        if (guestFailure != null) {
+        // Instance method with 1 object param (p0, p1): need >= 3 registers so v0 is a true local.
+        if (guestFailure != null && (guestFailure.implementation?.registerCount ?: 0) >= 3) {
             // If guest signup fails (offline first launch, server error), returning false forever
             // from WelcomeState.h() leaves no earlier state to go back to and traps Waze in an
             // infinite "Quit Waze?" loop. Flip a static flag on failure so the user lands back on

@@ -191,6 +191,7 @@ final class RouteTracker {
             }
         }
         if (best == null || best.lateral > maxLateral) return null;
+        if (hasBearing && angleBetween(best.bearing, bearing) > 105.0) return null;
         return best;
     }
 
