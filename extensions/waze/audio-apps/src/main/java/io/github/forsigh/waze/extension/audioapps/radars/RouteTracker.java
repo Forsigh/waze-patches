@@ -218,7 +218,7 @@ final class RouteTracker {
         int start = Math.max(0, anchor - 1);
         double backLimit = r.cum[anchor] - Math.max(0, backMeters);
         while (start > 0 && r.cum[start] > backLimit) start--;
-        double forwardLimit = r.cum[anchor] + reachMeters + 200;
+        double forwardLimit = r.cum[Math.min(n - 1, anchor + 1)] + reachMeters + 200;
         int end = Math.max(start + 1, anchor);
         while (end < n - 1 && r.cum[end] < forwardLimit) end++;
         boolean bidirectional = camHeading >= 360;

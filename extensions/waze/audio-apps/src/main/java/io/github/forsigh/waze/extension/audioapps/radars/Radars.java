@@ -71,8 +71,12 @@ public final class Radars {
     private static final double DEDUP_M = 40;
     /** A camera this far to the side of the heading line is on another road. */
     private static final double LATERAL_M = 45;
-    /** Half-angle of the "ahead" cone. */
+    /** Half-angle of the "ahead" cone (straight fallback). */
     private static final double CONE_DEG = 30;
+    /** User forward field-of-view half-angle when matching Radarbot precomputed FOV cones (engine_user_fov=120 -> ±60°). */
+    private static final double USER_FOV_HALF_DEG = 60;
+    /** Degrees of latitude per metre, matching Radarbot's tl4.latitudeDistance constant. */
+    private static final double DEG_PER_M = 8.993216059187306e-6;
     /**
      * A camera checks one direction of travel (its record's heading). A driver heading more than this
      * away from it is on the other carriageway, a crossing road or a road that forks off: no alert.
@@ -151,7 +155,13 @@ public final class Radars {
 
     private static final Object LOCK = new Object();
     private static boolean started;
-    /** Cameras: lat, lon (1e-6 deg), limit (0 = none), type index, precise (1/0). */
+    /**
+     * Cameras: [0]=lat(1e-6), [1]=lon(1e-6), [2]=limit(0=none), [3]=type idx, [4]=precise(1/0),
+     * [5]=heading(<0 omni, 0..359 one-way, 360..719 bidirectional),
+     * optional Radarbot precomputed FOV cones [6..12]:
+     * [6]=widthM, [7]=ang1(0.1 trig deg), [8]=fov1(0.1 deg), [9]=dist1(m),
+     * [10]=ang2(0.1 trig deg), [11]=fov2(0.1 deg), [12]=dist2(m).
+     */
     private static int[][] cams = new int[0][];
     /** D8 desugars lambdas into default-package synthetics that collide with Waze's classes; keep none. */
     private static final java.util.function.Function<Long, List<Integer>> KEY_FACTORY =
@@ -713,8 +723,54 @@ public final class Radars {
                     } catch (NumberFormatException ignored) {
                     }
                 }
-                out.add(new int[] {(int) Math.round(la * 1e6), (int) Math.round(lo * 1e6),
-                        limit, t, decimals >= 4 ? 1 : 0, heading});
+                // fields 13..19: Radarbot server-precomputed curved-road FOV cones D (primary) and E (opposite).
+                // f[13]=width(m), f[14]=ang1(trig deg), f[15]=fov1(deg), f[16]=dist1(m),
+                // f[17]=ang2(trig deg), f[18]=fov2(deg), f[19]=dist2(m).
+                int fovW = 0, a1 = -1, fov1 = 0, d1 = 0, a2 = -1, fov2 = 0, d2 = 0;
+                if (dirMode != 0 && f.length >= 17) {
+                    double wVal = 30.0;
+                    try {
+                        double parsedW = Double.parseDouble(f[13].trim());
+                        if (parsedW > 0) wVal = parsedW;
+                    } catch (NumberFormatException ignored) {
+                    }
+                    try {
+                        double a1Val = Double.parseDouble(f[14].trim());
+                        double fov1Val = Double.parseDouble(f[15].trim());
+                        double d1Val = Double.parseDouble(f[16].trim());
+                        if (a1Val >= 0 && a1Val <= 360 && fov1Val > 0.1 && fov1Val <= 120 && d1Val > 0) {
+                            fovW = (int) Math.round(Math.max(10.0, Math.min(wVal, 200.0)));
+                            a1 = (int) Math.round(a1Val * 10.0);
+                            fov1 = (int) Math.round(fov1Val * 10.0);
+                            d1 = (int) Math.round(Math.min(WARN_M, d1Val));
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                    if (dirMode == 2 && f.length >= 20) {
+                        try {
+                            double a2Val = Double.parseDouble(f[17].trim());
+                            double fov2Val = Double.parseDouble(f[18].trim());
+                            double d2Val = Double.parseDouble(f[19].trim());
+                            if (a2Val >= 0 && a2Val <= 360 && fov2Val > 0.1 && fov2Val <= 120 && d2Val > 0) {
+                                if (fovW == 0) {
+                                    fovW = (int) Math.round(Math.max(10.0, Math.min(wVal, 200.0)));
+                                }
+                                a2 = (int) Math.round(a2Val * 10.0);
+                                fov2 = (int) Math.round(fov2Val * 10.0);
+                                d2 = (int) Math.round(Math.min(WARN_M, d2Val));
+                            }
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                }
+                if (d1 > 0 || d2 > 0) {
+                    out.add(new int[] {(int) Math.round(la * 1e6), (int) Math.round(lo * 1e6),
+                            limit, t, decimals >= 4 ? 1 : 0, heading,
+                            fovW, a1, fov1, d1, a2, fov2, d2});
+                } else {
+                    out.add(new int[] {(int) Math.round(la * 1e6), (int) Math.round(lo * 1e6),
+                            limit, t, decimals >= 4 ? 1 : 0, heading});
+                }
                 ok++;
             } catch (NumberFormatException ignored) {
             }
@@ -770,6 +826,11 @@ public final class Radars {
                     if (m[2] == 0 && r[2] > 0 && isCamera(m)) m[2] = r[2];
                     if (m[3] < 0 && r[3] >= 0) m[3] = r[3];
                     if (m[4] == 0) m[4] = r[4];
+                    if (m.length < 13 && r.length >= 13) {
+                        int[] upgraded = r.clone();
+                        System.arraycopy(m, 0, upgraded, 0, Math.min(m.length, 6));
+                        merged.set(best, upgraded);
+                    }
                     duplicates++;
                     continue;
                 }
@@ -931,8 +992,7 @@ public final class Radars {
             double d = out[0];
             if (d < min || d > max) continue;
             double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
-            if (off > CONE_DEG + 15) continue; // the road may bend before a far camera
-            if (!headingOk(c, bearing)) continue;
+            if (!fovMatches(c, lat, lon, bearing, out[1]) && (off > CONE_DEG + 15 || !headingOk(c, bearing))) continue;
             double gap = Math.abs(d - routeMeters);
             if (gap < bestGap) {
                 bestGap = gap;
@@ -1215,37 +1275,44 @@ public final class Radars {
             pushTrail(fix);
         }
         if (!routeMode && Float.isNaN(bearing)) return;
+        boolean bestByFov = false;
         for (int dy = -1; !routeMode && dy <= 1; dy++) {
             for (int dx = -1; dx <= 1; dx++) {
                 List<Integer> idx = g.get(cell(lat + dy * 0.05, lon + dx * 0.05));
                 if (idx == null) continue;
                 for (int i : idx) {
                     int[] c = list[i];
-                    if (!forCars(c) || !headingOk(c, bearing)) continue;
+                    if (!forCars(c)) continue;
                     Location.distanceBetween(lat, lon, c[0] / 1e6, c[1] / 1e6, out);
                     double d = out[0];
                     if (d > WARN_M || d >= bestDist) continue;
                     double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
-                    // ahead and on this road: inside the cone, close to the heading line
-                    // mild bend allowance at long range without pulling in parallel roads (>= 65 m away)
+                    // ahead and on this road: straight/gentle-bend corridor OR Radarbot's precomputed
+                    // curved-road FOV cone (which tracks urban bends and ramps up to d1/d2 without
+                    // pulling in parallel city streets or opposite lanes).
                     double lateral = Math.max(LATERAL_M, Math.min(60.0, d * 0.06));
-                    if (off > CONE_DEG || d * Math.sin(Math.toRadians(off)) > lateral) continue;
+                    boolean straightOk = headingOk(c, bearing)
+                            && off <= CONE_DEG && d * Math.sin(Math.toRadians(off)) <= lateral;
+                    boolean fovOk = !straightOk && fovMatches(c, lat, lon, bearing, out[1]);
+                    if (!straightOk && !fovOk) continue;
                     best = c;
                     bestDist = (int) d;
+                    bestByFov = fovOk;
                 }
             }
         }
         // Hysteresis: the shown camera survives GPS jitter until it is clearly passed
-        // (well behind, > 120° off) or clearly left behind (beyond the exit band) —
-        // not on a single bad fix. The old +30 m margin made cards blink city-wide.
+        // (well behind, > 110° off) or clearly left behind (beyond the exit band or >100 m past
+        // closest approach) — not on a single bad fix. The old +30 m margin made cards blink city-wide.
         if (!routeMode && best != null && !sameCam(best, active)) {
             if (!moving) {
                 // Stationary GPS drift must not raise a brand-new alert in free driving.
                 best = null;
                 bestDist = Integer.MAX_VALUE;
             } else {
-                // A new camera needs two fixes in a row, closer each time, with a steady heading: one
-                // fix on a bend or a parallel road must not raise an alert.
+                // A new camera needs two fixes in a row, closer each time, with a consistent heading:
+                // on curved roads matched by Radarbot's precomputed FOV cone, allow gentle curve yaw;
+                // at urban close range (<= 400 m), settle faster after a city turn (25 m instead of 60 m).
                 boolean same = sameCam(rawBest, best);
                 if (same && bestDist <= rawDist + 5) {
                     rawStreak++;
@@ -1254,7 +1321,10 @@ public final class Radars {
                 }
                 rawBest = best;
                 rawDist = bestDist;
-                if (rawStreak < FREE_STREAK || !steadyHeading(bearing)) {
+                boolean steady = bestByFov
+                        ? steadyHeading(bearing, 30, 40)
+                        : (bestDist <= 400 ? steadyHeading(bearing, 25, 25) : steadyHeading(bearing, 60, 25));
+                if (rawStreak < FREE_STREAK || !steady) {
                     best = null;
                     bestDist = Integer.MAX_VALUE;
                 }
@@ -1263,10 +1333,12 @@ public final class Radars {
             rawBest = null;
             rawStreak = 0;
         }
-        if (!routeMode && active != null && !sameCam(best, active)) {
+        // Only when no other camera is confirmed: a stale card (a road just left, e.g. a motorway exit)
+        // must never hide the next camera, which has already passed the streak and heading checks.
+        if (!routeMode && active != null && best == null) {
             Location.distanceBetween(lat, lon, active[0] / 1e6, active[1] / 1e6, out);
             double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
-            if (off <= 120 && out[0] <= WARN_EXIT_M) {
+            if (off <= 110 && out[0] <= WARN_EXIT_M && out[0] <= activeBest + 100) {
                 best = active;
                 bestDist = (int) out[0];
             }
@@ -1343,18 +1415,89 @@ public final class Radars {
     }
 
     /**
-     * True when the car has held its heading: the bearing of the last stretch (about 60 m or more
-     * back) agrees with the fix's own. Too little trail counts as steady, so a drive's first seconds
-     * are not blocked.
+     * Exact Radarbot precomputed FOV vision cone test ({@code kz6.seePoint} + {@code tl4.seePoint})
+     * combined with user forward FOV ({@code ±60°}) and approach-direction verification so curved
+     * city roads alert early while opposite carriageways and cross-streets remain silent.
      */
-    private static boolean steadyHeading(float bearing) {
+    static boolean fovMatches(int[] cam, double carLat, double carLon, double carBearing, double bearingToCam) {
+        if (cam == null || cam.length < 13 || cam[5] < 0) return false;
+        if (angleBetween(bearingToCam, carBearing) > USER_FOV_HALF_DEG) return false;
+        double camLat = cam[0] / 1e6;
+        double camLon = cam[1] / 1e6;
+        double widthM = cam[6] > 0 ? cam[6] : 30.0;
+        boolean bidirectional = cam[5] >= 360;
+        int camCompass = bidirectional ? cam[5] - 360 : cam[5];
+        if (cam[7] >= 0 && cam[8] > 0 && cam[9] > 0) {
+            double ang1 = cam[7] / 10.0;
+            double fov1 = cam[8] / 10.0;
+            double dist1 = Math.min(WARN_M, cam[9]);
+            if (coneApproachOk(carBearing, ang1, camCompass)
+                    && coneSees(camLat, camLon, widthM, ang1, fov1, dist1, carLat, carLon)) {
+                return true;
+            }
+        }
+        if (bidirectional && cam[10] >= 0 && cam[11] > 0 && cam[12] > 0) {
+            double ang2 = cam[10] / 10.0;
+            double fov2 = cam[11] / 10.0;
+            double dist2 = Math.min(WARN_M, cam[12]);
+            int oppCompass = (camCompass + 180) % 360;
+            if (coneApproachOk(carBearing, ang2, oppCompass)
+                    && coneSees(camLat, camLon, widthM, ang2, fov2, dist2, carLat, carLon)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the car is moving generally along the cone toward the camera (never opposite lane). */
+    private static boolean coneApproachOk(double carBearing, double coneTrigDeg, int expectedCompass) {
+        double approachTrig = (coneTrigDeg + 180.0) % 360.0;
+        double approachCompass = ((90.0 - approachTrig) % 360.0 + 360.0) % 360.0;
+        if (angleBetween(carBearing, approachCompass) > 75.0) return false;
+        return angleBetween(carBearing, expectedCompass) <= 85.0;
+    }
+
+    /** Exact geometry of Radarbot's {@code kz6.seePoint}: apex shifted behind the camera by width/(2*tan(fov/2)). */
+    static boolean coneSees(double camLat, double camLon, double widthM,
+                            double fovAngTrigDeg, double fovOpeningDeg, double maxDistM,
+                            double carLat, double carLon) {
+        if (fovOpeningDeg <= 0.1 || fovOpeningDeg > 120.0 || maxDistM <= 0) return false;
+        double halfFov = Math.toRadians(fovOpeningDeg) * 0.5;
+        double w = Math.max(10.0, Math.min(widthM > 0 ? widthM : 30.0, 200.0));
+        double offset = (w * 0.5) / Math.tan(halfFov);
+        double angRad = Math.toRadians(fovAngTrigDeg);
+        double vx = Math.cos(angRad);
+        double vy = Math.sin(angRad);
+        double cosCamLat = Math.cos(Math.toRadians(camLat));
+        if (cosCamLat < 1e-4) return false;
+        double apexLon = camLon - (offset * vx / cosCamLat) * DEG_PER_M;
+        double apexLat = camLat - (offset * vy) * DEG_PER_M;
+        float[] tmp = new float[1];
+        Location.distanceBetween(apexLat, apexLon, carLat, carLon, tmp);
+        double dApex = tmp[0];
+        if (dApex < offset || dApex > offset + maxDistM) return false;
+        double dx = (carLon - apexLon) * Math.cos(Math.toRadians(apexLat));
+        double dy = carLat - apexLat;
+        double norm = Math.hypot(dx, dy);
+        if (norm < 1e-12) return true;
+        double cosAng = (vx * dx + vy * dy) / norm;
+        if (cosAng > 1.0) cosAng = 1.0;
+        else if (cosAng < -1.0) cosAng = -1.0;
+        return Math.acos(cosAng) <= halfFov;
+    }
+
+    /**
+     * True when the car has held its heading over the last {@code minDistM} metres within
+     * {@code maxYawDeg}. Too little trail counts as steady, so a drive's first seconds are not blocked.
+     */
+    private static boolean steadyHeading(float bearing, float minDistM, double maxYawDeg) {
         Location now = TRAIL[0];
         if (now == null) return true;
         for (int i = 1; i < TRAIL.length; i++) {
             Location old = TRAIL[i];
             if (old == null) break;
-            if (old.distanceTo(now) >= 60) {
-                return angleBetween(old.bearingTo(now), bearing) <= 25;
+            if (old.distanceTo(now) >= minDistM) {
+                return angleBetween(old.bearingTo(now), bearing) <= maxYawDeg;
             }
         }
         return true;
