@@ -252,7 +252,7 @@ public final class MapThemeHook {
                     THEME_COLOURS.put(entry.getKey(), set);
                 }
                 set.add(entry.getValue());
-                set.add(entry.getValue().toLowerCase());
+                set.add(entry.getValue().toLowerCase(java.util.Locale.ROOT));
             }
         }
     }

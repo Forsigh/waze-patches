@@ -191,7 +191,7 @@ public final class RuntimePatchesActivity extends Activity {
 
     private View section(String label) {
         TextView view = new TextView(this);
-        view.setText(label.toUpperCase(java.util.Locale.US));
+        view.setText(Tr.upper(label));
         view.setTextSize(12);
         view.setLetterSpacing(0.08f);
         view.setTextColor(mutedColor());

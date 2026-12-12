@@ -17,6 +17,7 @@ final class Tr {
 
     private static final HashMap<String, HashMap<String, String>> TABLE = new HashMap<>(256);
     private static volatile String lang = "en";
+    private static volatile Locale locale = Locale.ROOT;
 
     private Tr() {
     }
@@ -24,6 +25,14 @@ final class Tr {
     /** Reads Waze's language from [context]; call from every screen's onCreate before building it. */
     static void init(Context context) {
         lang = languageOf(context);
+    }
+
+    /**
+     * Upper case in Waze's language, not the phone's: Turkish and Azeri case "i" differently, and the
+     * system locale can differ from the per-app language.
+     */
+    static String upper(String text) {
+        return text.toUpperCase(locale);
     }
 
     /** The text for [english] in Waze's language, else English. */
@@ -38,7 +47,8 @@ final class Tr {
 
     /** {@link #t} with {@link String#format} applied, for texts that carry a number or a name. */
     static String f(String english, Object... args) {
-        return String.format(Locale.getDefault(), t(english), args);
+        // Latin digits in every language, as in Waze's map and the other texts of the mod.
+        return String.format(Locale.ROOT, t(english), args);
     }
 
     private static String languageOf(Context context) {
@@ -53,6 +63,7 @@ final class Tr {
         if (locale == null) {
             locale = Locale.getDefault();
         }
+        Tr.locale = locale;
         String language = locale.getLanguage();
         if ("in".equals(language)) {
             return "id"; // legacy code for Indonesian

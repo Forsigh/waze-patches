@@ -373,7 +373,7 @@ public final class ForsighSettingsActivity extends Activity {
     }
 
     private View section(String label) {
-        TextView view = text(label.toUpperCase(), 12, mutedColor(), false);
+        TextView view = text(Tr.upper(label), 12, mutedColor(), false);
         view.setLetterSpacing(0.08f);
         view.setPadding(dp(20), dp(18), dp(20), dp(6));
         return view;
