@@ -1,3 +1,27 @@
+## [0.30.77-dev.1] (2026-12-13)
+
+- **Route-following radar alerts** (contributed by Raitofod, PR #46): Waze's own route geometry is read
+  through its generated protobuf classes, so a camera's distance is measured along the road being
+  driven instead of by straight line - bends included. `onRouteGeometryUpdatedJNI` is hooked, the two
+  clear callbacks are logged, and any read failure leaves the radars on their free-driving behaviour.
+- **Diagnostic logs row** (`Dzienniki`): one sheet with a masked report, save to Downloads, share,
+  close. The report carries bundle/app/Android versions, the radar state and the log tail; no
+  coordinates, no route points, no account data.
+- **The panel follows Waze's language** for 24 languages instead of being English-only.
+- **Failures in the route hook are contained.** The injected callback now wraps its whole body, so a
+  bad read mid-route cannot propagate into Waze's native stack - it logs and returns.
+- **Mood memory launches again** (issue #47). `MoodManager.o(...)` is static with no locals, so `p0`
+  was the same register the body overwrote with the mood holder; the verifier rejected the class on
+  launch (`VerifyError ... register v0`). The manager and the mood are stashed in statics at entry and
+  re-applied by a no-argument helper before the return. The prefs Context comes from MoodManager's
+  own methods now (`Lcom/waze/lo;->a()` no longer exists on 5.29.5.0 and never did on 5.28).
+- Verified: 13 default rows applied with 0 failures on 5.29.5.0 and 5.29.0.0, 12 on 5.28.4.900;
+  `verify-dex-branches` 463,924 methods / 0 broken targets; `verify-dex-frames` equal to the stock
+  APK; the patched build boots to the map, the panel opens in Polish, the Logs sheet writes a 165 KB
+  report with no positions in it, AMOLED night map renders 96% pure black after restart, 0 crashes -
+  and the mood restore path was exercised with a saved pick (prefs rewritten on launch) and with an
+  empty one (untouched).
+
 ## [0.30.76] (2026-12-09)
 
 - **Waze 5.29.5.0 (versionCode 1030759) is supported.** Every row that ships for the 5.29 line now

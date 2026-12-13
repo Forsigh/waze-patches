@@ -389,12 +389,18 @@ public final class Radars {
 
     /** Waze reports the geometry of the route it guides along (a new trip, a reroute). */
     public static void onRouteGeometry(byte[] bytes) {
-        if (bytes == null) return;
-        Context context = Contexts.app();
-        if (context == null || !enabled(context)) return;
-        DebugLog.init(context);
-        boolean debuggable = (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        RouteTracker.onGeometry(bytes, debuggable);
+        // Injected into a native callback that runs while the car is moving: nothing may escape into
+        // Waze's own stack, or turning nav on with a bad read would take the app down mid-route.
+        try {
+            if (bytes == null) return;
+            Context context = Contexts.app();
+            if (context == null || !enabled(context)) return;
+            DebugLog.init(context);
+            boolean debuggable = (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+            RouteTracker.onGeometry(bytes, debuggable);
+        } catch (Throwable t) {
+            Log.w(TAG, "route geometry hook", t);
+        }
     }
 
     /** One-line diagnostic state for the panel's Logs report (no positions). */
