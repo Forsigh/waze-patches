@@ -59,14 +59,14 @@ public final class CarCard {
         Session s = (Session) created;
         if (session == s) return; // both onCreateSession overloads may hand over the same session
         session = s;
-        shown = false;
+        resetState();
         try {
             s.getLifecycle().addObserver(new LifecycleEventObserver() {
                 @Override
                 public void onStateChanged(LifecycleOwner owner, Lifecycle.Event event) {
                     if (event == Lifecycle.Event.ON_DESTROY && session == s) {
                         session = null;
-                        shown = false;
+                        resetState();
                         Radars.carEnded();
                     }
                 }
@@ -77,6 +77,17 @@ public final class CarCard {
         } catch (Throwable t) {
             Log.w(TAG, "radars: no car card", t);
         }
+    }
+
+    private static void resetState() {
+        shown = false;
+        shownText = null;
+        shownAt = 0;
+        wazeAlertUntil = 0;
+        wazeAlertId = -1;
+        wazeAlert = null;
+        wazeSubtitle = null;
+        radarKey = null;
     }
 
     /** True while the car screen is up. */

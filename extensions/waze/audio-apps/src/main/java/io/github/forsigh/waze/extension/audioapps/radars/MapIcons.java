@@ -90,6 +90,7 @@ public final class MapIcons {
     private static Class<?> cBe, cCb, cAc, cGl;
     private static Constructor<?> kBe, kCb, kAs, kHb, kAj, kEn, kAc, kAm, kBv, kDi;
     private static Object bdFirst;
+    private static Object clickProxy;
     private static Method mBeH, mBeD, mBeE, mBeG, mBeF, mBeB, mBeC, mBeA, mCbE, mAcC, mEgA;
     private static Object[] afValues, akValues, apValues;
     private static int cameraGlyph;
@@ -380,7 +381,12 @@ public final class MapIcons {
         }
         if (!hasArea) {
             Location fix = Radars.lastFix();
-            if (fix == null || System.currentTimeMillis() - fix.getTime() > FIX_MAX_AGE_MS) return false;
+            if (fix == null) return false;
+            long wallAgeMs = Math.abs(System.currentTimeMillis() - fix.getTime());
+            long ageMs = fix.getElapsedRealtimeNanos() > 0
+                    ? (SystemClock.elapsedRealtimeNanos() - fix.getElapsedRealtimeNanos()) / 1_000_000L
+                    : wallAgeMs;
+            if (ageMs > FIX_MAX_AGE_MS && wallAgeMs > FIX_MAX_AGE_MS) return false;
         }
         return Radars.foreground() != null || CarCard.active();
     }
@@ -574,8 +580,7 @@ public final class MapIcons {
         Object zoom = kEn.newInstance(0f, 1f);
         Object rotation = kAj.newInstance(apValues[0], 0f); // RELATIVE_TO_SCREEN
         Object spec = kAs.newInstance(position, image, align, priority, zoom, 1.0f, null, null, null, rotation);
-        Object click = Proxy.newProxyInstance(cGl.getClassLoader(), new Class<?>[] {cGl}, new Click());
-        return kCb.newInstance(spec, kAc.newInstance(tag, click));
+        return kCb.newInstance(spec, kAc.newInstance(tag, clickProxy));
     }
 
     private static final HashMap<Integer, Bitmap> BADGES = new HashMap<>();
@@ -801,6 +806,7 @@ public final class MapIcons {
                 throw new IllegalStateException("map enums changed");
             }
             bdFirst = bd[0];
+            clickProxy = Proxy.newProxyInstance(cGl.getClassLoader(), new Class<?>[] {cGl}, new Click());
             Context context = Contexts.app();
             if (context != null) {
                 cameraGlyph = context.getResources().getIdentifier("camera_fill_24px", "drawable", context.getPackageName());
