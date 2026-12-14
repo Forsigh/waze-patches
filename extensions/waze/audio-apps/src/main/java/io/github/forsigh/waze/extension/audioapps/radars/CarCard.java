@@ -68,11 +68,22 @@ public final class CarCard {
                         session = null;
                         resetState();
                         Radars.carEnded();
+                        try {
+                            io.github.forsigh.waze.extension.audioapps.drive.CarNotice.detach();
+                            io.github.forsigh.waze.extension.audioapps.drive.Drive.carEnded();
+                        } catch (Throwable ignored) {
+                        }
                     }
                 }
             });
             // the car context is not attached yet while the session is being created
             Radars.startForCar(Contexts.app());
+            try {
+                io.github.forsigh.waze.extension.audioapps.drive.CarNotice.attach(s);
+                io.github.forsigh.waze.extension.audioapps.drive.Drive.carStarted();
+            } catch (Throwable t) {
+                Log.w(TAG, "driving assistant: no car session", t);
+            }
             Log.i(TAG, "radars: car session");
         } catch (Throwable t) {
             Log.w(TAG, "radars: no car card", t);
@@ -90,6 +101,16 @@ public final class CarCard {
         radarKey = null;
     }
 
+    /** True while the radar card is on the car screen. */
+    static boolean radarShown() {
+        return shown;
+    }
+
+    /** True while the car screen holds the radar card or one of Waze's own alerts. */
+    static boolean busy() {
+        return shown || SystemClock.uptimeMillis() < wazeAlertUntil;
+    }
+
     /** True while the car screen is up. */
     static boolean active() {
         Session s = session;
@@ -104,7 +125,10 @@ public final class CarCard {
     public static Object alertShown(Object alert) {
         if (!(alert instanceof Alert)) return alert;
         Alert a = (Alert) alert;
-        if (a.getId() == ALERT_ID) return alert;
+        // ours: the radar card, or a driving-assistant notice (never taken for one of Waze's alerts)
+        if (a.getId() == ALERT_ID || a.getId() == io.github.forsigh.waze.extension.audioapps.drive.CarNotice.ALERT_ID) {
+            return alert;
+        }
         if (a != wazeAlert) { // a re-show of the same alert is our own refresh: keep Waze's timing
             wazeAlert = a;
             wazeSubtitle = a.getSubtitle();

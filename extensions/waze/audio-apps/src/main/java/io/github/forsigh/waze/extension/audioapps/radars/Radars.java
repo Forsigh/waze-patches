@@ -1,6 +1,9 @@
 package io.github.forsigh.waze.extension.audioapps.radars;
 
 import io.github.forsigh.waze.extension.audioapps.DebugLog;
+import io.github.forsigh.waze.extension.audioapps.drive.DriveConfig;
+import io.github.forsigh.waze.extension.audioapps.drive.Hud;
+import io.github.forsigh.waze.extension.audioapps.drive.Sound;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -179,6 +182,12 @@ public final class Radars {
     private static final HashMap<String, List<int[]>> rbRows = new HashMap<>();
     private static final Set<String> rbFetching = new LinkedHashSet<>();
     private static final HashMap<String, Long> rbLastTry = new HashMap<>();
+    /**
+     * Average-speed sections per country, paired from the feed: a section's start record ("SC" with a
+     * limit) names its end record in field 12. Each: {startLat, startLon, endLat, endLon (1e-6),
+     * limit km/h, start heading (compass, -1 unknown)}.
+     */
+    private static final HashMap<String, List<int[]>> rbSections = new HashMap<>();
 
     /** Radarbot's camera type letters; a record's type is its index here (-1: unknown). */
     static final String[] TYPES = {
@@ -394,7 +403,8 @@ public final class Radars {
         try {
             if (bytes == null) return;
             Context context = Contexts.app();
-            if (context == null || !enabled(context)) return;
+            // Always keep Waze's route polyline for radars and the driving assistant (including native multi-stop).
+            if (context == null) return;
             DebugLog.init(context);
             boolean debuggable = (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
             RouteTracker.onGeometry(bytes, debuggable);
@@ -682,6 +692,8 @@ public final class Radars {
         String[] head = lines[0].split(";");
         if (head.length < 4 || !head[0].trim().equalsIgnoreCase(cc)) return false;
         int ok = 0;
+        HashMap<String, int[]> scById = new HashMap<>();
+        List<String[]> scStarts = new ArrayList<>();
         for (int n = 1; n < lines.length; n++) {
             String l = lines[n];
             if (l.isEmpty()) continue;
@@ -769,6 +781,11 @@ public final class Radars {
                         }
                     }
                 }
+                if ("SC".equals(ty)) {
+                    scById.put(f[0].trim(), new int[] {(int) Math.round(la * 1e6), (int) Math.round(lo * 1e6),
+                            limit, heading});
+                    if (limit > 0 && f.length > 12 && !f[12].trim().isEmpty()) scStarts.add(f);
+                }
                 if (d1 > 0 || d2 > 0) {
                     out.add(new int[] {(int) Math.round(la * 1e6), (int) Math.round(lo * 1e6),
                             limit, t, decimals >= 4 ? 1 : 0, heading,
@@ -781,7 +798,33 @@ public final class Radars {
             } catch (NumberFormatException ignored) {
             }
         }
+        List<int[]> sections = new ArrayList<>();
+        for (String[] f : scStarts) {
+            int[] start = scById.get(f[0].trim());
+            int[] end = scById.get(f[12].trim());
+            if (start == null || end == null || end == start) continue;
+            int h = start[3] < 0 ? -1 : start[3] % 360;
+            sections.add(new int[] {start[0], start[1], end[0], end[1], start[2], h});
+        }
+        if (ok >= RB_MIN_RECS) {
+            synchronized (LOCK) {
+                rbSections.put(cc, sections);
+            }
+        }
         return ok >= RB_MIN_RECS;
+    }
+
+    /** Sections whose start lies within {@code radiusM} of the point (records shared, read only). */
+    static List<int[]> sectionsNear(double lat, double lon, int radiusM) {
+        List<int[]> found = new ArrayList<>();
+        synchronized (LOCK) {
+            for (List<int[]> list : rbSections.values()) {
+                for (int[] sc : list) {
+                    if (meters(lat, lon, sc[0] / 1e6, sc[1] / 1e6) <= radiusM) found.add(sc);
+                }
+            }
+        }
+        return found;
     }
 
     // endregion
@@ -1125,6 +1168,11 @@ public final class Radars {
     private static final long MAX_FIX_AGE_MS = 10_000L;
     /** Shown radar survives until clearly left behind: entry WARN_M, exit this band. */
     private static final int WARN_EXIT_M = 1300;
+    /**
+     * The alert distance in use: the driver's choice (fixed, or by speed: motorway, road, town), kept
+     * while a card is up so a slowing car does not drop the camera it is warned about.
+     */
+    private static int warnNow = WARN_M;
     /** Consecutive silent fixes before a card is cleared (urban GPS bounce debounce). */
     private static final int MISS_STRIKES = 4;
     private static int missStrikes;
@@ -1195,6 +1243,15 @@ public final class Radars {
             lastBearing = bearing;
         }
         float speed = speedOf(fix, prev);
+        if (active == null) {
+            try {
+                warnNow = DriveConfig.radarWarnM(Math.round(speed * 3.6f));
+            } catch (Throwable t) {
+                warnNow = WARN_M;
+            }
+        }
+        final int warnM = warnNow;
+        final int exitM = warnM + (WARN_EXIT_M - WARN_M);
         int[] best = null;
         int bestDist = Integer.MAX_VALUE;
         int[][] list;
@@ -1218,7 +1275,7 @@ public final class Radars {
                     lastBearing = bearing;
                 }
                 double lateralMax = ROUTE_LATERAL_M + Math.min(acc, 20) * 0.5;
-                double maxStraight = WARN_EXIT_M + 100.0;
+                double maxStraight = exitM + 100.0;
                 double cosLat = Math.cos(Math.toRadians(lat));
                 // Scan the 3x3 cells directly instead of capping at 48 nearest cameras: dense cities
                 // easily hold >48 cameras within 1.4 km across parallel streets and opposite lanes.
@@ -1235,13 +1292,13 @@ public final class Radars {
                             int camHead = c.length >= 6 ? c[5] : -1;
                             double back = isActive ? ROUTE_PASS_M + 40.0 : 15.0;
                             RouteTracker.Fit f = RouteTracker.ahead(rt, me.segment, cLat, cLon,
-                                    back, WARN_EXIT_M, camHead);
+                                    back, exitM, camHead);
                             if (f == null || f.lateral > lateralMax) continue;
                             double ds = f.along - me.along;
                             if (isActive && ds < -ROUTE_PASS_M && activeBest <= 80) {
                                 activePassedOnRoute = true;
                             }
-                            if (ds < (isActive ? -ROUTE_PASS_M : 0) || ds > (isActive ? WARN_EXIT_M : WARN_M)) continue;
+                            if (ds < (isActive ? -ROUTE_PASS_M : 0) || ds > (isActive ? exitM : warnM)) continue;
                             if (!headingOk(c, f.bearing)) continue;
                             int d = (int) Math.max(0, ds);
                             if (d < bestDist) {
@@ -1295,7 +1352,7 @@ public final class Radars {
                     if (!forCars(c)) continue;
                     Location.distanceBetween(lat, lon, c[0] / 1e6, c[1] / 1e6, out);
                     double d = out[0];
-                    if (d > WARN_M || d >= bestDist) continue;
+                    if (d > warnM || d >= bestDist) continue;
                     double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
                     // ahead and on this road: straight/gentle-bend corridor OR Radarbot's precomputed
                     // curved-road FOV cone (which tracks urban bends and ramps up to d1/d2 without
@@ -1348,7 +1405,7 @@ public final class Radars {
         if (!routeMode && active != null && best == null) {
             Location.distanceBetween(lat, lon, active[0] / 1e6, active[1] / 1e6, out);
             double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
-            if (off <= 110 && out[0] <= WARN_EXIT_M && out[0] <= activeBest + 100) {
+            if (off <= 110 && out[0] <= exitM && out[0] <= activeBest + 100) {
                 best = active;
                 bestDist = (int) out[0];
             }
@@ -1364,6 +1421,12 @@ public final class Radars {
                     WazeCameras.passed(active, activeBest);
                     DebugLog.log(TAG, "alert ended: closest " + activeBest + " m"
                             + (activeBest <= 80 ? " (passed)" : " (left behind)"));
+                    if (activeBest <= 80) {
+                        try {
+                            io.github.forsigh.waze.extension.audioapps.drive.Stats.onCamera();
+                        } catch (Throwable ignored) {
+                        }
+                    }
                 }
                 hide();
                 announced = null; // passed or left behind: the next time it comes up is news again
@@ -1383,7 +1446,20 @@ public final class Radars {
         if (other && active != null) WazeCameras.passed(active, activeBest);
         activeBest = other ? bestDist : Math.min(activeBest, bestDist);
         active = best;
-        show(best, bestDist, speed, WARN_M, fresh);
+        show(best, bestDist, speed, warnM, fresh);
+    }
+
+    /**
+     * A position estimated by the driving assistant while the GPS is lost (tunnels): the card keeps
+     * counting down. A real fix, newer, takes over as soon as it comes.
+     */
+    static void onSynthetic(final Location fix) {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                if (listener != null) onFix(fix);
+            }
+        });
     }
 
     private static boolean receiverReportsSpeed;
@@ -1573,7 +1649,23 @@ public final class Radars {
         return activity.getClass().getName().startsWith("io.github.forsigh.");
     }
 
-    /** The overlay card attached to Waze's window, or null when it cannot be shown now. */
+    /** Compact card size (dp) in the side column. */
+    private static final int COMPACT_W = 176, COMPACT_H = 124;
+
+    /** True for the classic wide card at the top centre (the driver's choice); else the side column. */
+    private static boolean classic() {
+        try {
+            return DriveConfig.num(DriveConfig.RAD_CARD_POS) == 2;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * The overlay card attached to Waze's window, or null when it cannot be shown now. By default a
+     * compact card in the side column under Waze's top banner, so the turn card, exit signs and lane
+     * guidance stay visible; the classic wide card at the top is a choice in the settings.
+     */
     private static Card ensureCard() {
         Activity activity = resumed;
         if (activity == null) {
@@ -1585,27 +1677,56 @@ public final class Radars {
         if (!(decor instanceof FrameLayout)) return null;
         FrameLayout root = (FrameLayout) decor;
         float dp = activity.getResources().getDisplayMetrics().density;
-        android.view.WindowInsets insets = root.getRootWindowInsets();
-        int topInset = insets == null ? 0 : insets.getSystemWindowInsetTop();
-        int desiredTop = topInset + (int) ((io.github.forsigh.waze.extension.audioapps.settings.FpsMeter.isVisible()
-                ? 36 : 8) * dp);
-        if (card == null || card.getParent() != root) {
+        boolean compact = !classic();
+        int gravity, top, side, w, h;
+        if (compact) {
+            int[] slot = Hud.slot(activity, COMPACT_W);
+            gravity = slot[0];
+            top = slot[1];
+            side = slot[2];
+            w = slot[3];
+            h = (int) (COMPACT_H * dp);
+        } else {
+            android.view.WindowInsets insets = root.getRootWindowInsets();
+            int topInset = insets == null ? 0 : insets.getSystemWindowInsetTop();
+            gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            top = topInset + (int) ((io.github.forsigh.waze.extension.audioapps.settings.FpsMeter.isVisible()
+                    ? 36 : 8) * dp);
+            side = 0;
+            w = (int) (300 * dp);
+            h = (int) (196 * dp);
+        }
+        if (card == null || card.getParent() != root || card.compact != compact) {
             // Only the old view goes: hide() would also forget the camera being shown (a second beep
             // on the next fix) and take the card off the car screen it was just put on.
             removeCard();
-            card = new Card(activity);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int) (300 * dp), (int) (196 * dp),
-                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            lp.topMargin = desiredTop;
+            card = new Card(activity, compact);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, gravity);
+            lp.topMargin = top;
+            lp.leftMargin = side;
+            lp.rightMargin = side;
             root.addView(card, lp);
         } else if (card.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
-            if (lp.topMargin != desiredTop) {
-                lp.topMargin = desiredTop;
+            if (lp.topMargin != top || lp.gravity != gravity || lp.leftMargin != side || lp.width != w) {
+                lp.topMargin = top;
+                lp.gravity = gravity;
+                lp.leftMargin = side;
+                lp.rightMargin = side;
+                lp.width = w;
+                lp.height = h;
                 card.setLayoutParams(lp);
             }
         }
         return card;
+    }
+
+    /** Bottom edge (px from the window top) of the phone card, 0 when none is up. */
+    static int cardBottom() {
+        Card c = card;
+        if (c == null || c.getParent() == null || !(c.getLayoutParams() instanceof FrameLayout.LayoutParams)) return 0;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) c.getLayoutParams();
+        return lp.topMargin + lp.height;
     }
 
     private static void show(int[] cam, int distance, float speedMs, int warn, boolean fresh) {
@@ -1674,6 +1795,14 @@ public final class Radars {
 
     private static void beep() {
         try {
+            if (DriveConfig.on(DriveConfig.DUCK)) {
+                // the driver chose per-type ducking: the camera switch decides if the music dips
+                Sound.tone(Sound.CAMERA, ToneGenerator.TONE_PROP_BEEP2, 400);
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
             if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90);
             tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 400);
         } catch (Throwable ignored) {
@@ -1708,11 +1837,65 @@ public final class Radars {
         private final float dp;
         private int[] cam;
         private int distance, speed, warn;
+        final boolean compact;
 
-        Card(Context c) {
+        Card(Context c, boolean compact) {
             super(c);
+            this.compact = compact;
             dp = c.getResources().getDisplayMetrics().density;
             setElevation(12 * dp);
+        }
+
+        /** The side-column card: title, speed against the limit, distance bar. */
+        private void drawCompact(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            int limit = cam[2];
+            boolean over = limit > 0 && speed > limit;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xF00B0B0D);
+            r.set(0, 0, w, h);
+            c.drawRoundRect(r, 16 * dp, 16 * dp, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1 * dp);
+            p.setColor(over ? 0xFFE53935 : 0x55FFFFFF);
+            c.drawRoundRect(r, 16 * dp, 16 * dp, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.WHITE);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            drawFit(c, title(cam), w / 2, 22 * dp, w - 20 * dp, 14 * dp);
+            float cy = 56 * dp;
+            // the car's speed
+            float dx = w / 2 - 36 * dp, rad = 22 * dp;
+            p.setColor(over ? 0xFF8E0E0E : 0xFF2A2A2E);
+            c.drawCircle(dx, cy, rad, p);
+            p.setColor(Color.WHITE);
+            p.setTextSize(18 * dp);
+            c.drawText(speed < 0 ? "—" : String.valueOf(Texts.speed(speed)), dx, cy + 4 * dp, p);
+            p.setTypeface(Typeface.DEFAULT);
+            drawFit(c, Texts.speedUnit(), dx, cy + 15 * dp, 2 * rad - 8 * dp, 8 * dp);
+            // the limit sign
+            float sx = w / 2 + 36 * dp, sr = 21 * dp;
+            p.setColor(0xFFD32F2F);
+            c.drawCircle(sx, cy, sr, p);
+            p.setColor(Color.WHITE);
+            c.drawCircle(sx, cy, sr - 4.5f * dp, p);
+            p.setColor(Color.BLACK);
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            int shownLimit = Texts.speed(limit);
+            p.setTextSize(shownLimit >= 100 ? 13 * dp : 16 * dp);
+            c.drawText(limit > 0 ? String.valueOf(shownLimit) : "!", sx, cy + 5 * dp, p);
+            // distance bar
+            float bx = 10 * dp, by = h - 34 * dp, bw = w - 20 * dp, bh = 24 * dp;
+            r.set(bx, by, bx + bw, by + bh);
+            p.setColor(0xFF2A2A2E);
+            c.drawRoundRect(r, bh / 2, bh / 2, p);
+            float f = warn <= 0 ? 1 : Math.max(0.08f, Math.min(1f, 1f - distance / (float) warn));
+            r.set(bx, by, bx + bw * f, by + bh);
+            p.setColor(0xFF1E3BFF);
+            c.drawRoundRect(r, bh / 2, bh / 2, p);
+            p.setColor(Color.WHITE);
+            drawFit(c, Texts.distance(distance), w / 2, by + bh / 2 + 5 * dp, bw - 12 * dp, 14 * dp);
         }
 
         void update(int[] cam, int distance, int speed, int warn) {
@@ -1726,6 +1909,10 @@ public final class Radars {
         @Override
         protected void onDraw(Canvas c) {
             if (cam == null) {
+                return;
+            }
+            if (compact) {
+                drawCompact(c);
                 return;
             }
             float w = getWidth(), h = getHeight();

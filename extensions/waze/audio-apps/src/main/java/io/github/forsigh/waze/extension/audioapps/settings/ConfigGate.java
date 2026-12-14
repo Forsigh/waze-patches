@@ -34,6 +34,13 @@ public final class ConfigGate {
     /** True when the row that owns [key] is still on. Unknown keys stay on: that is the old behaviour. */
     public static boolean isOn(String key) {
         try {
+            // Keys of the driving assistant follow its own switches (off by default), not a patch row.
+            Boolean drive = io.github.forsigh.waze.extension.audioapps.drive.DriveConfig.gate(key);
+            if (drive != null) return drive;
+        } catch (Throwable ignored) {
+            // no driving assistant in this build
+        }
+        try {
             return ForsighSettings.flag("cfg_" + key, true);
         } catch (Throwable ignored) {
             return true;

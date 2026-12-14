@@ -374,7 +374,8 @@ public final class MapIcons {
      */
     private static boolean showing() {
         Context context = Contexts.app();
-        if (context == null || !Radars.enabled(context) || !Radars.mapIcons(context)) return false;
+        camsShown = context != null && Radars.enabled(context) && Radars.mapIcons(context);
+        if (!camsShown) return hasExtras() && (Radars.foreground() != null || CarCard.active());
         boolean hasArea;
         synchronized (areas) {
             hasArea = !areas.isEmpty();
@@ -509,7 +510,8 @@ public final class MapIcons {
      */
     private static List<Object> markers(double[] box, double[] area) throws Exception {
         List<Object> out = new ArrayList<>();
-        if (box[4] <= MAX_DIAG_M) {
+        addExtras(out, box);
+        if (camsShown && box[4] <= MAX_DIAG_M) {
             for (int[] cam : Radars.inBox(box[0], box[1], box[2], box[3],
                     (area[0] + area[2]) / 2, (area[1] + area[3]) / 2, CAP * 4)) {
                 if (out.size() >= CAP) break;
@@ -526,7 +528,11 @@ public final class MapIcons {
 
     /** Icons for a map that reported no visible area yet: the cameras around the car. */
     private static List<Object> aroundCar(Location fix) throws Exception {
-        if (fix == null) return new ArrayList<>();
+        if (fix == null) {
+            List<Object> out = new ArrayList<>();
+            addExtras(out, null);
+            return out;
+        }
         double dLat = RADIUS_M / 111_000.0;
         double dLon = dLat / Math.max(0.1, Math.cos(Math.toRadians(fix.getLatitude())));
         double[] area = {fix.getLatitude() - dLat, fix.getLongitude() - dLon,
@@ -584,6 +590,104 @@ public final class MapIcons {
     }
 
     private static final HashMap<Integer, Bitmap> BADGES = new HashMap<>();
+
+    // region labels
+
+    /** True when the camera icons themselves are wanted (the last {@link #showing} check). */
+    private static volatile boolean camsShown;
+    /** Labels of the driving assistant by group (traffic speed, convoy): {latE6, lonE6, color, text}. */
+    private static final HashMap<String, List<Object[]>> EXTRAS = new HashMap<>();
+    private static final HashMap<String, Bitmap> PILLS = new HashMap<>();
+
+    /**
+     * Puts a group of labels on Waze's maps (phone and car), replacing that group's previous ones; an
+     * empty list takes them away. Shown even with the camera icons off.
+     */
+    static void setLabels(String group, List<Object[]> labels) {
+        synchronized (EXTRAS) {
+            if (labels == null || labels.isEmpty()) {
+                if (EXTRAS.remove(group) == null) return;
+            } else {
+                EXTRAS.put(group, new ArrayList<>(labels));
+            }
+        }
+        start();
+        invalidate();
+    }
+
+    private static boolean hasExtras() {
+        synchronized (EXTRAS) {
+            return !EXTRAS.isEmpty();
+        }
+    }
+
+    private static void addExtras(List<Object> out, double[] box) throws Exception {
+        List<Object[]> all = new ArrayList<>();
+        synchronized (EXTRAS) {
+            // the trip's stops first: the cap below must never hide one of them
+            List<Object[]> stops = EXTRAS.get("stops");
+            if (stops != null) all.addAll(stops);
+            for (java.util.Map.Entry<String, List<Object[]>> e : EXTRAS.entrySet()) {
+                if (!"stops".equals(e.getKey())) all.addAll(e.getValue());
+            }
+        }
+        int n = 0;
+        for (Object[] label : all) {
+            int la = (Integer) label[0], lo = (Integer) label[1];
+            if (box != null && (la / 1e6 < box[0] || la / 1e6 > box[2] || lo / 1e6 < box[1] || lo / 1e6 > box[3])) continue;
+            if (++n > 60) break;
+            Object position = kHb.newInstance(la, lo);
+            Object image = kAm.newInstance(pill((String) label[3], (Integer) label[2]));
+            Object spec = kAs.newInstance(position, image, afValues[4], akValues[0], kEn.newInstance(0f, 1f), 1.0f,
+                    null, null, null, kAj.newInstance(apValues[0], 0f));
+            // stable and unique: same place and text keep the same tag when the map moves
+            out.add(kCb.newInstance(spec, kAc.newInstance(PREFIX + "x" + la + "," + lo + "," + label[3].hashCode(), clickProxy)));
+        }
+    }
+
+    /** The image creator for a label: a rounded pill in {@code color} with white bold text. */
+    private static Object pill(final String text, final int color) {
+        return Proxy.newProxyInstance(cGl.getClassLoader(), new Class<?>[] {cGl}, new InvocationHandler() {
+            @Override
+            public Object invoke(Object proxy, Method method, Object[] args) {
+                String name = method.getName();
+                if ("hashCode".equals(name)) return System.identityHashCode(proxy);
+                if ("equals".equals(name)) return args != null && args.length == 1 && proxy == args[0];
+                if ("toString".equals(name)) return "radarmod-label";
+                if (!"invoke".equals(name) || args == null || args.length != 1 || !(args[0] instanceof Context)) {
+                    return null;
+                }
+                Context context = (Context) args[0];
+                float dp = context.getResources().getDisplayMetrics().density;
+                String key = text + "|" + color + "|" + Math.round(dp * 100) + "|" + Math.round(pinScale() * 100);
+                synchronized (PILLS) {
+                    Bitmap cached = PILLS.get(key);
+                    if (cached != null && !cached.isRecycled()) return cached;
+                }
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setTypeface(Typeface.DEFAULT_BOLD);
+                p.setTextSize(12 * dp * pinScale());
+                int w = Math.round(p.measureText(text) + 14 * dp), h = Math.round(22 * dp * pinScale());
+                Bitmap b = Bitmap.createBitmap(Math.max(w, h), h, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(b);
+                p.setColor(Color.WHITE);
+                c.drawRoundRect(0, 0, b.getWidth(), h, h / 2f, h / 2f, p);
+                p.setColor(color);
+                c.drawRoundRect(1.5f * dp, 1.5f * dp, b.getWidth() - 1.5f * dp, h - 1.5f * dp, h / 2f, h / 2f, p);
+                p.setColor(Color.WHITE);
+                p.setTextAlign(Paint.Align.CENTER);
+                Paint.FontMetrics fm = p.getFontMetrics();
+                c.drawText(text, b.getWidth() / 2f, h / 2f - (fm.ascent + fm.descent) / 2, p);
+                synchronized (PILLS) {
+                    if (PILLS.size() > 200) PILLS.clear();
+                    PILLS.put(key, b);
+                }
+                return b;
+            }
+        });
+    }
+
+    // endregion
 
     /** The image creator (a Kotlin function: Context in, Bitmap out) for a camera's limit sign. */
     private static Object badge(final int limitKmh) {
@@ -698,6 +802,7 @@ public final class MapIcons {
     private static void popup(String tag) {
         try {
             // the tag holds the camera's position: find it there (the icons may have been rebuilt since)
+            if (tag.startsWith(PREFIX + "x")) return; // a label of the driving assistant: nothing to open
             String[] at = tag.substring(PREFIX.length()).split(",");
             List<int[]> found = Radars.near(Integer.parseInt(at[0]) / 1e6, Integer.parseInt(at[1]) / 1e6, 5, 1);
             if (found.isEmpty()) return;
