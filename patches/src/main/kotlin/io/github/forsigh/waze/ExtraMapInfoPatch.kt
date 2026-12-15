@@ -19,8 +19,8 @@ import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
 @Suppress("unused")
 val extraMapInfoPatch = bytecodePatch(
     name = "Extra map info",
-    description = "Compass always shown on the phone map and toll price on routes.",
-    default = false,
+    description = "Compass always shown on the phone map and toll price on routes. Off until switched on in Forsigh Patches.",
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_WAZE)
     category("Privacy & Updates")

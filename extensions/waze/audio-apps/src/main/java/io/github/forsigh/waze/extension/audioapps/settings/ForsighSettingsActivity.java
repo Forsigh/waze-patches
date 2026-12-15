@@ -217,7 +217,13 @@ public final class ForsighSettingsActivity extends Activity {
             list.addView(section(Tr.t("Driving")));
             list.addView(switchRow(Tr.t("Resume drive prompt"),
                     Tr.t("Offer your last trip when Waze starts. Off keeps the map clean."),
-                    ForsighSettings.KEY_RESUME_DRIVE_PROMPT, false, true));
+                    ForsighSettings.KEY_RESUME_DRIVE_PROMPT, true, true));
+        }
+        if (presentIds().contains("hide-recent-destinations")) {
+            list.addView(switchRow(Tr.t("Hide recent destinations"),
+                    Tr.t("Past destinations stay out of the recent lists. Waze still stores them. "
+                            + "Off shows them as Waze does."),
+                    ForsighSettings.KEY_HIDE_RECENTS, false, false));
         }
 
         addCatalogueRows(list);
@@ -518,6 +524,10 @@ public final class ForsighSettingsActivity extends Activity {
             } else {
                 if (feature("audio_apps") && id.contains("audio-partner")) {
                     // Reached through the Audio apps picker; a dead name here is clutter.
+                    continue;
+                }
+                // Switched on the panel itself (Driving section), not on the read-only screen.
+                if (built && ("hide-recent-destinations".equals(id) || "resume-drive-prompt".equals(id))) {
                     continue;
                 }
                 runtimeTitles.add(title);
@@ -873,7 +883,7 @@ public final class ForsighSettingsActivity extends Activity {
 
         boolean allOn = true;
         for (String key : keys) {
-            allOn &= ForsighSettings.flag("cfg_" + key, true);
+            allOn &= ForsighSettings.flag("cfg_" + key, ConfigGate.defaultOn(key));
         }
         final boolean[] on = {allOn};
         final View thumb = new View(this);

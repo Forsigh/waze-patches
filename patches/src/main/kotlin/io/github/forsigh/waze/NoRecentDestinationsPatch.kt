@@ -25,6 +25,10 @@ import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
  * refused long-distance navigation - the write has to keep happening for the app's own bookkeeping.
  * Zero bytes parse into a default protobuf message, so callers see a well-formed "no recent places"
  * answer rather than a null.
+ *
+ * Since issue #51 the row ships in the default selection and the read is routed through
+ * ForsighSettings.recentsOrEmpty: with the panel switch off it calls the native read itself (stock
+ * behaviour), with the switch on it hands back the empty byte array.
  */
 private val RecentsReadFingerprint = Fingerprint(
     definingClass = "Lcom/waze/alerters/d;",
@@ -64,13 +68,16 @@ private const val FETCH_CALL = "Lcom/waze/places/PlacesNativeManager;->fetchRece
 @Suppress("unused")
 val noRecentDestinationsPatch = bytecodePatch(
     name = "Hide recent destinations",
-    description = "Keeps the places you navigated to out of every recent list. Waze still stores them.",
-    default = false,
+    description = "Keeps the places you navigated to out of every recent list. Waze still stores them. Off until switched in Forsigh Patches.",
+    default = true,
 ) {
     // The read bridge only exists in these three builds; older Waze keeps its history elsewhere and
     // this row would fail rather than do nothing. Morphe hides it there instead of offering a dead row.
     compatibleWith(COMPATIBILITY_WAZE)
     category("Privacy & Updates")
+
+    // The row is read at runtime, so the settings extension has to be in the APK.
+    dependsOn(forsighSettingsPatch)
 
     execute {
     markPresent("hide-recent-destinations")
@@ -124,14 +131,37 @@ val noRecentDestinationsPatch = bytecodePatch(
         // and the callers got null. Take the destination register from the instruction we remove.
         val dest = (next as? OneRegisterInstruction)?.registerA
             ?: throw PatchException("noRecentDestinations: the recents read has no destination register")
+        // The read takes no arguments beyond its receiver. A single-register invoke gives us that
+        // receiver; anything wider means the call shape moved and the helper below would be wrong.
+        val invoke = instructions[site]
+        val call = invoke as? com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+            ?: throw PatchException(
+                "noRecentDestinations: the recents read is not a single-receiver invoke - " +
+                    "refusing to gate it",
+            )
+        if (call.registerCount != 1) {
+            throw PatchException(
+                "noRecentDestinations: the recents read carries ${call.registerCount} registers, " +
+                    "expected only its receiver",
+            )
+        }
+        val receiver = call.registerC
+        // No branch labels are injected here on purpose: this method is a generated switch dispatcher,
+        // and an injected label in the middle of it resolved to offset 0x0a instead of the instruction
+        // after the read - the off path then fell into an unrelated switch case (IncompatibleClassChangeError
+        // at boot). One helper call replaces the read instead: it returns Waze's own bytes while the
+        // switch is off (calling fetchRecentsNTV itself), and an empty byte[] while it is on.
         method.removeInstructions(site, 2)
         method.addInstructions(
             site,
             """
-                const/4 v$dest, 0x0
-                new-array v$dest, v$dest, [B
+                invoke-static {v$receiver}, Lio/github/forsigh/waze/extension/audioapps/settings/ForsighSettings;->recentsOrEmpty(Ljava/lang/Object;)[B
+                move-result-object v$dest
             """.trimIndent(),
         )
-        println("noRecentDestinations: recent-history read returns an empty byte[] in v$dest at instruction $site")
+        println(
+            "noRecentDestinations: recent-history read routed through the Forsigh Patches switch " +
+                "(receiver v$receiver, result v$dest, instruction $site)",
+        )
     }
 }

@@ -34,10 +34,18 @@ public final class ConfigGate {
     /** True when the row that owns [key] is still on. Unknown keys stay on: that is the old behaviour. */
     public static boolean isOn(String key) {
         try {
-            return ForsighSettings.flag("cfg_" + key, true);
+            // A row the build tag declared "default": false starts off (stock Waze) until the user
+            // flips its switch; every other row keeps the historical built-in-means-on default.
+            return ForsighSettings.flag("cfg_" + key, defaultOn(key));
         } catch (Throwable ignored) {
             return true;
         }
+    }
+
+    /** Whether [key]'s row applies before the user has touched its switch. */
+    public static boolean defaultOn(String key) {
+        String[] row = row(key);
+        return row == null || row.length < 3 || !"0".equals(row[2]);
     }
 
     public static Boolean boolOrNull(String key) {
@@ -108,7 +116,8 @@ public final class ConfigGate {
                                 continue;
                             }
                             parsed.put(entry.optString("key"),
-                                    new String[]{entry.optString("type"), entry.optString("value")});
+                                    new String[]{entry.optString("type"), entry.optString("value"),
+                                            row.optBoolean("default", true) ? "1" : "0"});
                         }
                     }
                 }

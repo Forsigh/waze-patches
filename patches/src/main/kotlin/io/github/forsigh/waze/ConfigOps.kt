@@ -293,6 +293,17 @@ internal val ROW_TITLES = mapOf(
 )
 
 /**
+ * Rows that are built in by default but start OFF: the switch exists, the forced value does not
+ * apply until the user turns it on, so a fresh install behaves like stock Waze (issue #51).
+ * Everything not listed here keeps its historical "built in means on" default.
+ */
+internal val DEFAULT_OFF_ROWS = setOf(
+    "extra-map-info",
+    "keep-waze-alive",
+    "show-fps-counter",
+)
+
+/**
  * Rows whose change only takes effect from the next Waze start.
  *
  * <p>Every config row is read through the injected getter, but Waze does not ask twice for everything:
@@ -341,7 +352,8 @@ internal fun rowsJson(): String {
         else {
             val slug = ROW_IDS[id] ?: id
             val restart = if (slug in RESTART_ROWS) "true" else "false"
-            """{"id":"$slug","title":"${jsonEscape(ROW_TITLES[id] ?: id)}","restart":$restart,"keys":[${entries.joinToString(",")}]}"""
+            val default = if (slug in DEFAULT_OFF_ROWS) "false" else "true"
+            """{"id":"$slug","title":"${jsonEscape(ROW_TITLES[id] ?: id)}","restart":$restart,"default":$default,"keys":[${entries.joinToString(",")}]}"""
         }
     }
     return "[" + rows.joinToString(",") + "]"

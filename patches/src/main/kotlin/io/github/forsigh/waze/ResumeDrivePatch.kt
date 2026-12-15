@@ -20,14 +20,18 @@ import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
  * surface has a card to draw. Manual navigation is untouched: the user picks the destination as
  * usual.
  *
+ * Since issue #51 the row is included in the default selection; the callback is gated on the panel
+ * switch, which starts ON so a fresh install offers the card exactly as stock Waze does. Turning
+ * the switch off makes the same hook return early.
+ *
  * Known limitation: the same flow feeds Waze's own "this place is in recents, resume it quietly"
  * attempt, so hiding the prompt also drops that silent resume. Nothing else changes.
  */
 @Suppress("unused")
 val resumeDrivePromptPatch = bytecodePatch(
     name = "Resume drive prompt",
-    description = "Stops Waze asking to resume the last trip.",
-    default = false,
+    description = "Stops Waze asking to resume the last trip. Off until switched in Forsigh Patches.",
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_WAZE)
     category("Driving & Voice")
@@ -44,7 +48,7 @@ val resumeDrivePromptPatch = bytecodePatch(
             "Leave it alone (stock)" to "stock",
         ),
         title = "When Waze offers to resume the last trip",
-        description = "Hide: the resume card never appears. Stock: Waze behaves as shipped.",
+        description = "Hide: installs the switch; the prompt stays until you turn the switch off. Stock: no switch, Waze behaves as shipped.",
     )
 
     execute {
@@ -72,8 +76,8 @@ val resumeDrivePromptPatch = bytecodePatch(
                     "refusing to gate it"
             )
         }
-        // Hide by default, as the row always has; the settings switch can let the prompt back in
-        // without re-patching, and it is read on every callback, so no restart.
+        // The switch starts ON (prompt offered, stock Waze) and is read on every callback, so a
+        // change applies right away without a restart.
         method.addInstructions(
             0,
             """

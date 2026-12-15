@@ -1,3 +1,26 @@
+## [0.30.77-dev.2] (2026-12-15)
+
+- **Five opt-in rows join the default selection, off until switched on (issue #51).** "Extra map info",
+  "Keep Waze alive", "Show FPS counter", "Hide recent destinations" and "Resume drive prompt" now ship
+  in the default patch set; a fresh install behaves like stock Waze until the matching switch in
+  Settings > Forsigh Patches is turned on. Config rows carry a `default` flag in the row list, and
+  `ConfigGate` reads it only when the user has not touched the switch yet (an explicit choice always
+  wins, so an upgrade from an earlier dev keeps whatever was picked).
+- **Hide recent destinations is now a runtime switch.** The dispatcher's recents read is routed through
+  `ForsighSettings.recentsOrEmpty`, which calls Waze's own `PlacesNativeManager.fetchRecentsNTV()` while
+  the switch is off and returns an empty byte array while it is on, so the stored history and everything
+  that depends on it stay untouched when off. The switch is a single helper call, not an injected branch
+  (a branch label inside that generated switch dispatcher resolved to the wrong offset and crashed at
+  boot).
+- **Show FPS counter hooks are inert while off.** `FpsMeter` keeps a cached copy of the switch that is
+  refreshed once a second; with the switch off the per-frame `begin`/`end` hooks return immediately
+  and no counter view is attached.
+- **Resume drive prompt keeps stock behaviour by default.** The row is built in, its switch starts on
+  (Waze offers the last trip as shipped) and turning it off restores the old hide-the-card behaviour.
+- **Bigger alert pins and UI Themes remain build-time opt-in**: both change resources compiled into
+  the APK (the Godot pin-scale pack and the colour resources), so they cannot be switched at runtime
+  without re-patching, and issue #51 asks that anything not safely reversible stay opt-in.
+
 ## [0.30.77-dev.1] (2026-12-13)
 
 - **Route-following radar alerts** (contributed by Raitofod, PR #46): Waze's own route geometry is read

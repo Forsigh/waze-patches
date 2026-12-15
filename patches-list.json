@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.30.77-dev.1",
+  "version": "0.30.77-dev.2",
   "patches": [
     {
       "name": "Accept AARE as car host",
@@ -831,8 +831,8 @@
     },
     {
       "name": "Extra map info",
-      "description": "Compass always shown on the phone map and toll price on routes.",
-      "default": false,
+      "description": "Compass always shown on the phone map and toll price on routes. Off until switched on in Forsigh Patches.",
+      "default": true,
       "category": "Privacy & Updates",
       "dependencies": [
         "BytecodePatch"
@@ -936,10 +936,12 @@
     },
     {
       "name": "Hide recent destinations",
-      "description": "Keeps the places you navigated to out of every recent list. Waze still stores them.",
-      "default": false,
+      "description": "Keeps the places you navigated to out of every recent list. Waze still stores them. Off until switched in Forsigh Patches.",
+      "default": true,
       "category": "Privacy & Updates",
-      "dependencies": [],
+      "dependencies": [
+        "BytecodePatch"
+      ],
       "compatiblePackages": [
         {
           "packageName": "com.waze",
@@ -1030,8 +1032,8 @@
     },
     {
       "name": "Keep Waze alive",
-      "description": "Stops Waze closing when you leave it.",
-      "default": false,
+      "description": "Stops Waze closing when you leave it. Off until switched on in Forsigh Patches.",
+      "default": true,
       "category": "Experimental",
       "dependencies": [
         "BytecodePatch"
@@ -1561,8 +1563,8 @@
     },
     {
       "name": "Resume drive prompt",
-      "description": "Stops Waze asking to resume the last trip.",
-      "default": false,
+      "description": "Stops Waze asking to resume the last trip. Off until switched in Forsigh Patches.",
+      "default": true,
       "category": "Driving & Voice",
       "dependencies": [
         "ResourcePatch",
@@ -1605,7 +1607,7 @@
         {
           "key": "mode",
           "title": "When Waze offers to resume the last trip",
-          "description": "Hide: the resume card never appears. Stock: Waze behaves as shipped.",
+          "description": "Hide: installs the switch; the prompt stays until you turn the switch off. Stock: no switch, Waze behaves as shipped.",
           "required": false,
           "type": "kotlin.String",
           "default": "hide",
@@ -1618,8 +1620,8 @@
     },
     {
       "name": "Show FPS counter",
-      "description": "Shows the map's frame rate, phone and Android Auto map, in a small box at the top middle of the phone screen. Switch in Settings > Forsigh Patches.",
-      "default": false,
+      "description": "Shows the map's frame rate, phone and Android Auto map, in a small box at the top middle of the phone screen. Switch in Settings > Forsigh Patches (off until then).",
+      "default": true,
       "category": "Experimental",
       "dependencies": [
         "BytecodePatch",
