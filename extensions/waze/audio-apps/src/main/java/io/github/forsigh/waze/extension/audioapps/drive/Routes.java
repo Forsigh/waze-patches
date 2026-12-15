@@ -58,6 +58,8 @@ public final class Routes {
         double ecoSavings; // positive when cheaper than fastest route
         double twist; // heading change per km, degrees
         boolean hasToll;
+        /** False when Waze sent the route without its attributes (alternatives during a drive): toll unknown. */
+        boolean tollKnown;
         int role; // 1 = Fastest, 2 = Economic, 3 = Pleasure, 0 = other
         // alternatives offered during a drive: the route being driven is not in the list, so no rank
         boolean duringDrive;
@@ -347,12 +349,18 @@ public final class Routes {
         }
     }
 
+    /** A total is shown only when it sums a known toll and a fuel cost. Pure. */
+    static boolean showTotal(double toll, double fuel) {
+        return toll > 0 && fuel > 0;
+    }
+
     private static String costSummaryChip(Alt a) {
         StringBuilder sb = new StringBuilder();
-        if (a.cost() > 0) appendDot(sb, T.t("total") + " " + money(a.cost(), a.currency));
+        // a total only adds something with a known toll; without one it would just repeat the fuel
+        if (showTotal(a.toll, a.fuel)) appendDot(sb, T.t("total") + " " + money(a.cost(), a.currency));
         if (a.fuel > 0) {
             appendDot(sb, T.t("fuel") + " ~" + money(a.fuel, a.currency));
-        } else if (!a.hasToll && a.toll <= 0) {
+        } else if (a.tollKnown && !a.hasToll && a.toll <= 0) {
             appendDot(sb, T.t("No toll"));
         }
         return sb.toString();
@@ -608,6 +616,8 @@ public final class Routes {
         if (a.seconds <= 0 && a.meters <= 0) return null;
         readToll(ss, a);
         Object attrs = call(ss, "getRouteAttrList");
+        if (attrs instanceof List && !((List<?>) attrs).isEmpty()) a.tollKnown = true;
+        if (a.toll > 0) a.tollKnown = true;
         if (attrs instanceof List) {
             for (Object attr : (List<?>) attrs) {
                 if (attr != null && String.valueOf(attr).toUpperCase(Locale.ROOT).contains("TOLL")) a.hasToll = true;
@@ -991,7 +1001,7 @@ public final class Routes {
         if (a.toll > 0) sb.append(" · ").append(T.t("toll")).append(' ').append(money(a.toll, a.currency));
         else if (a.hasToll) sb.append(" · ").append(T.t("toll"));
         if (a.fuel > 0) sb.append(" · ").append(T.t("fuel")).append(' ').append(money(a.fuel, a.currency));
-        if (a.cost() > 0) sb.append(" · ").append(T.t("total")).append(' ').append(money(a.cost(), a.currency));
+        if (showTotal(a.toll, a.fuel)) sb.append(" · ").append(T.t("total")).append(' ').append(money(a.cost(), a.currency));
         int avoid = DriveConfig.num(DriveConfig.AVOID_CHECKS);
         if (avoid > 0 || (DriveConfig.on(DriveConfig.POLICE_CHECK) && a.checks > 0)) {
             sb.append(" · ").append(T.n(a.checks, "1 check", "%1$d checks"));
