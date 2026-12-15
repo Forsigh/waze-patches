@@ -112,6 +112,21 @@ public final class Hud {
         }
     }
 
+    /** True when the HUD pill's header line is measured, wrapped, and drawn in bold. Pure. */
+    static boolean isBoldHeader(int prio) {
+        return prio >= 45;
+    }
+
+    /** Only pills below priority 60 can be dismissed by tapping. Pure. */
+    static boolean isDismissible(int prio) {
+        return prio < 60;
+    }
+
+    /** True only for Waze's map screen, so HUD pills never cover Search or Settings screens. Pure. */
+    static boolean isMapActivity(String className) {
+        return "com.waze.MainActivity".equals(className);
+    }
+
     public static void clear(String id) {
         if (LINES.remove(id) != null) redraw();
     }
@@ -212,7 +227,7 @@ public final class Hud {
             float width = 0;
             float padX = 28 * dp; // left accent bar + padding
             for (Line l : lines) {
-                p.setTypeface(l.prio >= 50 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                p.setTypeface(isBoldHeader(l.prio) ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
                 for (String part : l.text.split("\n")) {
                     width = Math.max(width, Math.min(maxW, p.measureText(part) + padX));
                 }
@@ -221,7 +236,7 @@ public final class Hud {
             float h = 0;
             for (int i = 0; i < lines.size(); i++) {
                 Line l = lines.get(i);
-                p.setTypeface(l.prio >= 50 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                p.setTypeface(isBoldHeader(l.prio) ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
                 int rows = Math.max(1, wrap(l.text, w - padX).size());
                 h += rows * 17.5f * dp + (l.progress >= 0 ? 22 * dp : 14 * dp);
                 if (i + 1 < lines.size()) h += 6 * dp;
@@ -261,7 +276,7 @@ public final class Hud {
 
             for (int i = 0; i < lines.size(); i++) {
                 Line l = lines.get(i);
-                p.setTypeface(l.prio >= 50 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                p.setTypeface(isBoldHeader(l.prio) ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
                 List<String> rows = wrap(l.text, getWidth() - padX);
                 if (rows.isEmpty()) continue;
                 float cardH = rows.size() * 17.5f * dp + (l.progress >= 0 ? 22 * dp : 14 * dp);
@@ -290,7 +305,7 @@ public final class Hud {
                     boolean urgent = j == 0 && l.prio >= 60 && (l.color == RED || l.color == AMBER);
                     p.setColor(urgent ? (night ? l.color : (l.color == RED ? 0xFFD32F2F : 0xFFE65100))
                             : (j == 0 ? mainText : subText));
-                    p.setTypeface(j == 0 && l.prio >= 45 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                    p.setTypeface(j == 0 && isBoldHeader(l.prio) ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
                     c.drawText(rows.get(j), 18 * dp, ty, p);
                     ty += 17.5f * dp;
                 }
@@ -311,23 +326,33 @@ public final class Hud {
             }
         }
 
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            if (event.getAction() == MotionEvent.ACTION_UP) {
-                float ty = event.getY();
-                for (int i = 0; i < bottoms.size() && i < lines.size(); i++) {
-                    if (ty <= bottoms.get(i)) {
-                        Line tapped = lines.get(i);
-                        if (tapped.prio < 60) {
-                            DISMISSED.put(tapped.id, Drive.now() + DISMISS_MS);
-                            clear(tapped.id);
-                            return true;
-                        }
-                        break;
-                    }
+        private Line dismissibleAt(float ty) {
+            for (int i = 0; i < bottoms.size() && i < lines.size(); i++) {
+                float top = i == 0 ? 0f : bottoms.get(i - 1) + 6 * dp;
+                if (ty >= top && ty <= bottoms.get(i)) {
+                    Line tapped = lines.get(i);
+                    return isDismissible(tapped.prio) ? tapped : null;
                 }
             }
-            return true;
+            return null;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getAction();
+            if (action == MotionEvent.ACTION_DOWN) {
+                return dismissibleAt(event.getY()) != null;
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                Line tapped = dismissibleAt(event.getY());
+                if (tapped != null) {
+                    DISMISSED.put(tapped.id, Drive.now() + DISMISS_MS);
+                    clear(tapped.id);
+                    return true;
+                }
+                return false;
+            }
+            return false;
         }
     }
 }

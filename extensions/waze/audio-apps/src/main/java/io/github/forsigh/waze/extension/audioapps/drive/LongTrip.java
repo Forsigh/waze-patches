@@ -20,12 +20,14 @@ final class LongTrip {
     /** Planned breaks: {along m, kind}. */
     private static volatile List<double[]> plan = new ArrayList<>();
     private static RouteTracker.Route plannedFor;
-    private static double remindedAlong = -1;
+    /** Whole-trip distance (drivenBefore + along) of the last break announced on Android Auto. */
+    private static double remindedTripAlong = -1;
     /** The trip so far: Waze's last route, its end, the car's place on it, metres driven on earlier routes. */
     private static RouteTracker.Route lastRoute;
     private static double[] lastEnd;
     private static double lastAlong = -1;
     private static double drivenBefore;
+    private static double tripAvgKmh;
 
     private LongTrip() {
     }
@@ -33,6 +35,26 @@ final class LongTrip {
     static int minKm() {
         int v = DriveConfig.num(DriveConfig.LONG_TRIP_MIN_KM);
         return Math.max(30, Math.min(1000, v <= 0 ? MIN_KM : v));
+    }
+
+    static void configChanged(RouteTracker.Route r) {
+        if (!DriveConfig.on(DriveConfig.LONG_TRIP)) {
+            Hud.clear("trip");
+            plan = new ArrayList<>();
+            plannedFor = null;
+            return;
+        }
+        if (r != null) {
+            double trip = drivenBefore + r.length();
+            if (trip >= minKm() * 1000.0) {
+                plan = shift(stops(trip, 1e6, 1e6, Weather.averageKmh(r)), drivenBefore);
+                plannedFor = r;
+            } else {
+                plan = new ArrayList<>();
+                plannedFor = null;
+                Hud.clear("trip");
+            }
+        }
     }
 
     static void onRoute(RouteTracker.Route r) {
@@ -44,18 +66,23 @@ final class LongTrip {
             lastEnd = null;
             lastAlong = -1;
             drivenBefore = 0;
+            tripAvgKmh = 0;
+            remindedTripAlong = -1;
             return;
         }
         int n = r.size() - 1;
         double[] end = {r.lat[n], r.lon[n]};
         RouteTracker.Route prev = lastRoute;
-        if (prev != null && lastEnd != null && Stops.dist(lastEnd[0], lastEnd[1], end[0], end[1]) < 1000) {
+        boolean sameDest = prev != null && lastEnd != null && Stops.dist(lastEnd[0], lastEnd[1], end[0], end[1]) < 1000;
+        if (sameDest) {
             // a reroute to the same destination: the breaks keep counting from the trip's start
             RouteTracker.Fit from = RouteTracker.locateReadOnly(prev, r.lat[0], r.lon[0], Double.NaN, 300);
             drivenBefore += from != null ? from.along : Math.max(0, lastAlong);
         } else {
             drivenBefore = 0;
+            remindedTripAlong = -1;
         }
+        tripAvgKmh = effectiveAvgKmh(sameDest, tripAvgKmh, Weather.averageKmh(r));
         lastRoute = r;
         lastEnd = end;
         lastAlong = -1;
@@ -63,13 +90,23 @@ final class LongTrip {
         if (!DriveConfig.on(DriveConfig.LONG_TRIP) || trip < minKm() * 1000.0) {
             plan = new ArrayList<>();
             plannedFor = null;
+            Hud.clear("trip");
             return;
         }
         // breaks only: an endless range leaves no fuel stop in the plan
-        plan = shift(stops(trip, 1e6, 1e6, Weather.averageKmh(r)), drivenBefore);
+        plan = shift(stops(trip, 1e6, 1e6, tripAvgKmh), drivenBefore);
         plannedFor = r;
-        remindedAlong = -1;
         Drive.log("long trip: " + plan.size() + " break(s) planned, " + Math.round(drivenBefore / 1000) + " km already driven");
+    }
+
+    /** Keeps the whole-trip average speed across same-destination reroutes so breaks do not shift. Pure. */
+    static double effectiveAvgKmh(boolean sameDest, double prevAvgKmh, double routeAvgKmh) {
+        return sameDest && prevAvgKmh > 0 ? prevAvgKmh : routeAvgKmh;
+    }
+
+    /** True when this break's whole-trip position has not already been announced on Android Auto. Pure. */
+    static boolean shouldRemindBreak(double tripAlong, double lastRemindedTripAlong) {
+        return lastRemindedTripAlong < 0 || Math.abs(tripAlong - lastRemindedTripAlong) > 2000;
     }
 
     /** The stops of a whole trip moved onto a route that starts {@code drivenM} into it (pure, for tests). */
@@ -148,9 +185,11 @@ final class LongTrip {
         String what = next[1] == FUEL ? T.t("Fuel") : next[1] == REST ? T.t("Break") : T.t("Fuel and break");
         String text = T.f("Planned stop: %1$s in %2$s", what, RadarApi.distance((int) Math.max(0, d)));
         Hud.set("trip", text, Hud.BLUE, 35, 5000);
-        if (remindedAlong != next[0]) {
-            remindedAlong = next[0];
-            CarNotice.show(T.t("Planned stop"), what + " · " + RadarApi.distance((int) Math.max(0, d)), 7000);
+        double tripAlong = drivenBefore + next[0];
+        // marked only once on screen: a car busy with another alert gets the notice at the next fix
+        if (shouldRemindBreak(tripAlong, remindedTripAlong)
+                && CarNotice.show(T.t("Planned stop"), what + " · " + RadarApi.distance((int) Math.max(0, d)), 7000)) {
+            remindedTripAlong = tripAlong;
         }
     }
 }

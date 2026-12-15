@@ -67,6 +67,7 @@ public final class Radars {
     private static final String RB_ETAG = "rb_etag_";
     /** Never hammer a failed/unchanged country: minimum gap between attempts. */
     private static final long RB_RETRY_MS = 6L * 3600 * 1000;
+    private static final long RB_FAIL_RETRY_MS = 2L * 60 * 1000;
     /** After this age, re-download even if the ETag still matches. */
     private static final long RB_FORCE_MS = 7L * 24 * 3600 * 1000;
     private static final int RB_MIN_RECS = 5;
@@ -308,7 +309,7 @@ public final class Radars {
             start(context); // off at launch: nothing ran yet
             final Context app = context.getApplicationContext();
             if (CarCard.active()) {
-                MAIN.post(new Runnable() {
+                main().post(new Runnable() {
                     @Override
                     public void run() {
                         listen(app); // the car screen has no activity to resume
@@ -316,7 +317,7 @@ public final class Radars {
                 });
             }
         } else {
-            MAIN.post(new Runnable() {
+            main().post(new Runnable() {
                 @Override
                 public void run() {
                     hide();
@@ -382,7 +383,7 @@ public final class Radars {
             }
         }, "Radars").start();
         MapIcons.start();
-        MAIN.post(new Runnable() {
+        main().post(new Runnable() {
             @Override
             public void run() {
                 try {
@@ -670,7 +671,7 @@ public final class Radars {
             synchronized (rbLastTry) {
                 last = rbLastTry.get(cc);
             }
-            if (last != null && now - last < RB_RETRY_MS) continue;
+            if (last != null && !shouldRetryCountry(false, last, now)) continue;
             final String fcc = cc;
             new Thread(new Runnable() {
                 @Override
@@ -679,6 +680,18 @@ public final class Radars {
                 }
             }, "RbFetch-" + fcc).start();
         }
+    }
+
+    /** Uncached countries retry quickly (2 min) after an offline failure; cached ones wait 6 h. Pure. */
+    public static boolean shouldRetryCountry(boolean haveRows, long lastTryMs, long nowMs) {
+        long interval = haveRows ? RB_RETRY_MS : RB_FAIL_RETRY_MS;
+        return nowMs - lastTryMs >= interval;
+    }
+
+    /** Number of 0.05° longitude cells needed to cover {@code radiusM} east/west at {@code lat}. Pure. */
+    public static int lonCellReach(double lat, double radiusM) {
+        double cosLat = Math.max(0.1, Math.cos(Math.toRadians(lat)));
+        return Math.max(1, (int) Math.ceil(radiusM / (5000.0 * cosLat)));
     }
 
     /**
@@ -760,7 +773,7 @@ public final class Radars {
                             fovW = (int) Math.round(Math.max(10.0, Math.min(wVal, 200.0)));
                             a1 = (int) Math.round(a1Val * 10.0);
                             fov1 = (int) Math.round(fov1Val * 10.0);
-                            d1 = (int) Math.round(Math.min(WARN_M, d1Val));
+                            d1 = clampFovDist(d1Val);
                         }
                     } catch (NumberFormatException ignored) {
                     }
@@ -775,7 +788,7 @@ public final class Radars {
                                 }
                                 a2 = (int) Math.round(a2Val * 10.0);
                                 fov2 = (int) Math.round(fov2Val * 10.0);
-                                d2 = (int) Math.round(Math.min(WARN_M, d2Val));
+                                d2 = clampFovDist(d2Val);
                             }
                         } catch (NumberFormatException ignored) {
                         }
@@ -803,7 +816,7 @@ public final class Radars {
             int[] start = scById.get(f[0].trim());
             int[] end = scById.get(f[12].trim());
             if (start == null || end == null || end == start) continue;
-            int h = start[3] < 0 ? -1 : start[3] % 360;
+            int h = sectionHeading(start[0], start[1], end[0], end[1], start[3]);
             sections.add(new int[] {start[0], start[1], end[0], end[1], start[2], h});
         }
         if (ok >= RB_MIN_RECS) {
@@ -914,10 +927,11 @@ public final class Radars {
         }
         List<int[]> out = new ArrayList<>();
         List<Float> dist = new ArrayList<>();
-        int reach = (int) Math.ceil(radius / 5000.0); // a cell is 0.05 deg, about 5.5 km north-south
+        int reachLat = Math.max(1, (int) Math.ceil(radius / 5000.0)); // a cell is 0.05 deg, about 5.5 km north-south
+        int reachLon = lonCellReach(lat, radius);
         float[] d = new float[1];
-        for (int dy = -reach; dy <= reach; dy++) {
-            for (int dx = -reach; dx <= reach; dx++) {
+        for (int dy = -reachLat; dy <= reachLat; dy++) {
+            for (int dx = -reachLon; dx <= reachLon; dx++) {
                 List<Integer> idx = g.get(cell(lat + dy * 0.05, lon + dx * 0.05));
                 if (idx == null) continue;
                 for (int i : idx) {
@@ -1001,11 +1015,12 @@ public final class Radars {
                 double maxStraight = routeMeters + tol + 100.0;
                 double lateralMax = ROUTE_LATERAL_M + 10.0;
                 double cosLat = Math.cos(Math.toRadians(lat));
-                int reach = Math.max(1, (int) Math.ceil(maxStraight / 5000.0));
+                int reachLat = Math.max(1, (int) Math.ceil(maxStraight / 5000.0));
+                int reachLon = lonCellReach(lat, maxStraight);
                 int[] bestRoute = null;
                 double bestGap = Double.MAX_VALUE;
-                for (int dy = -reach; dy <= reach; dy++) {
-                    for (int dx = -reach; dx <= reach; dx++) {
+                for (int dy = -reachLat; dy <= reachLat; dy++) {
+                    for (int dx = -reachLon; dx <= reachLon; dx++) {
                         List<Integer> idx = g.get(cell(lat + dy * 0.05, lon + dx * 0.05));
                         if (idx == null) continue;
                         for (int i : idx) {
@@ -1068,7 +1083,16 @@ public final class Radars {
 
     // region tracking
 
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile Handler mainHandler;
+
+    private static Handler main() {
+        Handler h = mainHandler;
+        if (h == null) {
+            h = new Handler(Looper.getMainLooper());
+            mainHandler = h;
+        }
+        return h;
+    }
     private static volatile Location last;
     private static int[] active;
     /** The closest the car came to the active camera (meters). */
@@ -1095,7 +1119,24 @@ public final class Radars {
     private static void listen(Context context) {
         if (listener != null) return;
         LocationManager lm = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
-        listener = new LocationListener() {
+        if (lm == null) return;
+        // One provider only: registering on gps AND fused makes the two streams interleave and
+        // `last` flip between them (caught on device: cards computed at the wrong position while
+        // a mock ran on the gps test provider). Prefer the real/mock gps provider; fall back to
+        // fused only when gps is absent.
+        String p = null;
+        java.util.List<String> all = lm.getAllProviders();
+        for (String cand : new String[]{LocationManager.GPS_PROVIDER, "fused"}) {
+            if (all != null && all.contains(cand)) {
+                p = cand;
+                break;
+            }
+        }
+        if (p == null) {
+            Log.w(TAG, "radars: no location provider");
+            return;
+        }
+        LocationListener l = new LocationListener() {
             @Override
             public void onLocationChanged(Location location) {
                 onFix(location);
@@ -1113,26 +1154,12 @@ public final class Radars {
             public void onProviderDisabled(String provider) {
             }
         };
-        // One provider only: registering on gps AND fused makes the two streams interleave and
-        // `last` flip between them (caught on device: cards computed at the wrong position while
-        // a mock ran on the gps test provider). Prefer the real/mock gps provider; fall back to
-        // fused only when gps is absent.
-        String p = null;
-        java.util.List<String> all = lm.getAllProviders();
-        for (String cand : new String[]{LocationManager.GPS_PROVIDER, "fused"}) {
-            if (all.contains(cand)) {
-                p = cand;
-                break;
-            }
-        }
-        if (p == null) {
-            Log.w(TAG, "radars: no location provider");
-            return;
-        }
         try {
-            lm.requestLocationUpdates(p, 1000, 0, listener, Looper.getMainLooper());
+            lm.requestLocationUpdates(p, 1000, 0, l, Looper.getMainLooper());
+            listener = l;
         } catch (Throwable t) {
             Log.w(TAG, "radars: no " + p + " updates: " + t);
+            listener = null;
         }
     }
 
@@ -1160,6 +1187,8 @@ public final class Radars {
 
     /** The card comes up this far from the camera, whatever its type or limit. */
     private static final int WARN_M = 1000;
+    /** Maximum configurable alert distance (matches DriveConfig.clampWarn). */
+    private static final int MAX_WARN_M = 2000;
 
     // --- stability layer (field report 2026-12-06: cards flickered on real GPS) ---
     /** Fixes worse than this never drive a card decision; the current card freezes instead. */
@@ -1198,7 +1227,10 @@ public final class Radars {
 
     private static void onFix(Location fix) {
         Location prev = last;
-        if (prev != null && fix.getTime() <= prev.getTime()) return; // two providers: keep the newest
+        if (prev != null && isStaleFix(prev.getTime(), "forsigh-estimate".equals(prev.getProvider()),
+                fix.getTime(), "forsigh-estimate".equals(fix.getProvider()))) {
+            return; // two providers: keep the newest (a real fix always overrides a tunnel estimate)
+        }
         last = fix;
         Context context = Contexts.app();
         if (context == null || !enabled(context)) return;
@@ -1277,10 +1309,11 @@ public final class Radars {
                 double lateralMax = ROUTE_LATERAL_M + Math.min(acc, 20) * 0.5;
                 double maxStraight = exitM + 100.0;
                 double cosLat = Math.cos(Math.toRadians(lat));
-                // Scan the 3x3 cells directly instead of capping at 48 nearest cameras: dense cities
+                int reachLon = lonCellReach(lat, maxStraight);
+                // Scan the surrounding cells directly instead of capping at 48 nearest cameras: dense cities
                 // easily hold >48 cameras within 1.4 km across parallel streets and opposite lanes.
                 for (int dy = -1; dy <= 1; dy++) {
-                    for (int dx = -1; dx <= 1; dx++) {
+                    for (int dx = -reachLon; dx <= reachLon; dx++) {
                         List<Integer> idx = g.get(cell(lat + dy * 0.05, lon + dx * 0.05));
                         if (idx == null) continue;
                         for (int i : idx) {
@@ -1343,8 +1376,9 @@ public final class Radars {
         }
         if (!routeMode && Float.isNaN(bearing)) return;
         boolean bestByFov = false;
+        int freeReachLon = lonCellReach(lat, warnM);
         for (int dy = -1; !routeMode && dy <= 1; dy++) {
-            for (int dx = -1; dx <= 1; dx++) {
+            for (int dx = -freeReachLon; dx <= freeReachLon; dx++) {
                 List<Integer> idx = g.get(cell(lat + dy * 0.05, lon + dx * 0.05));
                 if (idx == null) continue;
                 for (int i : idx) {
@@ -1360,7 +1394,7 @@ public final class Radars {
                     double lateral = Math.max(LATERAL_M, Math.min(60.0, d * 0.06));
                     boolean straightOk = headingOk(c, bearing)
                             && off <= CONE_DEG && d * Math.sin(Math.toRadians(off)) <= lateral;
-                    boolean fovOk = !straightOk && fovMatches(c, lat, lon, bearing, out[1]);
+                    boolean fovOk = !straightOk && fovMatches(c, lat, lon, bearing, out[1], warnM);
                     if (!straightOk && !fovOk) continue;
                     best = c;
                     bestDist = (int) d;
@@ -1454,7 +1488,7 @@ public final class Radars {
      * counting down. A real fix, newer, takes over as soon as it comes.
      */
     static void onSynthetic(final Location fix) {
-        MAIN.post(new Runnable() {
+        main().post(new Runnable() {
             @Override
             public void run() {
                 if (listener != null) onFix(fix);
@@ -1500,12 +1534,50 @@ public final class Radars {
         TRAIL[0] = fix;
     }
 
+    /** Clamps a server-precomputed FOV cone range to the maximum configurable alert distance. Pure. */
+    public static int clampFovDist(double distM) {
+        return (int) Math.round(Math.max(0.0, Math.min(MAX_WARN_M, distM)));
+    }
+
+    /**
+     * Resolves a section start camera's compass heading toward its end camera: for bidirectional
+     * cameras ({@code rawHeading >= 360}), picks whichever of the two headings aligns with start->end.
+     */
+    public static int sectionHeading(int startLatE6, int startLonE6, int endLatE6, int endLonE6, int rawHeading) {
+        if (rawHeading < 0) return -1;
+        if (rawHeading < 360) return rawHeading;
+        int h1 = rawHeading - 360;
+        int h2 = (h1 + 180) % 360;
+        double midLat = (startLatE6 + endLatE6) * 0.5e-6;
+        double dx = (endLonE6 - startLonE6) * Math.cos(Math.toRadians(midLat));
+        double dy = endLatE6 - startLatE6;
+        if (dx == 0 && dy == 0) return h1;
+        double bearing = (Math.toDegrees(Math.atan2(dx, dy)) + 360.0) % 360.0;
+        return angleBetween(h1, bearing) <= angleBetween(h2, bearing) ? h1 : h2;
+    }
+
+    /** How much older than a tunnel estimate a real fix may be and still take over (the estimate's clock runs ahead). */
+    private static final long ESTIMATE_LEAD_MS = 10_000;
+
+    /**
+     * True when {@code fix} should be dropped as older than {@code prev}. A real fix overrides a
+     * synthetic tunnel fix even a little older, but not one clearly older (a late, stale delivery).
+     */
+    public static boolean isStaleFix(long prevTime, boolean prevSynthetic, long fixTime, boolean fixSynthetic) {
+        if (prevSynthetic && !fixSynthetic) return fixTime < prevTime - ESTIMATE_LEAD_MS;
+        return fixTime <= prevTime;
+    }
+
     /**
      * Exact Radarbot precomputed FOV vision cone test ({@code kz6.seePoint} + {@code tl4.seePoint})
      * combined with user forward FOV ({@code ±60°}) and approach-direction verification so curved
      * city roads alert early while opposite carriageways and cross-streets remain silent.
      */
     static boolean fovMatches(int[] cam, double carLat, double carLon, double carBearing, double bearingToCam) {
+        return fovMatches(cam, carLat, carLon, carBearing, bearingToCam, WARN_M);
+    }
+
+    static boolean fovMatches(int[] cam, double carLat, double carLon, double carBearing, double bearingToCam, int maxDistM) {
         if (cam == null || cam.length < 13 || cam[5] < 0) return false;
         if (angleBetween(bearingToCam, carBearing) > USER_FOV_HALF_DEG) return false;
         double camLat = cam[0] / 1e6;
@@ -1513,10 +1585,11 @@ public final class Radars {
         double widthM = cam[6] > 0 ? cam[6] : 30.0;
         boolean bidirectional = cam[5] >= 360;
         int camCompass = bidirectional ? cam[5] - 360 : cam[5];
+        int cap = Math.max(200, Math.min(MAX_WARN_M, maxDistM));
         if (cam[7] >= 0 && cam[8] > 0 && cam[9] > 0) {
             double ang1 = cam[7] / 10.0;
             double fov1 = cam[8] / 10.0;
-            double dist1 = Math.min(WARN_M, cam[9]);
+            double dist1 = Math.min(cap, cam[9]);
             if (coneApproachOk(carBearing, ang1, camCompass)
                     && coneSees(camLat, camLon, widthM, ang1, fov1, dist1, carLat, carLon)) {
                 return true;
@@ -1525,7 +1598,7 @@ public final class Radars {
         if (bidirectional && cam[10] >= 0 && cam[11] > 0 && cam[12] > 0) {
             double ang2 = cam[10] / 10.0;
             double fov2 = cam[11] / 10.0;
-            double dist2 = Math.min(WARN_M, cam[12]);
+            double dist2 = Math.min(cap, cam[12]);
             int oppCompass = (camCompass + 180) % 360;
             if (coneApproachOk(carBearing, ang2, oppCompass)
                     && coneSees(camLat, camLon, widthM, ang2, fov2, dist2, carLat, carLon)) {
@@ -1593,7 +1666,7 @@ public final class Radars {
 
     // region card
 
-    private static Activity resumed;
+    private static volatile Activity resumed;
     private static Card card;
     private static ToneGenerator tone;
 
@@ -1671,7 +1744,7 @@ public final class Radars {
         if (activity == null) {
             activity = resumed = foreground(); // started after Waze's screen was already up
         }
-        if (activity == null || ownScreen(activity)) return null;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed() || ownScreen(activity)) return null;
         // the window's own frame: Waze's content view does not honour a child's size or gravity
         View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
         if (!(decor instanceof FrameLayout)) return null;
@@ -1755,6 +1828,17 @@ public final class Radars {
                         + " speedKmh=" + Math.round(speedMs * 3.6f));
                 beep();
             }
+        }
+    }
+
+    /** Thread-safe check for whether Waze has a foreground phone activity (avoids off-thread ActivityThread reflection). */
+    static boolean hasForeground() {
+        Activity a = resumed;
+        if (a != null && !a.isFinishing() && !a.isDestroyed()) return true;
+        try {
+            return io.github.forsigh.waze.extension.audioapps.drive.Drive.hasScreen();
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 

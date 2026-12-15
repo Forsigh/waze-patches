@@ -107,6 +107,28 @@ public final class ForsighSettings {
         }
     }
 
+    /** {@link #setValue} for the bytecode side, which has no Context of its own. */
+    public static void storeValue(String key, String value) {
+        try {
+            SharedPreferences current = store();
+            if (current != null) {
+                current.edit().putString("val_" + key, value).apply();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Writes one flag without a {@link Context}, for the bytecode side. */
+    public static void storeFlag(String key, boolean value) {
+        try {
+            SharedPreferences current = store();
+            if (current != null) {
+                current.edit().putBoolean(key, value).apply();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void clearValue(Context context, String key) {
         try {
             prefs(context).edit().remove("val_" + key).apply();

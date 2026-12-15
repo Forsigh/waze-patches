@@ -39,10 +39,20 @@ public final class Drive {
             return t;
         }
     });
+    private static final ExecutorService FAST_IO = Executors.newSingleThreadExecutor(new ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "ForsighDrive-ui");
+            t.setDaemon(true);
+            return t;
+        }
+    });
 
+    private static final long PAUSE_DEBOUNCE_MS = 1500;
     private static boolean started;
     private static boolean carUp;
     private static Activity resumed;
+    private static volatile Activity topActivity;
     private static LocationListener listener;
 
     /** The newest real fix, its speed (m/s) and heading. */
@@ -74,6 +84,15 @@ public final class Drive {
             IO.execute(task);
         } catch (Throwable t) {
             Log.w(TAG, "io: " + t);
+        }
+    }
+
+    /** Interactive network/geocoder lane: never waits behind large background downloads. */
+    static void fastIo(Runnable task) {
+        try {
+            FAST_IO.execute(task);
+        } catch (Throwable t) {
+            Log.w(TAG, "fastIo: " + t);
         }
     }
 
@@ -132,13 +151,23 @@ public final class Drive {
         });
     }
 
+    private static final Runnable PAUSE_STOP = new Runnable() {
+        @Override
+        public void run() {
+            if (topActivity == null && !carUp) refreshListening();
+        }
+    };
+
     private static final Application.ActivityLifecycleCallbacks LIFECYCLE = new Application.ActivityLifecycleCallbacks() {
         @Override
         public void onActivityResumed(Activity activity) {
+            MAIN.removeCallbacks(PAUSE_STOP);
+            topActivity = activity;
             if (ownScreen(activity)) return;
             resumed = activity;
             refreshListening();
-            Hud.attach(activity);
+            if (Hud.isMapActivity(activity.getClass().getName())) Hud.attach(activity);
+            else Hud.detach();
         }
 
         @Override
@@ -148,7 +177,11 @@ public final class Drive {
                 Routes.dismiss();
                 Stats.flush();
                 resumed = null;
-                refreshListening();
+            }
+            if (topActivity == activity) {
+                topActivity = null;
+                MAIN.removeCallbacks(PAUSE_STOP);
+                MAIN.postDelayed(PAUSE_STOP, PAUSE_DEBOUNCE_MS);
             }
         }
 
@@ -172,6 +205,12 @@ public final class Drive {
         public void onActivityDestroyed(Activity a) {
         }
     };
+
+    /** Thread-safe check for whether a Waze phone activity is currently in the foreground. */
+    public static boolean hasScreen() {
+        Activity a = topActivity;
+        return a != null && !a.isFinishing() && !a.isDestroyed();
+    }
 
     static boolean ownScreen(Activity activity) {
         return activity.getClass().getName().startsWith("io.github.forsigh.");
@@ -199,7 +238,9 @@ public final class Drive {
                     Fuel.configChanged();
                 }
                 if (!DriveConfig.on(DriveConfig.SECTION)) Hud.clear("section");
-                if (!DriveConfig.on(DriveConfig.LONG_TRIP)) Hud.clear("trip");
+                if (DriveConfig.LONG_TRIP.equals(key) || DriveConfig.LONG_TRIP_MIN_KM.equals(key)) {
+                    LongTrip.configChanged(route);
+                }
                 if (DriveConfig.TUNNEL.equals(key)) {
                     Tunnel.stop();
                     Context context = app();
@@ -212,7 +253,7 @@ public final class Drive {
     private static void refreshListening() {
         Context context = app();
         if (context == null) return;
-        boolean active = resumed != null || carUp;
+        boolean active = topActivity != null || carUp;
         Convoy.onActive(active);
         boolean want = active && DriveConfig.anyLive();
         if (want) listen(context);
@@ -316,7 +357,9 @@ public final class Drive {
         RouteTracker.Fit me = null;
         if (r != null && r.size() >= 2) {
             double acc = f.hasAccuracy() ? f.getAccuracy() : 10;
-            me = RouteTracker.locateReadOnly(r, f.getLatitude(), f.getLongitude(), b, Math.max(40, Math.min(70, acc * 2.5)));
+            double maxLat = Math.max(40, Math.min(70, acc * 2.5));
+            me = est ? RouteTracker.locateReadOnly(r, f.getLatitude(), f.getLongitude(), b, maxLat)
+                    : RouteTracker.locate(r, f.getLatitude(), f.getLongitude(), b, maxLat);
             if (me == null && mv && !est && ++offRouteFixes >= 90) {
                 offRouteFixes = 0;
                 log("route: left for 90 fixes, considered finished");

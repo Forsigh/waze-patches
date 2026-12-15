@@ -607,7 +607,7 @@ public final class ForsighSettingsActivity extends Activity {
                         @Override
                         public void run() {
                             collectingLogs = false;
-                            if (!isFinishing()) {
+                            if (!isFinishing() && !isDestroyed()) {
                                 android.widget.Toast.makeText(ForsighSettingsActivity.this,
                                         Tr.t("Could not collect the log"),
                                         android.widget.Toast.LENGTH_SHORT).show();
@@ -621,7 +621,7 @@ public final class ForsighSettingsActivity extends Activity {
                     @Override
                     public void run() {
                         collectingLogs = false;
-                        if (isFinishing()) return;
+                        if (isFinishing() || isDestroyed()) return;
                         android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(
                                 ForsighSettingsActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
                         b.setTitle(Tr.t("Logs"));

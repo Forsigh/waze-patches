@@ -39,7 +39,7 @@ public final class StopsActivity extends DriveScreen {
 
     @Override
     protected void build() {
-        live = Stops.guiding();
+        live = Stops.isLiveMode(Stops.guiding(), Stops.navigating());
         stops.clear();
         stops.addAll(live ? Stops.queue() : Stops.plan());
         if (live) buildLive();
@@ -69,7 +69,10 @@ public final class StopsActivity extends DriveScreen {
                     Stops.Stop from = Stops.current();
                     double la = from != null && !Double.isNaN(from.lat) ? from.lat : f != null ? f.getLatitude() : stops.get(0).lat;
                     double lo = from != null && !Double.isNaN(from.lon) ? from.lon : f != null ? f.getLongitude() : stops.get(0).lon;
-                    store(Stops.optimise(stops, la, lo, false));
+                    double[] dest = Stops.destination();
+                    store(dest != null
+                            ? Stops.optimiseWithDestination(stops, la, lo, dest[0], dest[1])
+                            : Stops.optimise(stops, la, lo, false));
                     rebuild();
                 }
             });
@@ -212,9 +215,9 @@ public final class StopsActivity extends DriveScreen {
     private void search() {
         final EditText input = new EditText(this);
         input.setSingleLine(true);
-        new AlertDialog.Builder(this, dialogTheme())
+        AlertDialog dlg = new AlertDialog.Builder(this, dialogTheme())
                 .setTitle(T.t("Add a stop"))
-                .setView(input)
+                .setView(DriveUi.wrapInput(this, input, palette.night))
                 .setPositiveButton(T.t("Search"), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
@@ -223,6 +226,7 @@ public final class StopsActivity extends DriveScreen {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+        DriveUi.styleDialog(this, dlg, palette.night);
     }
 
     private void find(final String query) {
@@ -237,20 +241,25 @@ public final class StopsActivity extends DriveScreen {
             return;
         }
         final Geocoder geo = new Geocoder(this, T.locale());
-        Drive.io(new Runnable() {
+        Drive.fastIo(new Runnable() {
             @Override
             public void run() {
                 List<Address> found = null;
-                try {
-                    Location f = Drive.fix;
-                    if (f != null) {
+                Location f = Drive.fix;
+                if (f != null) {
+                    try {
                         // near the car first: a street name exists in many towns
-                        found = geo.getFromLocationName(query, 5, f.getLatitude() - 1.5, f.getLongitude() - 2,
-                                f.getLatitude() + 1.5, f.getLongitude() + 2);
+                        double[] box = clampBox(f.getLatitude(), f.getLongitude());
+                        found = geo.getFromLocationName(query, 5, box[0], box[1], box[2], box[3]);
+                    } catch (Throwable ignored) {
                     }
-                    if (found == null || found.isEmpty()) found = geo.getFromLocationName(query, 5);
-                } catch (Throwable t) {
-                    Drive.log("stops: search failed " + t.getClass().getSimpleName());
+                }
+                if (found == null || found.isEmpty()) {
+                    try {
+                        found = geo.getFromLocationName(query, 5);
+                    } catch (Throwable t) {
+                        Drive.log("stops: search failed " + t.getClass().getSimpleName());
+                    }
                 }
                 final List<Address> result = found;
                 runOnUiThread(new Runnable() {
@@ -267,12 +276,16 @@ public final class StopsActivity extends DriveScreen {
         if (isFinishing() || isDestroyed()) return;
         try {
             if (result == null || result.isEmpty()) {
-                new AlertDialog.Builder(this, dialogTheme()).setMessage(T.t("Nothing found.")).setPositiveButton(android.R.string.ok, null).show();
+                AlertDialog dlg = new AlertDialog.Builder(this, dialogTheme())
+                        .setMessage(T.t("Nothing found."))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
+                DriveUi.styleDialog(this, dlg, palette.night);
                 return;
             }
             final String[] labels = new String[result.size()];
             for (int i = 0; i < labels.length; i++) labels[i] = label(result.get(i), query);
-            new AlertDialog.Builder(this, dialogTheme())
+            AlertDialog dlg = new AlertDialog.Builder(this, dialogTheme())
                     .setTitle(query)
                     .setItems(labels, new DialogInterface.OnClickListener() {
                         @Override
@@ -282,12 +295,13 @@ public final class StopsActivity extends DriveScreen {
                         }
                     })
                     .show();
+            DriveUi.styleDialog(this, dlg, palette.night);
         } catch (Throwable ignored) {
         }
     }
 
     private void add(Stops.Stop s) {
-        if (live) {
+        if (live && Stops.navigating()) {
             Stops.addStop(s, false);
         } else {
             List<Stops.Stop> l = new ArrayList<>(stops);
@@ -295,6 +309,16 @@ public final class StopsActivity extends DriveScreen {
             store(l);
         }
         rebuild();
+    }
+
+    /** Clamps a ±1.5°×±2° Geocoder search box around (lat, lon) into valid WGS84 bounds. Pure. */
+    static double[] clampBox(double lat, double lon) {
+        return new double[] {
+                Math.max(-90.0, lat - 1.5),
+                Math.max(-180.0, lon - 2.0),
+                Math.min(90.0, lat + 1.5),
+                Math.min(180.0, lon + 2.0)
+        };
     }
 
     private static String label(Address a, String fallback) {

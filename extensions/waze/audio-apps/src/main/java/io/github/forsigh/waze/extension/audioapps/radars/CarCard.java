@@ -35,7 +35,8 @@ public final class CarCard {
     /** At most one alert update this often, unless the text changed. */
     private static final long MIN_UPDATE_MS = 1_000L;
 
-    private static Session session;
+    private static volatile Session session;
+    private static final ThreadLocal<Integer> PENDING_DISPLAY_TYPE = new ThreadLocal<>();
     private static boolean shown;
     private static String shownText;
     private static long shownAt;
@@ -53,8 +54,30 @@ public final class CarCard {
     private CarCard() {
     }
 
+    /** True when the Android Auto display type is the main head unit (not an instrument cluster). Pure. */
+    public static boolean isMainDisplay(int displayType) {
+        return displayType == 0; // SessionInfo.DISPLAY_TYPE_MAIN
+    }
+
+    /** Hook: entry of {@code WazeCarAppService.onCreateSession(SessionInfo)}. */
+    public static void onSessionInfo(Object sessionInfo) {
+        try {
+            if (sessionInfo == null) {
+                PENDING_DISPLAY_TYPE.remove();
+                return;
+            }
+            Object dt = sessionInfo.getClass().getMethod("getDisplayType").invoke(sessionInfo);
+            if (dt instanceof Number) PENDING_DISPLAY_TYPE.set(((Number) dt).intValue());
+        } catch (Throwable ignored) {
+            PENDING_DISPLAY_TYPE.remove();
+        }
+    }
+
     /** Hook: Waze created its car session. Starts the camera feed and its location without the phone screen. */
     public static void attach(Object created) {
+        Integer displayType = PENDING_DISPLAY_TYPE.get();
+        PENDING_DISPLAY_TYPE.remove();
+        if (displayType != null && !isMainDisplay(displayType)) return;
         if (!(created instanceof Session)) return;
         Session s = (Session) created;
         if (session == s) return; // both onCreateSession overloads may hand over the same session
@@ -117,6 +140,16 @@ public final class CarCard {
         return s != null && s.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.CREATED);
     }
 
+    /** True when {@code alert} is our own radar card or driving-assistant notice (never blocked as a Waze duplicate). */
+    public static boolean isOwnAlert(Object alert) {
+        return alert instanceof Alert && isOwnAlertId(((Alert) alert).getId());
+    }
+
+    /** Pure ID check for unit tests and {@link #isOwnAlert}. */
+    public static boolean isOwnAlertId(int id) {
+        return id == ALERT_ID || id == io.github.forsigh.waze.extension.audioapps.drive.CarNotice.ALERT_ID;
+    }
+
     /**
      * Hook: an alert is about to show on the car screen (ours or Waze's); returns the alert to show.
      * The car shows one alert at a time and Waze's go first, so while a camera is ahead its line is
@@ -126,7 +159,7 @@ public final class CarCard {
         if (!(alert instanceof Alert)) return alert;
         Alert a = (Alert) alert;
         // ours: the radar card, or a driving-assistant notice (never taken for one of Waze's alerts)
-        if (a.getId() == ALERT_ID || a.getId() == io.github.forsigh.waze.extension.audioapps.drive.CarNotice.ALERT_ID) {
+        if (isOwnAlertId(a.getId())) {
             return alert;
         }
         if (a != wazeAlert) { // a re-show of the same alert is our own refresh: keep Waze's timing

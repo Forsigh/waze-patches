@@ -38,15 +38,27 @@ final class DriveUi {
     }
 
     static int accent(Context c) {
-        return isNight(c) ? WAZE_BLUE_NIGHT : WAZE_BLUE;
+        return accent(isNight(c));
+    }
+
+    static int accent(boolean night) {
+        return night ? WAZE_BLUE_NIGHT : WAZE_BLUE;
     }
 
     static int textPrimary(Context c) {
-        return isNight(c) ? 0xFFF2F4F8 : 0xFF1A1C1E;
+        return textPrimary(isNight(c));
+    }
+
+    static int textPrimary(boolean night) {
+        return night ? 0xFFF2F4F8 : 0xFF1A1C1E;
     }
 
     static int textMuted(Context c) {
-        return isNight(c) ? 0xFFAEB4BE : 0xFF5F6368;
+        return textMuted(isNight(c));
+    }
+
+    static int textMuted(boolean night) {
+        return night ? 0xFFAEB4BE : 0xFF5F6368;
     }
 
     static int dp(Context c, float v) {
@@ -74,7 +86,10 @@ final class DriveUi {
 
     /** Wraps an EditText with clean Waze-style padding and rounded outline inside an AlertDialog. */
     static LinearLayout wrapInput(Activity a, EditText input) {
-        boolean night = isNight(a);
+        return wrapInput(a, input, isNight(a));
+    }
+
+    static LinearLayout wrapInput(Activity a, EditText input, boolean night) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(a, 20), dp(a, 10), dp(a, 20), dp(a, 4));
@@ -83,8 +98,8 @@ final class DriveUi {
         bg.setColor(night ? 0xFF252830 : 0xFFF1F3F6);
         bg.setStroke(dp(a, 1), night ? 0xFF3E4452 : 0xFFD0D5DD);
         input.setBackground(bg);
-        input.setTextColor(textPrimary(a));
-        input.setHintTextColor(textMuted(a));
+        input.setTextColor(textPrimary(night));
+        input.setHintTextColor(textMuted(night));
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         int p = dp(a, 12);
         input.setPadding(p, dp(a, 10), p, dp(a, 10));
@@ -95,8 +110,11 @@ final class DriveUi {
 
     /** Ensures dialog action buttons are always high-contrast in both dark and light themes. */
     static void styleDialog(Context c, AlertDialog dlg) {
+        styleDialog(c, dlg, isNight(c));
+    }
+
+    static void styleDialog(Context c, AlertDialog dlg, boolean night) {
         if (dlg == null) return;
-        boolean night = isNight(c);
         Button pos = dlg.getButton(DialogInterface.BUTTON_POSITIVE);
         if (pos != null) {
             pos.setTextColor(night ? WAZE_BLUE_NIGHT : WAZE_BLUE);
@@ -117,6 +135,10 @@ final class DriveUi {
     }
 
     static int cardSurface(Context c) {
-        return isNight(c) ? 0xFF22262E : 0xFFF2F5F8;
+        return cardSurface(isNight(c));
+    }
+
+    static int cardSurface(boolean night) {
+        return night ? 0xFF22262E : 0xFFF2F5F8;
     }
 }

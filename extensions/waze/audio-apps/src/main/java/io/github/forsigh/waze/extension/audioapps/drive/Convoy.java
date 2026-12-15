@@ -63,12 +63,14 @@ final class Convoy {
     private static volatile boolean wanted;
     private static volatile boolean active = true;
     private static volatile int gen;
+    private static volatile boolean connecting;
     private static long sentAt;
-    private static long pingAt;
+    private static volatile long pingAt;
     private static long labelsAt;
-    private static int brokerIndex;
-    private static long retryAt;
-    private static int failures;
+    private static String lastLabelsSig = "";
+    private static volatile int brokerIndex;
+    private static volatile long retryAt;
+    private static volatile int failures;
 
     private Convoy() {
     }
@@ -80,6 +82,7 @@ final class Convoy {
         synchronized (FRIENDS) {
             FRIENDS.clear();
         }
+        lastLabelsSig = "";
         RadarApi.mapLabels("convoy", null);
         Hud.clear("convoy");
         retryAt = 0;
@@ -103,7 +106,7 @@ final class Convoy {
         wanted = true;
         long now = Drive.now();
         if (out == null) {
-            if (now >= retryAt) connect(code);
+            if (!connecting && now >= retryAt) connect(code);
             return;
         }
         long every = sp > 2 ? SEND_MS : STILL_SEND_MS;
@@ -162,9 +165,29 @@ final class Convoy {
                 }
             }
         }
-        RadarApi.mapLabels("convoy", labels);
+        String sig = labelsSignature(labels);
+        if (!sig.equals(lastLabelsSig)) {
+            lastLabelsSig = sig;
+            RadarApi.mapLabels("convoy", labels);
+        }
         if (line.length() > 0) Hud.set("convoy", T.t("Convoy") + ": " + line, Hud.BLUE, 10, 6000);
         else Hud.clear("convoy");
+    }
+
+    /** True when coordinates are finite, within WGS84 bounds, and not Null Island (0, 0). Pure. */
+    static boolean validCoord(double la, double lo) {
+        return !Double.isNaN(la) && !Double.isNaN(lo) && !Double.isInfinite(la) && !Double.isInfinite(lo)
+                && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (la != 0 || lo != 0);
+    }
+
+    /** Stable fingerprint of convoy map labels so map icons only rebuild when a friend moves. Pure. */
+    static String labelsSignature(List<Object[]> labels) {
+        if (labels == null || labels.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Object[] l : labels) {
+            sb.append(l[0]).append(',').append(l[1]).append(',').append(l[3]).append(';');
+        }
+        return sb.toString();
     }
 
     private static String name() {
@@ -216,51 +239,58 @@ final class Convoy {
     // region MQTT 3.1.1 (QoS 0 only)
 
     private static void connect(final String code) {
-        retryAt = Drive.now() + Math.min(120_000, 5000L << Math.min(5, failures));
+        if (connecting) return;
+        connecting = true;
         final String host = BROKERS[brokerIndex % BROKERS.length];
         final int myGen = gen;
         Drive.io(new Runnable() {
             @Override
             public void run() {
-                if (out != null || !wanted || !active || gen != myGen) return;
-                Socket s = null;
                 try {
-                    String[] d = derive(code);
-                    key = keyFor(d[1]);
-                    topic = d[0];
-                    s = new Socket();
-                    s.connect(new InetSocketAddress(host, PORT), 8000);
-                    s.setSoTimeout(8000);
-                    OutputStream o = s.getOutputStream();
-                    o.write(connectPacket("fwz" + ME));
-                    o.flush();
-                    DataInputStream in = new DataInputStream(s.getInputStream());
-                    int type = in.readUnsignedByte();
-                    int len = readLength(in);
-                    if (len < 0 || len > 65_536) throw new IOException("bad length " + len);
-                    byte[] body = new byte[len];
-                    in.readFully(body);
-                    if (type != 0x20 || len < 2 || body[1] != 0) throw new IOException("refused " + (len >= 2 ? body[1] : -1));
-                    o.write(subscribePacket(topic));
-                    o.flush();
-                    s.setSoTimeout((KEEPALIVE_S + 30) * 1000);
-                    synchronized (Convoy.class) {
-                        if (!wanted || !active || gen != myGen) {
-                            closeQuietly(s);
-                            return;
+                    if (out != null || !wanted || !active || gen != myGen) return;
+                    Socket s = null;
+                    try {
+                        String[] d = derive(code);
+                        key = keyFor(d[1]);
+                        topic = d[0];
+                        s = new Socket();
+                        s.connect(new InetSocketAddress(host, PORT), 8000);
+                        s.setSoTimeout(8000);
+                        OutputStream o = s.getOutputStream();
+                        o.write(connectPacket("fwz" + ME));
+                        o.flush();
+                        DataInputStream in = new DataInputStream(s.getInputStream());
+                        int type = in.readUnsignedByte();
+                        int len = readLength(in);
+                        if (len < 0 || len > 65_536) throw new IOException("bad length " + len);
+                        byte[] body = new byte[len];
+                        in.readFully(body);
+                        if (type != 0x20 || len < 2 || body[1] != 0) throw new IOException("refused " + (len >= 2 ? body[1] : -1));
+                        o.write(subscribePacket(topic));
+                        o.flush();
+                        s.setSoTimeout((KEEPALIVE_S + 30) * 1000);
+                        synchronized (Convoy.class) {
+                            if (!wanted || !active || gen != myGen) {
+                                closeQuietly(s);
+                                return;
+                            }
+                            socket = s;
+                            out = o;
                         }
-                        socket = s;
-                        out = o;
+                        failures = 0;
+                        retryAt = 0;
+                        pingAt = Drive.now();
+                        Drive.log("convoy: connected (" + host + ")");
+                        startReader(in, s);
+                    } catch (Throwable t) {
+                        closeQuietly(s);
+                        failures++;
+                        brokerIndex++;
+                        retryAt = Drive.now() + Math.min(120_000, 5000L << Math.min(5, failures - 1));
+                        Drive.log("convoy: " + host + " failed: " + t.getClass().getSimpleName());
                     }
-                    failures = 0;
-                    pingAt = Drive.now();
-                    Drive.log("convoy: connected (" + host + ")");
-                    startReader(in, s);
-                } catch (Throwable t) {
-                    closeQuietly(s);
-                    failures++;
-                    brokerIndex++;
-                    Drive.log("convoy: " + host + " failed: " + t.getClass().getSimpleName());
+                } finally {
+                    connecting = false;
                 }
             }
         });
@@ -304,6 +334,9 @@ final class Convoy {
             if (id.isEmpty() || ME.equals(id)) return;
             long age = System.currentTimeMillis() / 1000 - o.optLong("t");
             if (Math.abs(age) > 300) return; // a replay or a wrong clock
+            double la = o.optDouble("la");
+            double lo = o.optDouble("lo");
+            if (!validCoord(la, lo)) return;
             boolean fresh;
             Friend f;
             synchronized (FRIENDS) {
@@ -314,8 +347,8 @@ final class Convoy {
                     FRIENDS.put(id, f);
                 }
                 f.name = o.optString("n", "?");
-                f.lat = o.optDouble("la");
-                f.lon = o.optDouble("lo");
+                f.lat = la;
+                f.lon = lo;
                 f.kmh = o.optInt("s");
                 f.seenAt = Drive.now();
             }

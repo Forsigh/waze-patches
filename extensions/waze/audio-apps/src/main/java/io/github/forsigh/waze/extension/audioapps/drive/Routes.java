@@ -59,6 +59,8 @@ public final class Routes {
         double twist; // heading change per km, degrees
         boolean hasToll;
         int role; // 1 = Fastest, 2 = Economic, 3 = Pleasure, 0 = other
+        // alternatives offered during a drive: the route being driven is not in the list, so no rank
+        boolean duringDrive;
         int checks; // likely mobile police checks (Waze police alert with no fixed camera nearby)
         int radars; // fixed speed cameras along this alternative
         int jamsCount;
@@ -90,7 +92,18 @@ public final class Routes {
         try {
             if (proto == null) return routes;
             Object list = call(proto, "getAlternativeResponseList");
-            if (!(list instanceof List)) return routes;
+            if (!(list instanceof List) || ((List<?>) list).isEmpty()) {
+                // Responses built from the native routing call (the trip overview) carry an empty
+                // list: each route (ax) keeps its own alternative proto, returned by ax.B().
+                List<Object> own = new ArrayList<>();
+                if (routes != null) {
+                    for (Object rx : routes) {
+                        Object ss = call(rx, "B");
+                        if (ss != null) own.add(ss);
+                    }
+                }
+                list = own;
+            }
 
             // Index decoded geometry from Waze's Route objects (ax) by altId
             HashMap<Long, List<?>> geomByAlt = new HashMap<>();
@@ -109,14 +122,30 @@ public final class Routes {
             }
 
             final List<Alt> alts = new ArrayList<>();
+            // During a drive Waze lists only the other routes: "fastest" among them would be wrong.
+            boolean duringDrive = Stops.navigating();
+            boolean filterTopLevel = routes != null && !routeObjByAlt.isEmpty();
             for (Object ss : (List<?>) list) {
-                Alt a = read(ss, geomByAlt);
-                if (a != null) alts.add(a);
+                if (filterTopLevel) {
+                    long aid = asLong(call(ss, "getAltId"), Long.MIN_VALUE);
+                    if (aid != Long.MIN_VALUE && !routeObjByAlt.containsKey(aid)) continue;
+                }
+                Alt a = read(ss, geomByAlt, routeObjByAlt);
+                if (a != null) {
+                    a.duringDrive = duringDrive;
+                    alts.add(a);
+                }
             }
-            if (alts.isEmpty()) return routes;
+            if (alts.isEmpty()) {
+                Drive.log("routes: none readable of " + ((List<?>) list).size() + " alternatives, "
+                        + (routes == null ? 0 : routes.size()) + " routes, ids " + routeObjByAlt.keySet()
+                        + (((List<?>) list).isEmpty() ? "" : " first " + describe(((List<?>) list).get(0))));
+                return routes;
+            }
 
+            boolean routesOn = DriveConfig.on(DriveConfig.ROUTES);
             int avoid = DriveConfig.num(DriveConfig.AVOID_CHECKS);
-            final List<Alt> ordered = orderAndLabel(alts, avoid);
+            final List<Alt> ordered = orderAndLabel(alts, routesOn, avoid);
             last = ordered;
             synchronized (byUuid) {
                 if (byUuid.size() > 30) byUuid.clear();
@@ -125,32 +154,8 @@ public final class Routes {
                 }
             }
 
-            Drive.MAIN.post(new Runnable() {
-                @Override
-                public void run() {
-                    Drive.guard("routes", new Runnable() {
-                        @Override
-                        public void run() {
-                            Events.onRoutes(ordered);
-                            StringBuilder log = new StringBuilder("routes:");
-                            for (Alt a : ordered) {
-                                log.append(String.format(Locale.ROOT,
-                                        " [#%d id=%d %s %ds %dm jam=%ds toll=%.2f fuel=%.2f(%.1fL/100) co2=%dg twist=%.0f chk=%d rad=%d %s]",
-                                        a.role, a.id, a.name, a.seconds, a.meters, a.jamSeconds,
-                                        a.toll, a.fuel, a.effectiveL100, a.co2Grams, a.twist,
-                                        a.checks, a.radars, a.tags));
-                            }
-                            Drive.log(log.toString());
-                            if (Drive.carUp() && ordered.size() >= 2
-                                    && (DriveConfig.on(DriveConfig.ROUTES) || DriveConfig.num(DriveConfig.AVOID_CHECKS) > 0)) {
-                                CarNotice.show(T.f("%1$d routes compared", ordered.size()), line(ordered.get(0), true), 8000);
-                            }
-                        }
-                    });
-                }
-            });
-
-            if (DriveConfig.on(DriveConfig.ROUTES) && routes != null && routes.size() >= 2 && ordered.size() >= 2) {
+            List<?> shown = routes;
+            if (routesOn && !duringDrive && routes != null && routes.size() >= 2 && ordered.size() >= 2) {
                 List<Object> reordered = new ArrayList<>(routes.size());
                 java.util.HashSet<Long> added = new java.util.HashSet<>();
                 for (Alt a : ordered) {
@@ -161,8 +166,43 @@ public final class Routes {
                     long aid = asLong(call(rx, "a"), Long.MIN_VALUE);
                     if (!added.contains(aid)) reordered.add(rx);
                 }
-                if (reordered.size() == routes.size()) return reordered;
+                if (reordered.size() == routes.size()) shown = reordered;
             }
+            // the car notice describes Waze's first card as it will show (our order only when applied)
+            long firstShownId = shown != null && !shown.isEmpty() ? asLong(call(shown.get(0), "a"), Long.MIN_VALUE) : Long.MIN_VALUE;
+            final Alt first = wazeFirst(ordered, firstShownId);
+
+            Drive.MAIN.post(new Runnable() {
+                @Override
+                public void run() {
+                    Drive.guard("routes", new Runnable() {
+                        @Override
+                        public void run() {
+                            Events.onRoutes(ordered);
+                            StringBuilder log = new StringBuilder("routes:");
+                            String noticeLine = null;
+                            synchronized (LOCK) {
+                                for (Alt a : ordered) {
+                                    log.append(String.format(Locale.ROOT,
+                                            " [#%d id=%d %s %ds %dm jam=%ds toll=%.2f fuel=%.2f(%.1fL/100) co2=%dg twist=%.0f chk=%d rad=%d %s]",
+                                            a.role, a.id, a.name, a.seconds, a.meters, a.jamSeconds,
+                                            a.toll, a.fuel, a.effectiveL100, a.co2Grams, a.twist,
+                                            a.checks, a.radars, a.tags));
+                                }
+                                if (Drive.carUp() && ordered.size() >= 2
+                                        && (DriveConfig.on(DriveConfig.ROUTES) || DriveConfig.num(DriveConfig.AVOID_CHECKS) > 0)) {
+                                    noticeLine = line(first, true);
+                                }
+                            }
+                            Drive.log(log.toString());
+                            if (noticeLine != null) {
+                                CarNotice.show(T.f("%1$d routes compared", ordered.size()), noticeLine, 8000);
+                            }
+                        }
+                    });
+                }
+            });
+            if (shown != routes) return shown;
         } catch (Throwable t) {
             Drive.log("routes: " + t);
         }
@@ -188,36 +228,53 @@ public final class Routes {
             if (!routesOn && avoid <= 0) return orig;
             List<Alt> alts = last;
             if (alts.isEmpty()) return orig;
+            List<String> existingLabels = new ArrayList<>();
+            if (orig != null) {
+                for (Object b : orig) {
+                    Object lbl = call(b, "a");
+                    String s = lbl instanceof String ? (String) lbl : (b == null ? "" : String.valueOf(b));
+                    if (!s.isEmpty()) existingLabels.add(s);
+                }
+            }
             List<Object> extra = new ArrayList<>();
             Alt match;
             synchronized (LOCK) {
-                refreshFuelAndLabels(alts, avoid);
+                refreshFuelAndLabels(alts, routesOn, avoid);
                 match = matchByUuidOrVia(uuid, via, alts);
                 if (match == null) {
                     Drive.log("routes badges: no match for uuid=" + uuid + " via=" + via);
                     return orig;
                 }
-                if (routesOn && !match.tags.isEmpty()) {
-                    Object b = newComposeBadge(join(match.tags));
-                    if (b != null) extra.add(b);
+                if (!alts.contains(match)) {
+                    refreshFuelAndLabels(java.util.Collections.singletonList(match), routesOn, avoid);
+                }
+                if (!match.tags.isEmpty()) {
+                    String tagLbl = join(match.tags);
+                    if (!badgeAlreadyShown(tagLbl, via, existingLabels)) {
+                        Object b = newComposeBadge(tagLbl);
+                        if (b != null) extra.add(b);
+                    }
                 }
                 if (routesOn) {
                     String costChip = costSummaryChip(match);
-                    if (!costChip.isEmpty()) {
+                    if (!costChip.isEmpty() && !badgeAlreadyShown(costChip, via, existingLabels)) {
                         Object b = newComposeBadge(costChip);
                         if (b != null) extra.add(b);
                     }
                     String incChip = incidentsChip(match);
-                    if (!incChip.isEmpty()) {
+                    if (!incChip.isEmpty() && !badgeAlreadyShown(incChip, via, existingLabels)) {
                         Object b = newComposeBadge(incChip);
                         if (b != null) extra.add(b);
                     }
                 }
                 if (avoid > 0 || (DriveConfig.on(DriveConfig.POLICE_CHECK) && match.checks > 0)) {
-                    String chk = match.checks == 0 ? T.t("No checks") : T.f("%1$d checks", match.checks);
-                    if (avoid == 2) chk += " · " + T.f("%1$d radars", match.radars);
-                    Object b = newComposeBadge(chk);
-                    if (b != null) extra.add(b);
+                    String chk = match.checks == 0 ? T.t("No checks") : T.n(match.checks, "1 check", "%1$d checks");
+                    if (avoid == 2) chk += " · " + T.n(match.radars, "1 radar", "%1$d radars");
+                    if (!match.tags.contains(chk) && !(match.checks == 0 && checksTagged(match.tags))
+                            && !badgeAlreadyShown(chk, via, existingLabels)) {
+                        Object b = newComposeBadge(chk);
+                        if (b != null) extra.add(b);
+                    }
                 }
             }
             Drive.log("routes badges: #" + match.role + " via=" + via + " added=" + extra.size());
@@ -249,8 +306,23 @@ public final class Routes {
             for (Alt a : alts) {
                 if (v.equalsIgnoreCase(a.name)) return a;
             }
+            for (Alt a : alts) {
+                if (a.name != null && a.name.length() >= 3 && v.contains(a.name)) return a;
+            }
         }
         return null;
+    }
+
+    /** True when a badge text is already present in existing badges (bc.copy) or AA-decorated via. Pure. */
+    static boolean badgeAlreadyShown(String label, String via, List<String> existingLabels) {
+        if (label == null || label.isEmpty()) return true;
+        if (via != null && via.contains(label)) return true;
+        if (existingLabels != null) {
+            for (String e : existingLabels) {
+                if (label.equals(e)) return true;
+            }
+        }
+        return false;
     }
 
     private static Object newComposeBadge(String label) {
@@ -290,12 +362,28 @@ public final class Routes {
         StringBuilder sb = new StringBuilder();
         long jamMin = Math.round(a.jamSeconds / 60.0);
         if (jamMin >= 2) appendDot(sb, T.f("%1$d min jam", (int) jamMin));
-        if (a.roadworks > 0) appendDot(sb, T.f("%1$d roadworks", a.roadworks));
-        if (a.accidents > 0) appendDot(sb, T.f("%1$d accidents", a.accidents));
-        if (a.closures > 0) appendDot(sb, T.f("%1$d closures", a.closures));
-        if (a.hazards > 0) appendDot(sb, T.f("%1$d hazards", a.hazards));
-        if (sb.length() == 0) return T.t("Clear · no incidents");
+        if (a.roadworks > 0) appendDot(sb, T.n(a.roadworks, "1 roadwork", "%1$d roadworks"));
+        if (a.accidents > 0) appendDot(sb, T.n(a.accidents, "1 accident", "%1$d accidents"));
+        if (a.closures > 0) appendDot(sb, T.n(a.closures, "1 closure", "%1$d closures"));
+        if (a.hazards > 0) appendDot(sb, T.n(a.hazards, "1 hazard", "%1$d hazards"));
+        if (sb.length() == 0) return T.t("No incidents");
         return sb.toString();
+    }
+
+    private static final ThreadLocal<Object> PENDING_DESC_ROUTE = new ThreadLocal<>();
+    /** Last logged AA description per route role: Waze asks for it many times a second. */
+    private static final java.util.Map<Integer, String> LOGGED_DESC = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Hook: entry of {@code com.waze.modules.routing.ax.p()} before its lone register is overwritten. */
+    public static void beginDescription(Object routeObj) {
+        PENDING_DESC_ROUTE.set(routeObj);
+    }
+
+    /** Hook: return of {@code com.waze.modules.routing.ax.p()}. Pops the captured route and decorates. */
+    public static String finishDescription(String orig) {
+        Object routeObj = PENDING_DESC_ROUTE.get();
+        PENDING_DESC_ROUTE.remove();
+        return decorateDescription(routeObj, orig);
     }
 
     /**
@@ -316,7 +404,7 @@ public final class Routes {
             String out;
             int role;
             synchronized (LOCK) {
-                refreshFuelAndLabels(alts, avoid);
+                refreshFuelAndLabels(alts, routesOn, avoid);
                 Alt match = null;
                 for (Alt a : alts) {
                     if (a.id == id) {
@@ -331,14 +419,14 @@ public final class Routes {
                 role = match.role;
                 out = formatVia(match, orig, routesOn, avoid);
             }
-            Drive.log("aa route desc: #" + role + " -> " + out);
+            if (!out.equals(LOGGED_DESC.put(role, out))) Drive.log("aa route desc: #" + role + " -> " + out);
             return out;
         } catch (Throwable t) {
             return orig;
         }
     }
 
-    private static void refreshFuelAndLabels(List<Alt> alts, int avoid) {
+    private static void refreshFuelAndLabels(List<Alt> alts, boolean routesOn, int avoid) {
         double price1 = Fuel.pricePerLitre();
         double l100 = DriveConfig.num(DriveConfig.FUEL_L100) / 10.0;
         for (Alt a : alts) {
@@ -346,10 +434,10 @@ public final class Routes {
         }
         // The roles stay as ordered: Waze's cards are already in that order, so a new rank number here
         // would no longer match the card's place. A #2 that turns out dearer just loses its tag.
-        labelInPlace(alts, avoid);
+        labelInPlace(alts, routesOn, avoid);
     }
 
-    private static String formatVia(Alt match, String orig, boolean routesOn, int avoid) {
+    static String formatVia(Alt match, String orig, boolean routesOn, int avoid) {
         StringBuilder extra = new StringBuilder();
         if (!match.tags.isEmpty()) extra.append(join(match.tags));
         String details = cardDetails(match, routesOn, avoid);
@@ -385,7 +473,7 @@ public final class Routes {
             List<String> tagsCopy;
             String details;
             synchronized (LOCK) {
-                refreshFuelAndLabels(alts, avoid);
+                refreshFuelAndLabels(alts, routesOn, avoid);
                 Alt match = null;
                 for (Alt a : alts) {
                     if (a.id == id) {
@@ -478,10 +566,10 @@ public final class Routes {
             if (!inc.isEmpty()) appendDot(sb, inc);
         }
         if (avoid > 0 || (DriveConfig.on(DriveConfig.POLICE_CHECK) && a.checks > 0)) {
-            appendDot(sb, T.f("%1$d checks", a.checks));
+            appendDot(sb, T.n(a.checks, "1 check", "%1$d checks"));
         }
         if (avoid == 2) {
-            appendDot(sb, T.f("%1$d radars", a.radars));
+            appendDot(sb, T.n(a.radars, "1 radar", "%1$d radars"));
         }
         return sb.toString();
     }
@@ -499,7 +587,7 @@ public final class Routes {
     static void dismiss() {
     }
 
-    private static Alt read(Object ss, HashMap<Long, List<?>> geomByAlt) {
+    private static Alt read(Object ss, HashMap<Long, List<?>> geomByAlt, HashMap<Long, Object> routeObjByAlt) {
         Alt a = new Alt();
         a.id = asLong(call(ss, "getAltId"), 0);
         Object uuid = call(ss, "getAlternativeRouteUuid");
@@ -508,13 +596,17 @@ public final class Routes {
         a.name = desc == null ? "" : String.valueOf(desc).trim();
         a.seconds = asLong(call(ss, "getTotalSeconds"), 0);
         a.meters = asLong(call(ss, "getTotalLength"), 0);
-        if (a.seconds <= 0 && a.meters <= 0) return null;
         a.co2Grams = asLong(call(ss, "getCarbonEmissionsGrams"), 0);
-        Object has = call(ss, "hasTollPrice");
-        Object price = call(ss, "getTollPrice");
-        if (Boolean.TRUE.equals(has) && price instanceof Number) a.toll = ((Number) price).doubleValue();
-        Object cur = call(ss, "getCurrency");
-        a.currency = cur == null ? "" : String.valueOf(cur);
+        Object rx = routeObjByAlt.get(a.id);
+        if (rx != null && a.seconds <= 0 && a.meters <= 0) {
+            // 5.29 trip overview: the route's proto comes without its totals; the Route (ax) holds
+            // them: c() = length in metres, b() = duration as a Kotlin Duration, m() = CO2 grams.
+            a.meters = asLong(call(rx, "c"), 0);
+            a.seconds = durationSeconds(asLong(call(rx, "b"), 0));
+            if (a.co2Grams <= 0) a.co2Grams = asLong(call(rx, "m"), 0);
+        }
+        if (a.seconds <= 0 && a.meters <= 0) return null;
+        readToll(ss, a);
         Object attrs = call(ss, "getRouteAttrList");
         if (attrs instanceof List) {
             for (Object attr : (List<?>) attrs) {
@@ -524,6 +616,7 @@ public final class Routes {
         if (a.toll <= 0 && !a.hasToll) a.toll = 0;
         Object events = call(ss, "getEventOnRouteList");
         if (events instanceof List) a.events = new ArrayList<Object>((List<?>) events);
+        if (a.events.isEmpty() && rx != null) a.events = routeEvents(rx);
         a.jamSeconds = countJamSeconds(a.events);
         Object pts = call(ss, "getRoutePointList");
         if (!(pts instanceof List) || ((List<?>) pts).isEmpty()) {
@@ -589,6 +682,33 @@ public final class Routes {
         a.fuel = litres * pricePerLitre;
     }
 
+    /** Reads toll price & currency from Waze 5.29's TollPriceInfo first, falling back to legacy fields. Pure. */
+    static void readToll(Object ss, Alt a) {
+        if (ss == null || a == null) return;
+        if (Boolean.TRUE.equals(call(ss, "hasTollPriceInfo"))) {
+            Object info = call(ss, "getTollPriceInfo");
+            if (info != null) {
+                if (Boolean.TRUE.equals(call(info, "hasTollPrice"))) {
+                    Object p = call(info, "getTollPrice");
+                    if (p instanceof Number) a.toll = ((Number) p).doubleValue();
+                }
+                if (Boolean.TRUE.equals(call(info, "hasTollPriceCurrencyCode"))) {
+                    Object c = call(info, "getTollPriceCurrencyCode");
+                    if (c != null) a.currency = String.valueOf(c);
+                }
+            }
+        }
+        if (a.toll < 0) {
+            Object has = call(ss, "hasTollPrice");
+            Object price = call(ss, "getTollPrice");
+            if (Boolean.TRUE.equals(has) && price instanceof Number) a.toll = ((Number) price).doubleValue();
+        }
+        if (a.currency == null || a.currency.isEmpty()) {
+            Object cur = call(ss, "getCurrency");
+            a.currency = cur == null ? "" : String.valueOf(cur);
+        }
+    }
+
     private static long countJamSeconds(List<Object> events) {
         if (events == null || events.isEmpty()) return 0;
         long total = 0;
@@ -596,8 +716,8 @@ public final class Routes {
             Object type = call(ev, "getAlertType");
             String t = type == null ? "" : String.valueOf(type).toUpperCase(Locale.ROOT);
             if (!t.contains("JAM")) continue;
-            long d = asLong(call(ev, "getDurationSeconds"), 0);
-            if (d <= 0) d = asLong(call(ev, "getDelaySeconds"), 0);
+            long d = asLong(call(ev, "getDelaySeconds"), 0);
+            if (d <= 0) d = asLong(call(ev, "getDuration"), 0);
             if (d > 0 && d < 18_000) total += d;
         }
         return total;
@@ -652,6 +772,25 @@ public final class Routes {
         return total / (meters / 1000.0);
     }
 
+    /** True for Waze 5.29 road/turn/lane closure alert types. Pure. */
+    static boolean isClosureAlert(String upperType) {
+        return upperType != null && (upperType.contains("CLOSED") || upperType.contains("CLOSURE"));
+    }
+
+    /** Reads {latE6, lonE6} from getLocation(), falling back to getPosStart() when (0,0) default instance. Pure. */
+    static long[] eventCoordE6(Object ev) {
+        if (ev == null) return null;
+        Object loc = call(ev, "getLocation");
+        long la = loc == null ? 0 : asLong(call(loc, "getLatTimes1000000"), 0);
+        long lo = loc == null ? 0 : asLong(call(loc, "getLonTimes1000000"), 0);
+        if (la == 0 && lo == 0) {
+            Object pos = call(ev, "getPosStart");
+            la = pos == null ? 0 : asLong(call(pos, "getLatTimes1000000"), 0);
+            lo = pos == null ? 0 : asLong(call(pos, "getLonTimes1000000"), 0);
+        }
+        return (la == 0 && lo == 0) ? null : new long[] {la, lo};
+    }
+
     /** Counts jams, roadworks, accidents, closures and hazards along an alternative. */
     static void countIncidents(Alt a) {
         if (a == null || a.events == null || a.events.isEmpty()) return;
@@ -661,16 +800,13 @@ public final class Routes {
             String t = type == null ? "" : String.valueOf(type).toUpperCase(Locale.ROOT);
             if (t.isEmpty() || t.contains("POLICE")) continue;
             long id = asLong(call(ev, "getAlertId"), 0);
-            Object loc = call(ev, "getLocation");
-            if (loc == null) loc = call(ev, "getPosStart");
-            long la = loc == null ? 0 : asLong(call(loc, "getLatTimes1000000"), 0);
-            long lo = loc == null ? 0 : asLong(call(loc, "getLonTimes1000000"), 0);
-            long key = id != 0 ? id : (la != 0 || lo != 0 ? la * 31L + lo : System.identityHashCode(ev));
+            long[] c = eventCoordE6(ev);
+            long key = id != 0 ? id : (c != null ? c[0] * 31L + c[1] : System.identityHashCode(ev));
             if (!seen.add(key)) continue;
             if (t.contains("JAM")) a.jamsCount++;
             else if (t.contains("CONSTRUCTION") || t.contains("ROADWORK")) a.roadworks++;
             else if (t.contains("ACCIDENT")) a.accidents++;
-            else if (t.contains("CLOSURE")) a.closures++;
+            else if (isClosureAlert(t)) a.closures++;
             else if (t.contains("HAZARD")) a.hazards++;
         }
     }
@@ -684,12 +820,9 @@ public final class Routes {
             Object type = call(ev, "getAlertType");
             String t = type == null ? "" : String.valueOf(type).toUpperCase(Locale.ROOT);
             if (!t.contains("POLICE")) continue;
-            Object loc = call(ev, "getLocation");
-            if (loc == null) loc = call(ev, "getPosStart");
-            if (loc == null) continue;
-            long la = asLong(call(loc, "getLatTimes1000000"), 0);
-            long lo = asLong(call(loc, "getLonTimes1000000"), 0);
-            if (la == 0 && lo == 0) continue;
+            long[] c = eventCoordE6(ev);
+            if (c == null) continue;
+            long la = c[0], lo = c[1];
             long id = asLong(call(ev, "getAlertId"), 0);
             long key = id != 0 ? id : la * 31L + lo;
             if (!seen.add(key)) continue;
@@ -730,6 +863,10 @@ public final class Routes {
      * then any extra routes. Assigns clear numbered badges.
      */
     static List<Alt> orderAndLabel(List<Alt> input, int avoidMode) {
+        return orderAndLabel(input, true, avoidMode);
+    }
+
+    static List<Alt> orderAndLabel(List<Alt> input, boolean routesOn, int avoidMode) {
         List<Alt> pool = new ArrayList<>(input);
         List<Alt> out = new ArrayList<>(pool.size());
         if (pool.isEmpty()) return out;
@@ -783,7 +920,7 @@ public final class Routes {
             out.add(rest);
         }
 
-        labelInPlace(out, avoidMode);
+        labelInPlace(out, routesOn, avoidMode);
         return out;
     }
 
@@ -804,12 +941,13 @@ public final class Routes {
         alts.addAll(ordered);
     }
 
-    private static void labelInPlace(List<Alt> alts, int avoidMode) {
+    private static void labelInPlace(List<Alt> alts, boolean routesOn, int avoidMode) {
         if (alts.isEmpty()) return;
         Alt fast = alts.get(0);
         for (Alt a : alts) {
             a.tags.clear();
             a.ecoSavings = fast.cost() - a.cost();
+            if (!routesOn || a.duringDrive) continue;
             if (a.role == 1) {
                 a.tags.add("1 · " + T.t("Fastest"));
             } else if (a.role == 2) {
@@ -856,10 +994,10 @@ public final class Routes {
         if (a.cost() > 0) sb.append(" · ").append(T.t("total")).append(' ').append(money(a.cost(), a.currency));
         int avoid = DriveConfig.num(DriveConfig.AVOID_CHECKS);
         if (avoid > 0 || (DriveConfig.on(DriveConfig.POLICE_CHECK) && a.checks > 0)) {
-            sb.append(" · ").append(T.f("%1$d checks", a.checks));
+            sb.append(" · ").append(T.n(a.checks, "1 check", "%1$d checks"));
         }
         if (avoid == 2) {
-            sb.append(" · ").append(T.f("%1$d radars", a.radars));
+            sb.append(" · ").append(T.n(a.radars, "1 radar", "%1$d radars"));
         }
         if (withTags && !a.tags.isEmpty()) sb.append("  ").append(join(a.tags));
         return sb.toString();
@@ -874,13 +1012,161 @@ public final class Routes {
         String cur = currency == null || currency.isEmpty() ? Fuel.currency() : currency;
         String symbol = "EUR".equalsIgnoreCase(cur) ? "€" : "GBP".equalsIgnoreCase(cur) ? "£"
                 : "USD".equalsIgnoreCase(cur) ? "$" : cur;
-        return String.format(Locale.ROOT, "%.2f %s", value, symbol).trim();
+        return T.decimal(String.format(Locale.ROOT, "%.2f %s", value, symbol).trim());
+    }
+
+    /** The ranked route that Waze shows first (by its alternative id), else the first ranked one. Pure. */
+    static Alt wazeFirst(List<Alt> ordered, long firstShownId) {
+        for (Alt a : ordered) {
+            if (a.id == firstShownId) return a;
+        }
+        return ordered.get(0);
+    }
+
+    /** True when a tag already says the route has no checks, so a 'No checks' count badge would repeat it. Pure. */
+    static boolean checksTagged(List<String> tags) {
+        return tags.contains(T.t("No checks")) || tags.contains(T.t("No checks or radars"));
     }
 
     private static String join(List<String> tags) {
         StringBuilder sb = new StringBuilder();
         for (String t : tags) sb.append(sb.length() == 0 ? "" : " · ").append(t);
         return sb.toString();
+    }
+
+    /**
+     * The reports on a Route (ax) whose proto came without them (5.29 trip overview). The Route keeps
+     * them as {@code EventOnRoute} data objects with obfuscated getters, so they are read from their
+     * {@code toString()} (stable: Kotlin data class names) into {@link RouteEvent}s.
+     */
+    private static List<Object> routeEvents(Object rx) {
+        List<Object> out = new ArrayList<>();
+        for (String getter : new String[] {"t", "s", "v", "w", "x", "y", "z"}) {
+            Object v = call(rx, getter);
+            if (!(v instanceof List) || ((List<?>) v).isEmpty()) continue;
+            Object first = ((List<?>) v).get(0);
+            if (first == null || !String.valueOf(first).startsWith("EventOnRoute(")) continue;
+            for (Object ev : (List<?>) v) {
+                RouteEvent re = ev == null ? null : RouteEvent.parse(String.valueOf(ev));
+                if (re != null) out.add(re);
+            }
+            break;
+        }
+        return out;
+    }
+
+    /** A report on a route, read from Waze's {@code EventOnRoute} text; same getters as the proto. */
+    public static final class RouteEvent {
+        private static final java.util.regex.Pattern LOC =
+                java.util.regex.Pattern.compile("location=(-?[0-9.E]+),(-?[0-9.E]+)");
+
+        final String type;
+        final long id, delay, secs, len;
+        final Loc loc;
+
+        private RouteEvent(String type, long id, long delay, long secs, long len, Loc loc) {
+            this.type = type;
+            this.id = id;
+            this.delay = delay;
+            this.secs = secs;
+            this.len = len;
+            this.loc = loc;
+        }
+
+        /** Null when {@code text} is not an {@code EventOnRoute(...)}. Pure. */
+        public static RouteEvent parse(String text) {
+            if (text == null || !text.startsWith("EventOnRoute(")) return null;
+            Loc loc = null;
+            java.util.regex.Matcher m = LOC.matcher(text);
+            if (m.find()) {
+                try {
+                    long la = Math.round(Double.parseDouble(m.group(1)) * 1e6);
+                    long lo = Math.round(Double.parseDouble(m.group(2)) * 1e6);
+                    if (la != 0 || lo != 0) loc = new Loc(la, lo);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            return new RouteEvent(field(text, "alertType"), num(text, "id"), num(text, "delaySeconds"),
+                    num(text, "totalTimeSeconds"), num(text, "totalLengthMeters"), loc);
+        }
+
+        private static String field(String text, String name) {
+            int at = text.startsWith(name + "=", 13) ? 13 : text.indexOf(", " + name + "=");
+            if (at < 0) return "";
+            int from = text.indexOf('=', at) + 1;
+            int end = from;
+            while (end < text.length() && text.charAt(end) != ',' && text.charAt(end) != ')') end++;
+            String v = text.substring(from, end).trim();
+            return "null".equals(v) ? "" : v;
+        }
+
+        private static long num(String text, String name) {
+            try {
+                String v = field(text, name);
+                return v.isEmpty() ? 0 : Long.parseLong(v);
+            } catch (NumberFormatException e) {
+                return 0;
+            }
+        }
+
+        public String getAlertType() {
+            return type;
+        }
+
+        public long getAlertId() {
+            return id;
+        }
+
+        public long getDelaySeconds() {
+            return delay;
+        }
+
+        public long getTotalTimeSeconds() {
+            return secs;
+        }
+
+        public long getTotalLengthMeters() {
+            return len;
+        }
+
+        public Loc getLocation() {
+            return loc;
+        }
+    }
+
+    /** A point in the proto's E6 form. */
+    public static final class Loc {
+        final long lat, lon;
+
+        Loc(long lat, long lon) {
+            this.lat = lat;
+            this.lon = lon;
+        }
+
+        public long getLatTimes1000000() {
+            return lat;
+        }
+
+        public long getLonTimes1000000() {
+            return lon;
+        }
+    }
+
+    /**
+     * Seconds in a Kotlin {@code Duration}'s raw long: the low bit tells the unit (0 = nanoseconds,
+     * 1 = milliseconds), the rest is the value.
+     */
+    public static long durationSeconds(long raw) {
+        if (raw <= 0) return 0;
+        long v = raw >> 1;
+        return (raw & 1) == 0 ? v / 1_000_000_000L : v / 1_000L;
+    }
+
+    /** Diagnostics for an alternative that could not be read. */
+    private static String describe(Object ss) {
+        if (ss == null) return "null";
+        return ss.getClass().getName() + " alt=" + call(ss, "getAltId") + " s=" + call(ss, "getTotalSeconds")
+                + " m=" + call(ss, "getTotalLength");
     }
 
     static Object call(Object target, String name) {

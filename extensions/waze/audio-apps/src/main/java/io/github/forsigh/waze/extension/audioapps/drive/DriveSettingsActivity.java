@@ -169,7 +169,7 @@ public final class DriveSettingsActivity extends DriveScreen {
                         }
                     });
             if (DriveConfig.on(DriveConfig.FUEL_ON)) {
-                numberRow(T.t("Range with a full tank"), DriveConfig.RANGE_KM, "km", 50, 3000, 1, false);
+                distanceKmRow(T.t("Range with a full tank"), DriveConfig.RANGE_KM, 50, 3000);
                 note(T.t("A margin of 15% (at least 30 km) is kept for the detour to the station."));
             }
             switchRow(T.t("Long trip breaks"), T.t("A 15-minute break every 2 hours on trips above the threshold, with no question at departure."),
@@ -180,7 +180,7 @@ public final class DriveSettingsActivity extends DriveScreen {
                         }
                     });
             if (DriveConfig.on(DriveConfig.LONG_TRIP)) {
-                numberRow(T.t("Minimum distance for long trip"), DriveConfig.LONG_TRIP_MIN_KM, "km", 30, 1000, 1, false);
+                distanceKmRow(T.t("Minimum distance for long trip"), DriveConfig.LONG_TRIP_MIN_KM, 30, 1000);
             }
             if (DriveConfig.on(DriveConfig.FUEL_ON) || DriveConfig.on(DriveConfig.ROUTES)) {
                 choiceRow(T.t("Fuel"), DriveConfig.FUEL_TYPE, new String[] {T.t("Diesel"), T.t("Petrol E10"), T.t("Petrol 95 (E5)"),
@@ -302,7 +302,7 @@ public final class DriveSettingsActivity extends DriveScreen {
         header.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(14));
-        bg.setColor(DriveUi.cardSurface(this));
+        bg.setColor(DriveUi.cardSurface(palette.night));
         header.setBackground(bg);
         header.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
@@ -313,7 +313,7 @@ public final class DriveSettingsActivity extends DriveScreen {
         header.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         if (activeCount > 0) {
-            TextView badge = DriveUi.chip(this, T.f("%1$d active", activeCount), DriveUi.accent(this), Color.WHITE);
+            TextView badge = DriveUi.chip(this, T.f("%1$d active", activeCount), DriveUi.accent(palette.night), Color.WHITE);
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             blp.rightMargin = dp(10);
@@ -357,6 +357,16 @@ public final class DriveSettingsActivity extends DriveScreen {
     private void promptRestart() {
         if (isFinishing() || isDestroyed()) return;
         try {
+            if (Drive.carUp()) {
+                // a restart under Android Auto leaves the car map frozen until the phone reconnects
+                AlertDialog dlg = new AlertDialog.Builder(this, dialogTheme())
+                        .setTitle(T.t("Restart Waze to apply"))
+                        .setMessage(T.t("Android Auto is connected: restarting now would freeze the car map. Restart Waze once the car is disconnected."))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
+                DriveUi.styleDialog(this, dlg, palette.night);
+                return;
+            }
             AlertDialog dlg = new AlertDialog.Builder(this, dialogTheme())
                     .setTitle(T.t("Restart Waze to apply"))
                     .setMessage(T.t("This setting takes effect after restarting Waze."))
@@ -368,28 +378,43 @@ public final class DriveSettingsActivity extends DriveScreen {
                     })
                     .setNegativeButton(T.t("Later"), null)
                     .show();
-            DriveUi.styleDialog(this, dlg);
+            DriveUi.styleDialog(this, dlg, palette.night);
         } catch (Throwable ignored) {
         }
     }
 
     private void restartWaze() {
         try {
-            Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-            if (launch != null) {
+            android.content.SharedPreferences p = DriveConfig.prefs();
+            if (p != null) p.edit().commit(); // flush pending async apply() before process exit
+        } catch (Throwable ignored) {
+        }
+        try {
+            android.content.Context app = getApplicationContext();
+            Intent launch = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
+            if (launch != null && launch.getComponent() != null) {
+                app.startActivity(Intent.makeRestartActivityTask(launch.getComponent()));
+            } else if (launch != null) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                startActivity(launch);
+                app.startActivity(launch);
             }
         } catch (Throwable ignored) {
         }
-        android.os.Process.killProcess(android.os.Process.myPid());
+        System.exit(0);
     }
 
     private String stopsSummary() {
-        if (Stops.guiding()) return T.f("Queued stops (%1$d)", Stops.queue().size());
+        if (Stops.guiding()) {
+            return T.f("Queued stops (%1$d)", liveStopsCount(Stops.current() != null, Stops.queue().size()));
+        }
         List<Stops.Stop> s = Stops.plan();
         if (s.isEmpty()) return T.t("Plan a trip with several stops.");
         return T.f("%1$d stops planned", s.size());
+    }
+
+    /** Remaining stops on a live trip: Waze's current stop plus the queue. Pure. */
+    static int liveStopsCount(boolean hasCurrent, int queueSize) {
+        return Math.max(0, queueSize) + (hasCurrent ? 1 : 0);
     }
 
     private void statistics() {
@@ -436,7 +461,7 @@ public final class DriveSettingsActivity extends DriveScreen {
                         })
                         .setNegativeButton(android.R.string.cancel, null)
                         .show();
-                DriveUi.styleDialog(DriveSettingsActivity.this, dlg);
+                DriveUi.styleDialog(DriveSettingsActivity.this, dlg, palette.night);
             }
         });
     }
@@ -458,10 +483,10 @@ public final class DriveSettingsActivity extends DriveScreen {
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(12));
-        bg.setColor(DriveUi.cardSurface(this));
+        bg.setColor(DriveUi.cardSurface(palette.night));
         card.setBackground(bg);
         card.setPadding(dp(12), dp(10), dp(12), dp(10));
-        TextView v = text(value, 16, DriveUi.accent(this), true);
+        TextView v = text(value, 16, DriveUi.accent(palette.night), true);
         v.setSingleLine(true);
         TextView l = text(label, 12, palette.muted, false);
         l.setPadding(0, dp(2), 0, 0);

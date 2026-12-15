@@ -32,8 +32,10 @@ final class Events {
     private static final List<double[]> police = new ArrayList<>();
     /** {lat, lon, speedKmh, lengthM, delayS, id}. */
     private static final List<double[]> jams = new ArrayList<>();
+    private static final long PREVIEW_TTL_MS = 2 * 60_000L;
     private static final Set<Long> shownPolice = new HashSet<>();
     private static long jamShownId;
+    private static long loadedAt;
 
     private Events() {
     }
@@ -73,6 +75,7 @@ final class Events {
                 }
             }
         }
+        loadedAt = Drive.now();
         Drive.log("events: " + police.size() + " police, " + jams.size() + " jams on the routes");
         refreshMap();
     }
@@ -83,10 +86,16 @@ final class Events {
         jams.clear();
         shownPolice.clear();
         jamShownId = 0;
+        loadedAt = 0;
         Hud.clear("police");
         Hud.clear("jam");
         RadarApi.mapLabels("jams", null);
         RadarApi.mapLabels("checks", null);
+    }
+
+    /** True when previewed route events should expire because the driver never started navigation. Pure. */
+    static boolean isPreviewExpired(boolean hasRoute, long loadedAtMs, long nowMs) {
+        return !hasRoute && loadedAtMs > 0 && nowMs - loadedAtMs > PREVIEW_TTL_MS;
     }
 
     /** The jam speed labels and likely police-check labels on Waze's map, or none (feature off). */
@@ -117,6 +126,10 @@ final class Events {
     }
 
     static void onFix(RouteTracker.Route r, RouteTracker.Fit at) {
+        if ((!police.isEmpty() || !jams.isEmpty()) && isPreviewExpired(r != null, loadedAt, Drive.now())) {
+            clear();
+            return;
+        }
         Location f = Drive.fix;
         if (f == null) return;
         if (DriveConfig.on(DriveConfig.POLICE_INFO) || DriveConfig.on(DriveConfig.POLICE_CHECK)) policeAhead(r, at, f);
@@ -157,8 +170,9 @@ final class Events {
         String text = meta.length() > 0 ? title + "\n" + meta : title;
         Hud.set("police", text, mobile ? Hud.RED : Hud.BLUE, mobile ? 65 : 55, 3000);
         long id = (long) best[6];
-        if (shownPolice.add(id)) {
-            CarNotice.show(title, meta.toString(), 7000);
+        // marked only once on screen: a car busy with another alert gets it at the next fix
+        if (!shownPolice.contains(id) && CarNotice.show(title, meta.toString(), 7000)) {
+            shownPolice.add(id);
         }
     }
 
@@ -180,10 +194,10 @@ final class Events {
                 RadarApi.speedUnit(), RadarApi.distance((int) best[3]), RadarApi.distance((int) bestD));
         if (best[4] >= 60) text += " (+" + Math.round(best[4] / 60) + " min)";
         Hud.set("jam", text, Hud.AMBER, 30, 3000);
-        if ((long) best[5] != jamShownId) {
+        if ((long) best[5] != jamShownId
+                && CarNotice.show(T.f("Traffic %1$d %2$s", RadarApi.speed((int) Math.round(best[2])), RadarApi.speedUnit()),
+                        T.f("over %1$s, in %2$s", RadarApi.distance((int) best[3]), RadarApi.distance((int) bestD)), 6000)) {
             jamShownId = (long) best[5];
-            CarNotice.show(T.f("Traffic %1$d %2$s", RadarApi.speed((int) Math.round(best[2])), RadarApi.speedUnit()),
-                    T.f("over %1$s, in %2$s", RadarApi.distance((int) best[3]), RadarApi.distance((int) bestD)), 6000);
         }
     }
 

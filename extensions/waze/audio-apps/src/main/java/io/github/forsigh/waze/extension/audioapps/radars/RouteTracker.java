@@ -170,7 +170,7 @@ public final class RouteTracker {
      * ahead), then the whole route (a reroute, a jump, or an opposite-carriageway ambiguity). Null
      * when the car is farther than {@code maxLateral} metres from every segment.
      */
-    static Fit locate(Route r, double lat, double lon, double bearing, double maxLateral) {
+    public static Fit locate(Route r, double lat, double lon, double bearing, double maxLateral) {
         Fit best = locateInternal(r, lat, lon, bearing, maxLateral);
         if (best != null) {
             r.progress = best.segment;

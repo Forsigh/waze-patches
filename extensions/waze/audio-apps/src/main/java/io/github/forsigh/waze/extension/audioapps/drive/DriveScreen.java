@@ -19,6 +19,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.forsigh.waze.extension.audioapps.Brand;
+import io.github.forsigh.waze.extension.audioapps.radars.RadarApi;
 
 /**
  * Base of the driving assistant's screens: the panel's colours (handed over by the mod's settings
@@ -188,7 +189,7 @@ abstract class DriveScreen extends Activity {
                 input.setSelectAllOnFocus(true);
                 AlertDialog dlg = new AlertDialog.Builder(DriveScreen.this, dialogTheme())
                         .setTitle(title + (unit.isEmpty() ? "" : " (" + unit + ")"))
-                        .setView(DriveUi.wrapInput(DriveScreen.this, input))
+                        .setView(DriveUi.wrapInput(DriveScreen.this, input, palette.night))
                         .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface d, int which) {
@@ -203,9 +204,57 @@ abstract class DriveScreen extends Activity {
                         })
                         .setNegativeButton(android.R.string.cancel, null)
                         .show();
-                DriveUi.styleDialog(DriveScreen.this, dlg);
+                DriveUi.styleDialog(DriveScreen.this, dlg, palette.night);
             }
         });
+    }
+
+    /**
+     * A distance setting stored in km, shown and edited in miles when Waze uses imperial units.
+     */
+    protected void distanceKmRow(final String title, final String key, final int minKm, final int maxKm) {
+        final boolean imperial = RadarApi.imperial();
+        final String unit = imperial ? "mi" : "km";
+        int shown = kmToDisplay(DriveConfig.num(key), imperial);
+        final LinearLayout row = shell(title, shown + " " + unit);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                final EditText input = new EditText(DriveScreen.this);
+                input.setInputType(InputType.TYPE_CLASS_NUMBER);
+                input.setText(String.valueOf(kmToDisplay(DriveConfig.num(key), imperial)));
+                input.setSelectAllOnFocus(true);
+                AlertDialog dlg = new AlertDialog.Builder(DriveScreen.this, dialogTheme())
+                        .setTitle(title + " (" + unit + ")")
+                        .setView(DriveUi.wrapInput(DriveScreen.this, input, palette.night))
+                        .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) {
+                                String raw = input.getText().toString().trim().replace(',', '.');
+                                try {
+                                    int km = displayToKm(Double.parseDouble(raw), imperial, minKm, maxKm);
+                                    DriveConfig.set(key, km);
+                                } catch (NumberFormatException ignored) {
+                                }
+                                rebuild();
+                            }
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+                DriveUi.styleDialog(DriveScreen.this, dlg, palette.night);
+            }
+        });
+    }
+
+    /** Converts a stored km setting to the display unit (km or mi). Pure. */
+    static int kmToDisplay(int km, boolean imperial) {
+        return imperial ? (int) Math.round(km / 1.609344) : km;
+    }
+
+    /** Converts a user-entered distance (km or mi) back to clamped km. Pure. */
+    static int displayToKm(double val, boolean imperial, int minKm, int maxKm) {
+        int km = (int) Math.round(imperial ? val * 1.609344 : val);
+        return Math.max(minKm, Math.min(maxKm, km));
     }
 
     /** A text setting. */
@@ -220,7 +269,7 @@ abstract class DriveScreen extends Activity {
                 input.setText(DriveConfig.text(key));
                 AlertDialog dlg = new AlertDialog.Builder(DriveScreen.this, dialogTheme())
                         .setTitle(title)
-                        .setView(DriveUi.wrapInput(DriveScreen.this, input))
+                        .setView(DriveUi.wrapInput(DriveScreen.this, input, palette.night))
                         .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface d, int which) {
@@ -231,7 +280,7 @@ abstract class DriveScreen extends Activity {
                         })
                         .setNegativeButton(android.R.string.cancel, null)
                         .show();
-                DriveUi.styleDialog(DriveScreen.this, dlg);
+                DriveUi.styleDialog(DriveScreen.this, dlg, palette.night);
             }
         });
     }

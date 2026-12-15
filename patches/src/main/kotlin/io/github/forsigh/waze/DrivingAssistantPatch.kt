@@ -1,6 +1,7 @@
 package io.github.forsigh.waze
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
@@ -33,6 +34,7 @@ private val drivingAssistantManifestPatch = resourcePatch(
     compatibleWith(COMPATIBILITY_WAZE_529)
 
     execute {
+        val theme = screenTheme() // translucent: Waze stays in the foreground under our pages
         document("AndroidManifest.xml").use { document ->
             val application = document.getElementsByTagName("application").item(0) as Element
             for (screen in SCREENS) {
@@ -40,7 +42,7 @@ private val drivingAssistantManifestPatch = resourcePatch(
                     setAttribute("android:name", screen)
                     setAttribute("android:exported", "false")
                     setAttribute("android:label", "Driving assistant")
-                    setAttribute("android:theme", "@android:style/Theme.DeviceDefault.NoActionBar")
+                    setAttribute("android:theme", theme)
                 })
             }
             // Android 11+ hides other apps unless declared: the walking route goes to a maps app.
@@ -236,13 +238,19 @@ private fun BytecodePatchContext.hookNativeUi() {
     for (idx in descReturns.reversed()) {
         val reg = (descInsns[idx] as OneRegisterInstruction).registerA
         getDesc.addInstructions(
-            idx,
+            idx + 1,
             """
-                invoke-static {p0, v$reg}, $ROUTES->decorateDescription(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;
                 move-result-object v$reg
+                return-object v$reg
             """.trimIndent(),
         )
+        getDesc.replaceInstruction(
+            idx,
+            "invoke-static/range {v$reg .. v$reg}, $ROUTES->finishDescription(Ljava/lang/String;)Ljava/lang/String;",
+        )
     }
+    // Capture `this` (ax) at entry before `iget-object v0, v0, ax.j` overwrites the lone parameter register.
+    getDesc.addInstructions(0, "invoke-static/range {p0 .. p0}, $ROUTES->beginDescription(Ljava/lang/Object;)V")
 
     val routeCardState = mutableClassDefBy("Lcom/waze/ui/a/bc;")
     val bcInit = routeCardState.methods.singleOrNull { m ->
@@ -282,12 +290,30 @@ private fun BytecodePatchContext.hookNativeUi() {
         )
     }
 
-    // 3a. Capture candidate stop in NavigationWaypointHelper.a(GenericPlace)
+    // 3a. Capture candidate stop in NavigationWaypointHelper.a(GenericPlace), and on Android Auto
+    //     let "Add a stop" stay available even when Waze already has a stop (queued by onNativeNavigate).
     val wpHelper = mutableClassDefBy("Lcom/waze/modules/navigation/y;")
     val checkWp = wpHelper.methods.singleOrNull { m ->
         m.name == "a" && m.implementation != null &&
             m.parameterTypes.singleOrNull() == "Lcom/waze/place/data/q;"
     } ?: throw PatchException("drivingAssistantPatch: waypoint helper y.a(q) not found")
+    val wpInsns = checkWp.implementation!!.instructions.toList()
+    val wpReturns = wpInsns.indices.filter { wpInsns[it].opcode == Opcode.RETURN_OBJECT }
+    for (idx in wpReturns.reversed()) {
+        val reg = (wpInsns[idx] as OneRegisterInstruction).registerA
+        checkWp.addInstructions(
+            idx + 1,
+            """
+                move-result-object v$reg
+                check-cast v$reg, Lcom/waze/modules/navigation/a/e;
+                return-object v$reg
+            """.trimIndent(),
+        )
+        checkWp.replaceInstruction(
+            idx,
+            "invoke-static/range {v$reg .. v$reg}, $STOPS->onWaypointCheckResult(Ljava/lang/Object;)Ljava/lang/Object;",
+        )
+    }
     checkWp.addInstructions(
         0,
         "invoke-static/range {p1 .. p1}, $STOPS->onWaypointCheck(Ljava/lang/Object;)V",
@@ -351,19 +377,16 @@ private fun BytecodePatchContext.hookNativeUi() {
     } ?: throw PatchException("drivingAssistantPatch: no onNavigationStateChangedJNI(ZI)")
     stateCb.addInstructions(0, "invoke-static {p1, p2}, $STOPS->onNavigationState(ZI)V")
 
-    // 4. Add queued stops bar inside Waze's bottom ETA drawer (AddAStopWidget.j)
+    // 4. Add queued stops bar inside Waze's bottom ETA drawer (AddAStopWidget.j).
+    //    Insert at entry: the loop at the end of j() overwrites p0 with an Iterator and branches to return-void.
     val addStopWidget = mutableClassDefBy("Lcom/waze/main_screen/bottom_bars/scrollable_eta/scrollable_widgets/AddAStopWidget;")
     val refreshWidget = addStopWidget.methods.singleOrNull { m ->
         m.name == "j" && m.parameterTypes.isEmpty() && m.returnType == "V" && m.implementation != null
     } ?: throw PatchException("drivingAssistantPatch: AddAStopWidget.j() not found")
-    val wInsns = refreshWidget.implementation!!.instructions.toList()
-    val wReturns = wInsns.indices.filter { wInsns[it].opcode == Opcode.RETURN_VOID }
-    for (idx in wReturns.reversed()) {
-        refreshWidget.addInstructions(
-            idx,
-            "invoke-static/range {p0 .. p0}, $STOPS->decorateAddStopWidget(Landroid/widget/LinearLayout;)V",
-        )
-    }
+    refreshWidget.addInstructions(
+        0,
+        "invoke-static/range {p0 .. p0}, $STOPS->decorateAddStopWidget(Landroid/widget/LinearLayout;)V",
+    )
 
     // 5. Every category search (search screen chip, ETA drawer, side menu, car) builds a
     //    com.waze.ba.c.d(categoryGroupId): the gas station one opens the fuel-within-reach dialog.
@@ -385,11 +408,15 @@ private fun BytecodePatchContext.hookCarLists() {
     for (index in returns.reversed()) {
         val register = (instructions[index] as OneRegisterInstruction).registerA
         method.addInstructions(
-            index,
+            index + 1,
             """
-                invoke-static/range {v$register .. v$register}, $DRIVE_CONFIG->carListLimit(I)I
                 move-result v$register
+                return v$register
             """.trimIndent(),
+        )
+        method.replaceInstruction(
+            index,
+            "invoke-static/range {v$register .. v$register}, $DRIVE_CONFIG->carListLimit(I)I",
         )
     }
     println("drivingAssistantPatch: car list limit on ${returns.size} return(s)")

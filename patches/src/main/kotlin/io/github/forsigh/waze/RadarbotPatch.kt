@@ -1,6 +1,7 @@
 package io.github.forsigh.waze
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.Opcode
@@ -87,11 +88,16 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookCar() {
         throw PatchException("radarbotPatch: WazeCarAppService.onCreateSession not found")
     }
     for (session in sessions) {
+        val hasInfo = session.parameterTypes.singleOrNull() == "Landroidx/car/app/SessionInfo;"
         val instructions = session.implementation!!.instructions.toList()
         val returns = instructions.indices.filter { instructions[it].opcode == Opcode.RETURN_OBJECT }
         for (index in returns.reversed()) {
             val register = (instructions[index] as OneRegisterInstruction).registerA
-            session.addInstructions(index, "invoke-static {v$register}, $CAR_CARD->attach(Ljava/lang/Object;)V")
+            session.addInstructions(index + 1, "return-object v$register")
+            session.replaceInstruction(index, "invoke-static/range {v$register .. v$register}, $CAR_CARD->attach(Ljava/lang/Object;)V")
+        }
+        if (hasInfo) {
+            session.addInstructions(0, "invoke-static/range {p1 .. p1}, $CAR_CARD->onSessionInfo(Ljava/lang/Object;)V")
         }
     }
 

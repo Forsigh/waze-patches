@@ -36,11 +36,15 @@ final class Tunnel {
     private static boolean active;
     private static long activeSince;
     private static double estimatedM;
+    private static double estLat = Double.NaN, estLon = Double.NaN;
+    private static long lastTickAt;
 
     private static SensorManager sensors;
     private static float yawAtFix = Float.NaN;
     private static volatile float yaw = Float.NaN;
+    private static volatile boolean uprightMount;
     private static final float[] ROT = new float[9];
+    private static final float[] ROT_REMAPPED = new float[9];
     private static final float[] ORI = new float[3];
 
     private static final SensorEventListener GYRO = new SensorEventListener() {
@@ -48,7 +52,14 @@ final class Tunnel {
         public void onSensorChanged(SensorEvent e) {
             try {
                 SensorManager.getRotationMatrixFromVector(ROT, e.values);
-                SensorManager.getOrientation(ROT, ORI);
+                // Upright dashboard/vent mount (pitch near 90°): remap axes to avoid azimuth gimbal lock
+                if (!active) uprightMount = Math.abs(ROT[7]) > 0.7f;
+                if (uprightMount) {
+                    SensorManager.remapCoordinateSystem(ROT, SensorManager.AXIS_X, SensorManager.AXIS_Z, ROT_REMAPPED);
+                    SensorManager.getOrientation(ROT_REMAPPED, ORI);
+                } else {
+                    SensorManager.getOrientation(ROT, ORI);
+                }
                 yaw = (float) Math.toDegrees(ORI[0]);
             } catch (Throwable ignored) {
             }
@@ -85,6 +96,9 @@ final class Tunnel {
         lastReal = null;
         startRoute = null;
         startAlong = -1;
+        estLat = Double.NaN;
+        estLon = Double.NaN;
+        lastTickAt = 0;
         Hud.clear("tunnel");
     }
 
@@ -99,9 +113,23 @@ final class Tunnel {
         lastSpeed = sp;
         lastBearing = bearing;
         yawAtFix = yaw;
+        estLat = Double.NaN;
+        estLon = Double.NaN;
+        lastTickAt = 0;
         RouteTracker.Fit at = Drive.onRoute;
         startRoute = Drive.route;
         startAlong = at == null ? -1 : at.along;
+    }
+
+    /** Advances (lat, lon) incrementally along {@code bearingDeg} at {@code speedMs} for {@code dtMs}. Pure. */
+    static double[] stepOffRoute(double lat, double lon, double bearingDeg, double speedMs, long dtMs) {
+        if (dtMs <= 0 || speedMs <= 0) return new double[] {lat, lon};
+        double dist = speedMs * (dtMs / 1000.0);
+        double rad = Math.toRadians(bearingDeg);
+        double newLat = lat + dist * Math.cos(rad) / 110_574.0;
+        double cosLat = Math.max(0.1, Math.cos(Math.toRadians(lat)));
+        double newLon = lon + dist * Math.sin(rad) / (111_320.0 * cosLat);
+        return new double[] {newLat, newLon};
     }
 
     /** Every second: once the GPS has been silent while the car was moving, estimate. */
@@ -113,6 +141,9 @@ final class Tunnel {
             if (silent < LOST_AFTER_MS || lastSpeed < MIN_SPEED) return;
             active = true;
             activeSince = now;
+            estLat = lastReal.getLatitude();
+            estLon = lastReal.getLongitude();
+            lastTickAt = lastRealAt;
             Drive.log("tunnel: GPS lost at " + Math.round(lastSpeed * 3.6f) + " km/h, estimating");
         }
         double travelled = lastSpeed * (silent / 1000.0);
@@ -138,10 +169,13 @@ final class Tunnel {
                 // the phone is fixed in its mount: its yaw change is the car's turn
                 b = (b + (yaw - yawAtFix) + 360) % 360;
             }
-            double rad = Math.toRadians(b);
-            lat = lastReal.getLatitude() + travelled * Math.cos(rad) / 110_574.0;
-            lon = lastReal.getLongitude() + travelled * Math.sin(rad)
-                    / (111_320.0 * Math.cos(Math.toRadians(lastReal.getLatitude())));
+            long dt = Math.max(0, now - lastTickAt);
+            lastTickAt = now;
+            double[] next = stepOffRoute(estLat, estLon, b, lastSpeed, dt);
+            estLat = next[0];
+            estLon = next[1];
+            lat = estLat;
+            lon = estLon;
             bearing = b;
         }
         Location est = new Location("forsigh-estimate");

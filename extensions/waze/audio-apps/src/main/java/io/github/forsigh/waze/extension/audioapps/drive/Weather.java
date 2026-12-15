@@ -22,7 +22,8 @@ import java.util.Locale;
 final class Weather {
     static final int STEP_KM = 20;
     static final int MAX_POINTS = 40;
-    private static final long REFRESH_MS = 30 * 60_000L;
+    static final long REFRESH_MS = 30 * 60_000L;
+    static final long RETRY_MS = 2 * 60_000L;
     private static final int AHEAD_SHOW_M = 60_000;
 
     static final int ICE = 0, HAIL = 1, SNOW = 2, FOG = 3, STORM = 4, WIND = 5;
@@ -51,7 +52,7 @@ final class Weather {
             Hud.clear("weather");
             return;
         }
-        if (r != fetchedFor || Drive.now() - fetchedAt > REFRESH_MS) fetch(r, at == null ? 0 : at.along);
+        if (r != fetchedFor || refreshDue(fetchedAt, Drive.now())) fetch(r, at == null ? 0 : at.along);
         if (at == null) return;
         double[] next = null;
         for (double[] h : hazards) {
@@ -89,7 +90,11 @@ final class Weather {
                     @Override
                     public void run() {
                         fetching = false;
-                        if (result == null || r != fetchedFor) return;
+                        if (r != fetchedFor) return;
+                        if (result == null) {
+                            fetchedAt = failureTimestamp(Drive.now());
+                            return;
+                        }
                         hazards = result;
                         Drive.log("weather: " + result.size() + " hazards on the route");
                         if (!result.isEmpty()) {
@@ -101,6 +106,16 @@ final class Weather {
                 });
             }
         });
+    }
+
+    /** Timestamp recorded on a transient fetch failure so the next retry happens in {@link #RETRY_MS}. Pure. */
+    static long failureTimestamp(long nowMs) {
+        return nowMs - REFRESH_MS + RETRY_MS;
+    }
+
+    /** True when the weather forecast for the current route is due for a refresh. Pure. */
+    static boolean refreshDue(long lastFetchedAt, long nowMs) {
+        return nowMs - lastFetchedAt > REFRESH_MS;
     }
 
     /** Average speed of the route (km/h) from Waze's answer, else 95 on long trips / 75 otherwise. */

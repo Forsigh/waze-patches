@@ -149,7 +149,7 @@ public final class Stats {
             String recap = T.f("Trip summary · %1$s · %2$s",
                     io.github.forsigh.waze.extension.audioapps.radars.RadarApi.distance((int) tripMeters),
                     Routes.duration((long) tripDriveSec));
-            if (tripCams > 0) recap += " · " + T.f("%1$d radars", tripCams);
+            if (tripCams > 0) recap += " · " + T.n(tripCams, "1 radar", "%1$d radars");
             Hud.set("stats", recap, Hud.GREEN, 25, 10_000);
         }
         tripActive = false;

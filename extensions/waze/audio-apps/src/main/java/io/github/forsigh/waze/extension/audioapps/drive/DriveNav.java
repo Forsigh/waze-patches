@@ -78,7 +78,14 @@ public final class DriveNav {
         return false;
     }
 
+    /** True when coordinates are finite, within WGS84 bounds, and not (0, 0). Pure. */
+    static boolean validCoords(double lat, double lon) {
+        return !Double.isNaN(lat) && !Double.isNaN(lon) && !Double.isInfinite(lat) && !Double.isInfinite(lon)
+                && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat != 0 || lon != 0);
+    }
+
     private static boolean invokeNative(double lat, double lon, String name, boolean asWaypoint) {
+        if (!validCoords(lat, lon)) return false;
         Object mgr = driveToManager;
         Method m = navMethod;
         if (mgr == null || m == null) return false;
@@ -105,6 +112,27 @@ public final class DriveNav {
     /** True inside {@link #addStop} / {@link #navigate}'s own call to Waze (same thread). */
     static boolean internal() {
         return own == Thread.currentThread();
+    }
+
+    /** Starts the drive to (lat, lon) again natively, which drops Waze's stop. False when not possible. */
+    static boolean restart(double lat, double lon, String name) {
+        return invokeNative(lat, lon, name, false);
+    }
+
+    /** {latitude, longitude} of Waze's current navigating destination, or null if unavailable. */
+    static double[] currentDestination() {
+        Object mgr = driveToManager;
+        Method m = destMethod;
+        if (mgr == null || m == null) return null;
+        try {
+            Object item = m.invoke(mgr);
+            if (item == null) return null;
+            double lat = ((Number) Routes.call(item, "getLatitudeInt")).doubleValue() / 1e6;
+            double lon = ((Number) Routes.call(item, "getLongitudeInt")).doubleValue() / 1e6;
+            return validCoords(lat, lon) ? new double[] {lat, lon} : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /** Name of Waze's current navigating destination, or "" if unavailable. */

@@ -55,6 +55,7 @@ final class Fuel {
 
     private static final HashMap<String, List<Station>> NATIONAL = new HashMap<>();
     private static final HashMap<String, Long> NATIONAL_AT = new HashMap<>();
+    private static final HashMap<String, Object> NATIONAL_LOCKS = new HashMap<>();
     private static volatile double medianPrice;
     private static volatile String lastCc = "";
 
@@ -80,6 +81,10 @@ final class Fuel {
                 if (!at.isEmpty()) cc = at.get(0);
             }
         }
+        return currencyFor(cc);
+    }
+
+    static String currencyFor(String cc) {
         if ("gb".equals(cc)) return "GBP";
         if (COUNTRIES.contains(cc) || "de".equals(cc) || "be".equals(cc) || "nl".equals(cc) || "lu".equals(cc)) return "EUR";
         return "";
@@ -111,9 +116,14 @@ final class Fuel {
     }
 
     static String price(double p) {
-        String cur = currency();
+        return price(p, "");
+    }
+
+    static String price(double p, String cc) {
+        String cur = cc != null && !cc.isEmpty() ? currencyFor(cc) : currency();
+        if (cur.isEmpty()) cur = currency();
         String symbol = "GBP".equals(cur) ? "£" : "EUR".equals(cur) ? "€" : cur;
-        return String.format(Locale.ROOT, "%.3f %s", p, symbol).trim();
+        return T.decimal(String.format(Locale.ROOT, "%.3f %s", p, symbol).trim());
     }
 
     private static long lastAroundAt = -1_000_000_000L;
@@ -125,7 +135,7 @@ final class Fuel {
         Drive.io(new Runnable() {
             @Override
             public void run() {
-                List<String> ccs = RadarApi.countryAt(f.getLatitude(), f.getLongitude());
+                List<String> ccs = orderCountriesFastFirst(RadarApi.countryAt(f.getLatitude(), f.getLongitude()));
                 for (String cc : ccs) {
                     if (!COUNTRIES.contains(cc)) continue;
                     List<Station> list = near(cc, f.getLatitude(), f.getLongitude(), 10_000, type);
@@ -137,6 +147,63 @@ final class Fuel {
                 }
             }
         });
+    }
+
+    private static boolean isFastCountry(String cc) {
+        return "fr".equals(cc) || "at".equals(cc);
+    }
+
+    private static boolean isNationalCached(String cc, int type) {
+        synchronized (NATIONAL) {
+            Long at = NATIONAL_AT.get(cc + type);
+            return at != null && Drive.now() - at < NATIONAL_TTL_MS && NATIONAL.containsKey(cc + type);
+        }
+    }
+
+    /** Orders fast point APIs (fr, at) before heavy national feeds (es, it, pt, gb). Pure. */
+    static List<String> orderCountriesFastFirst(List<String> ccs) {
+        List<String> fast = new ArrayList<>();
+        List<String> slow = new ArrayList<>();
+        if (ccs != null) {
+            for (String cc : ccs) {
+                if (isFastCountry(cc)) fast.add(cc);
+                else slow.add(cc);
+            }
+        }
+        fast.addAll(slow);
+        return fast;
+    }
+
+    /** Joins two optional JSON strings, ignoring null, "null", and blank values. Pure. */
+    static String joinName(String a, String b) {
+        String s1 = a == null || "null".equalsIgnoreCase(a.trim()) ? "" : a.trim();
+        String s2 = b == null || "null".equalsIgnoreCase(b.trim()) ? "" : b.trim();
+        if (s1.isEmpty()) return s2;
+        if (s2.isEmpty()) return s1;
+        return s1 + ", " + s2;
+    }
+
+    /** Keeps stations in the dominant currency so EUR and GBP raw numbers are never compared. Pure. */
+    static List<Station> filterDominantCurrency(List<Station> pool) {
+        if (pool == null || pool.size() <= 1) return pool == null ? new ArrayList<Station>() : pool;
+        HashMap<String, Integer> counts = new HashMap<>();
+        String bestCur = null;
+        int bestCount = 0;
+        for (Station s : pool) {
+            String cur = currencyFor(s.cc);
+            int c = (counts.containsKey(cur) ? counts.get(cur) : 0) + 1;
+            counts.put(cur, c);
+            if (c > bestCount) {
+                bestCount = c;
+                bestCur = cur;
+            }
+        }
+        if (counts.size() <= 1) return pool;
+        List<Station> out = new ArrayList<>(bestCount);
+        for (Station s : pool) {
+            if (bestCur.equals(currencyFor(s.cc))) out.add(s);
+        }
+        return out;
     }
 
     private static int segmentAt(RouteTracker.Route r, double along) {
@@ -200,21 +267,33 @@ final class Fuel {
 
     private static List<Station> national(String cc, int type) throws Exception {
         String key = cc + type;
+        Object lock;
         synchronized (NATIONAL) {
             Long at = NATIONAL_AT.get(key);
             if (at != null && Drive.now() - at < NATIONAL_TTL_MS) return NATIONAL.get(key);
+            lock = NATIONAL_LOCKS.get(key);
+            if (lock == null) {
+                lock = new Object();
+                NATIONAL_LOCKS.put(key, lock);
+            }
         }
-        List<Station> list;
-        switch (cc) {
-            case "pt": list = portugal(type); break;
-            case "it": list = italy(type); break;
-            case "es": list = spain(type); break;
-            default: list = britain(type); break;
-        }
-        synchronized (NATIONAL) {
-            NATIONAL_AT.put(key, Drive.now() - (list == null ? NATIONAL_TTL_MS - 15 * 60_000L : 0)); // retry a failure in 15 min
-            if (list != null) NATIONAL.put(key, list);
-            return list != null ? list : NATIONAL.get(key);
+        synchronized (lock) {
+            synchronized (NATIONAL) {
+                Long at = NATIONAL_AT.get(key);
+                if (at != null && Drive.now() - at < NATIONAL_TTL_MS) return NATIONAL.get(key);
+            }
+            List<Station> list;
+            switch (cc) {
+                case "pt": list = portugal(type); break;
+                case "it": list = italy(type); break;
+                case "es": list = spain(type); break;
+                default: list = britain(type); break;
+            }
+            synchronized (NATIONAL) {
+                NATIONAL_AT.put(key, Drive.now() - (list == null ? NATIONAL_TTL_MS - 15 * 60_000L : 0)); // retry a failure in 15 min
+                if (list != null) NATIONAL.put(key, list);
+                return list != null ? list : NATIONAL.get(key);
+            }
         }
     }
 
@@ -251,7 +330,7 @@ final class Fuel {
             s.lat = g.optDouble("lat");
             s.lon = g.optDouble("lon");
             s.price = p;
-            s.name = (o.optString("adresse", "") + ", " + o.optString("ville", "")).trim();
+            s.name = joinName(o.optString("adresse", ""), o.optString("ville", ""));
             s.cc = "fr";
             out.add(s);
         }
@@ -281,7 +360,7 @@ final class Fuel {
             s.lat = loc.optDouble("latitude");
             s.lon = loc.optDouble("longitude");
             s.price = p;
-            s.name = (o.optString("name", "") + ", " + loc.optString("city", "")).trim();
+            s.name = joinName(o.optString("name", ""), loc.optString("city", ""));
             s.cc = "at";
             out.add(s);
         }
@@ -306,7 +385,7 @@ final class Fuel {
             s.lat = o.optDouble("Latitude");
             s.lon = o.optDouble("Longitude");
             s.price = p;
-            s.name = (o.optString("Nome", "") + ", " + o.optString("Localidade", "")).trim();
+            s.name = joinName(o.optString("Nome", ""), o.optString("Localidade", ""));
             s.cc = "pt";
             out.add(s);
         }
@@ -352,7 +431,7 @@ final class Fuel {
                 s.lat = la;
                 s.lon = lo;
                 s.price = p;
-                s.name = (f[2].trim() + ", " + f[6].trim()).trim();
+                s.name = joinName(f[2], f[6]);
                 s.cc = "it";
                 out.add(s);
             }
@@ -397,8 +476,7 @@ final class Fuel {
                     s.lat = la;
                     s.lon = lo;
                     s.price = p;
-                    s.name = ((o.get("Rótulo") == null ? "" : o.get("Rótulo")) + ", "
-                            + (o.get("Localidad") == null ? "" : o.get("Localidad"))).trim();
+                    s.name = joinName(o.get("Rótulo"), o.get("Localidad"));
                     s.cc = "es";
                     out.add(s);
                 }
@@ -443,10 +521,12 @@ final class Fuel {
                     if (p <= 0.3 || p > 5) continue;
                     Station s = new Station();
                     s.id = o.optString("site_id");
-                    s.lat = parseNumber(loc.optString("latitude"));
-                    s.lon = parseNumber(loc.optString("longitude"));
+                    double la = loc.optDouble("latitude", Double.NaN);
+                    double lo = loc.optDouble("longitude", Double.NaN);
+                    s.lat = Double.isNaN(la) ? parseNumber(loc.optString("latitude")) : la;
+                    s.lon = Double.isNaN(lo) ? parseNumber(loc.optString("longitude")) : lo;
                     s.price = p;
-                    s.name = (o.optString("brand", "") + ", " + o.optString("address", "")).trim();
+                    s.name = joinName(o.optString("brand", ""), o.optString("address", ""));
                     s.cc = "gb";
                     if (s.lat != 0) out.add(s);
                 }
@@ -457,14 +537,31 @@ final class Fuel {
         return any ? out : null;
     }
 
-    /** "1,791 €", "1.791", " 1,6 " → number; 0 when none. */
+    /** "1,791 €", "1.791", " 1,6 ", "4.2E-4" → number; 0 when none. */
     static double parseNumber(String s) {
         if (s == null) return 0;
+        String trimmed = s.trim();
         StringBuilder b = new StringBuilder();
-        for (char ch : s.trim().toCharArray()) {
-            if ((ch >= '0' && ch <= '9') || ch == '-') b.append(ch);
-            else if (ch == ',' || ch == '.') b.append('.');
-            else if (b.length() > 0) break;
+        boolean hasExp = false;
+        for (int i = 0; i < trimmed.length(); i++) {
+            char ch = trimmed.charAt(i);
+            if (ch >= '0' && ch <= '9') {
+                b.append(ch);
+            } else if ((ch == '-' || ch == '+') && (b.length() == 0 || (hasExp && (b.charAt(b.length() - 1) == 'E' || b.charAt(b.length() - 1) == 'e')))) {
+                b.append(ch);
+            } else if ((ch == ',' || ch == '.') && !hasExp) {
+                b.append('.');
+            } else if ((ch == 'e' || ch == 'E') && b.length() > 0 && !hasExp && i + 1 < trimmed.length()) {
+                char next = trimmed.charAt(i + 1);
+                if ((next >= '0' && next <= '9') || next == '+' || next == '-') {
+                    b.append('E');
+                    hasExp = true;
+                } else {
+                    break;
+                }
+            } else if (b.length() > 0) {
+                break;
+            }
         }
         try {
             return b.length() == 0 ? 0 : Double.parseDouble(b.toString());
@@ -494,13 +591,17 @@ final class Fuel {
      * is within reach, the next {@link #WINDOW_M} ahead (the driver asked for fuel all the same). Pure.
      */
     static double[] window(double alongM, double lengthM, double rangeKm) {
-        double start = alongM + 2_000;
-        double last = lengthM - 2_000;
-        double reach = alongM + reachM(rangeKm);
+        double clampedAlong = Math.max(0, Math.min(alongM, lengthM));
+        double last = Math.max(0, lengthM - 2_000);
+        double start = Math.min(clampedAlong + 2_000, Math.max(clampedAlong, last));
+        if (last < start) last = Math.min(lengthM, Math.max(start, lengthM));
+        double reach = clampedAlong + reachM(rangeKm);
         boolean arrives = reach >= last;
-        double to = arrives ? Math.min(last, start + WINDOW_M) : reach;
+        double to = arrives ? Math.min(last, start + WINDOW_M) : Math.min(lengthM, reach);
         double from = arrives ? start : Math.max(start, reach - WINDOW_M);
+        if (from > lengthM) from = lengthM;
         if (to < from) to = from;
+        if (to > lengthM) to = lengthM;
         return new double[] {from, to, arrives ? 1 : 0};
     }
 
@@ -512,17 +613,21 @@ final class Fuel {
     static List<Station> candidatesBetween(RouteTracker.Route r, double fromM, double toM, int type, double litres, double l100) {
         List<Station> pool = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        double from = Math.max(1_000, fromM);
-        double to = Math.min(r.length() - 1_000, toM);
-        if (to < from) to = from;
+        double len = r.length();
+        double from = Math.max(0, Math.min(len, Math.max(Math.min(1_000, len), fromM)));
+        double to = Math.max(from, Math.min(len, Math.min(Math.max(from, len - 1_000), toM)));
         for (double s = from; s <= to + 1; s += 12_000) {
             double clamped = Math.min(s, to);
             double[] p = RouteTracker.pointAt(r, clamped);
-            for (String cc : RadarApi.countryAt(p[0], p[1])) {
+            boolean fastHitAtPoint = false;
+            for (String cc : orderCountriesFastFirst(RadarApi.countryAt(p[0], p[1]))) {
                 if (!COUNTRIES.contains(cc)) continue;
+                // Avoid downloading a 15 MB foreign national feed when a fast point API already covered this spot
+                if (fastHitAtPoint && !isFastCountry(cc) && !isNationalCached(cc, type)) continue;
                 List<Station> near = near(cc, p[0], p[1], 10_000, type);
-                if (near == null) continue;
+                if (near == null || near.isEmpty()) continue;
                 lastCc = cc;
+                int addedHere = 0;
                 for (Station st : near) {
                     String key = cc + st.id + "|" + Math.round(st.lat * 1e4) + "," + Math.round(st.lon * 1e4);
                     if (seen.contains(key)) continue;
@@ -535,11 +640,14 @@ final class Fuel {
                     st.detourMin = st.detourM <= 350 ? 0 : Math.max(1, (int) Math.round(st.detourM / 750.0));
                     st.cost = st.price * litres + st.detourM / 1000.0 * l100 / 100.0 * st.price;
                     pool.add(st);
+                    addedHere++;
                 }
+                if (addedHere > 0 && isFastCountry(cc)) fastHitAtPoint = true;
             }
             if (clamped >= to) break;
         }
         if (pool.isEmpty()) return pool;
+        pool = filterDominantCurrency(pool);
 
         Station cheapest = null, shortest = null, balanced = null;
         double bestBalance = Double.MAX_VALUE;

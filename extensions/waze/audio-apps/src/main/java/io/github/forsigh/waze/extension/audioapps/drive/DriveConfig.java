@@ -172,9 +172,16 @@ public final class DriveConfig {
      * Hook: Android Auto's list limit as the car host gives it. With "full lists in the car" on, the app
      * asks for up to 100 rows; the host still applies its own cap where the car requires one.
      */
+    private static volatile int lastListLimit = -1;
+
     public static int carListLimit(int limit) {
         try {
-            return on(AA_LISTS) ? Math.max(limit, 100) : limit;
+            int out = on(AA_LISTS) ? Math.max(limit, 100) : limit;
+            if (out != lastListLimit) { // once per change: shows what the car allows
+                lastListLimit = out;
+                Drive.log("car list limit: the car gives " + limit + ", Waze asks " + out);
+            }
+            return out;
         } catch (Throwable t) {
             return limit;
         }

@@ -83,10 +83,16 @@ public final class Stops {
     /** The stop Waze guides to now (its native waypoint), or null. Main thread writes. */
     private static volatile Stop current;
     private static volatile boolean nearCurrent;
+    /** The car drove away from Waze's stop but Waze still holds it: a new stop would only bring its "one stop max" question. */
+    private static volatile boolean skippedHeld;
     private static volatile boolean navigating;
     private static volatile boolean navKnown;
     private static long ownFallbackAt = -FALLBACK_GRACE_MS;
     private static long ownTripStartAt = -TRIP_START_GRACE_MS;
+    /** Waze's route when its navigation went off: the end of the drive clears only that one. */
+    private static RouteTracker.Route routeAtEnd;
+    /** A radar fix older than this is not taken for the car's place. */
+    private static final long FIX_MAX_AGE_MS = 120_000;
     private static final long SETTLE_MS = 5000;
     private static volatile long pushedAt = -SETTLE_MS;
 
@@ -109,6 +115,12 @@ public final class Stops {
         restored = true;
         read(DriveConfig.STOPS, PLAN);
         read(DriveConfig.STOPS_QUEUE, QUEUE);
+        // A killed/force-stopped session leaves STOPS_ACTIVE=true with no active drive: reset cleanly.
+        if (DriveConfig.on(DriveConfig.STOPS_ACTIVE) && !navigating()) {
+            DriveConfig.set(DriveConfig.STOPS_ACTIVE, false);
+            QUEUE.clear();
+            write(DriveConfig.STOPS_QUEUE, QUEUE);
+        }
         refreshMap();
     }
 
@@ -174,6 +186,11 @@ public final class Stops {
         return DriveConfig.on(DriveConfig.STOPS_ACTIVE);
     }
 
+    /** True when the stops screen should show the live trip rather than the pre-departure plan. Pure. */
+    static boolean isLiveMode(boolean guiding, boolean navigating) {
+        return guiding && navigating;
+    }
+
     /** Waze is guiding a drive now (its own state; the route is the fallback before the first report). */
     static boolean navigating() {
         return navKnown ? navigating : Drive.route != null;
@@ -196,10 +213,17 @@ public final class Stops {
             DriveConfig.set(DriveConfig.STOPS_ACTIVE, true);
             List<Stop> q = queue();
             q.addAll(list);
-            saveQueue(q);
+            if (current == null && !q.isEmpty()) {
+                Stop first = q.remove(0);
+                saveQueue(q);
+                pushNative(first);
+            } else {
+                saveQueue(q);
+            }
             Drive.log("stops: " + list.size() + " stop(s) added to the current drive");
-            if (current == null) schedulePush(0);
-            Hud.set("stops", T.f("Queued stops (%1$d)", q.size() + (current != null ? 1 : 0)), Hud.GREEN, 45, 6000);
+            String queued = T.f("Queued stops (%1$d)", queue().size() + (current != null ? 1 : 0));
+            Hud.set("stops", queued, Hud.GREEN, 45, 6000);
+            CarNotice.show(T.t("Stops"), queued, 6000); // the car screen too: no 'next stop' notice follows
             return;
         }
         Stop destination = list.remove(list.size() - 1);
@@ -218,6 +242,7 @@ public final class Stops {
     static void finish(String why) {
         if (guiding() || !queue().isEmpty()) Drive.log("stops: guidance over (" + why + ")");
         DriveConfig.set(DriveConfig.STOPS_ACTIVE, false);
+        skippedHeld = false;
         saveQueue(new ArrayList<Stop>());
         Drive.MAIN.removeCallbacks(PUSH);
         Hud.clear("stops");
@@ -227,6 +252,7 @@ public final class Stops {
     private static void dropCurrent() {
         current = null;
         nearCurrent = false;
+        skippedHeld = false;
         refreshWidget();
     }
 
@@ -247,21 +273,44 @@ public final class Stops {
             return;
         }
         DriveConfig.set(DriveConfig.STOPS_ACTIVE, true);
+        // the car's place from a fresh fix only: an old one (GPS no longer listened to) is a wrong place
         Location f = Drive.fix;
+        if (f != null && !recentFix(fixAgeMs(f))) f = null;
+        if (f == null) {
+            Location rf = RadarApi.lastFix();
+            if (rf != null && recentFix(fixAgeMs(rf))) f = rf;
+        }
         Stop now = current;
-        double la = f != null ? f.getLatitude() : s.lat;
-        double lo = f != null ? f.getLongitude() : s.lon;
+        double la, lo;
+        RouteTracker.Route rt = Drive.route;
+        RouteTracker.Fit fit = Drive.onRoute;
+        if (f != null) {
+            la = f.getLatitude();
+            lo = f.getLongitude();
+        } else if (rt != null && rt.size() >= 2 && fit != null) {
+            // the car's last place on this drive's route (a long tunnel keeps the GPS silent)
+            double[] p = RouteTracker.pointAt(rt, fit.along);
+            la = p[0];
+            lo = p[1];
+        } else if (rt != null && rt.size() >= 1) {
+            la = rt.lat[0];
+            lo = rt.lon[0];
+        } else {
+            la = Double.NaN;
+            lo = Double.NaN;
+        }
         double[] end = destination();
         List<Stop> q = queue();
         if (now == null) {
-            // Waze has no stop yet: hand it straight over when the queue is empty, else order the queue
+            // Waze has no stop yet: hand it straight over when the queue is empty, else order and push first
             if (q.isEmpty()) {
                 pushNative(s);
             } else {
                 int at = bestInsert(q, s, la, lo, end, false);
                 q.add(at, s);
+                Stop first = q.remove(0);
                 saveQueue(q);
-                schedulePush(0);
+                pushNative(first);
             }
         } else {
             List<Stop> seq = new ArrayList<>();
@@ -271,14 +320,24 @@ public final class Stops {
             if (at == 0) {
                 q.add(0, now);
                 saveQueue(q);
-                pushNative(s);
+                if (!pushNative(s)) {
+                    // Waze refused s: keep Waze's current stop intact and queue s after it
+                    List<Stop> restoredQ = queue();
+                    restoredQ.remove(now);
+                    current = now;
+                    saveQueue(restoredQ);
+                }
             } else {
                 q.add(at - 1, s);
                 saveQueue(q);
             }
         }
         int total = queue().size() + (current != null ? 1 : 0);
-        if (!quiet) Hud.set("stops", T.f("Stop added: %1$s (%2$d queued)", s.name, total), Hud.GREEN, 45, 6000);
+        if (!quiet) {
+            String added = T.f("Stop added: %1$s (%2$d queued)", s.name, total);
+            Hud.set("stops", added, Hud.GREEN, 45, 6000);
+            CarNotice.show(T.t("Stops"), added, 6000); // the driver on Android Auto sees it too
+        }
         Drive.log("stops: '" + s.name + "' added, order: " + order());
     }
 
@@ -291,14 +350,21 @@ public final class Stops {
     }
 
     /** The end of Waze's route (the destination), or null. */
-    private static double[] destination() {
+    static double[] destination() {
         RouteTracker.Route r = Drive.route;
         if (r == null || r.size() < 2) return null;
         int n = r.size() - 1;
         return new double[] {r.lat[n], r.lon[n]};
     }
 
-    private static void pushNative(Stop s) {
+    private static boolean pushNative(Stop s) {
+        if (skippedHeld && dropSkipped()) {
+            // s goes first once Waze has dropped its old stop ('no stop' or the new route pushes it)
+            List<Stop> q = queue();
+            q.add(0, s);
+            saveQueue(q);
+            return false;
+        }
         current = s;
         nearCurrent = false;
         pushedAt = Drive.now();
@@ -308,9 +374,24 @@ public final class Stops {
             List<Stop> q = queue();
             q.add(0, s);
             saveQueue(q);
-            return;
+            return false;
         }
         refreshWidget();
+        return true;
+    }
+
+    /**
+     * Waze keeps a stop the car drove away from (it would route back to it): the drive to the same
+     * destination starts again without it. True when Waze took the new drive.
+     */
+    private static boolean dropSkipped() {
+        skippedHeld = false;
+        double[] end = DriveNav.currentDestination();
+        if (end == null) return false;
+        ownTripStartAt = Drive.now(); // the restart is not the end of the drive
+        if (!DriveNav.restart(end[0], end[1], DriveNav.currentDestinationName())) return false;
+        Drive.log("stops: Waze's skipped stop dropped, drive to the destination restarted");
+        return true;
     }
 
     private static void schedulePush(long delayMs) {
@@ -345,9 +426,12 @@ public final class Stops {
         int n = seq.size();
         int best = n;
         double bestCost = Double.MAX_VALUE;
+        boolean carValid = !Double.isNaN(la) && !Double.isNaN(lo);
         for (int i = n; i >= 0; i--) {
+            if (i == 0 && firstIsFixed && n > 0 && !carValid) continue;
             Stop prev = i == 0 ? null : seq.get(i - 1);
             boolean prevValid = prev != null && !Double.isNaN(prev.lat) && !Double.isNaN(prev.lon);
+            if (!prevValid && !carValid) continue;
             double pla = prevValid ? prev.lat : la;
             double plo = prevValid ? prev.lon : lo;
             double cost;
@@ -452,16 +536,29 @@ public final class Stops {
             }
             current = null;
             nearCurrent = false;
+            skippedHeld = false;
             if (was != null) Drive.log("stops: Waze's stop '" + was.name + "' done");
             if (guiding()) schedulePush(PUSH_DELAY_MS);
         } else {
             Stop c = current;
+            List<Stop> q = queue();
+            Stop head = q.isEmpty() ? null : q.get(0);
+            if (c != null && shouldIgnoreStaleWaypoint(at[0], at[1], pushedAt, Drive.now(), head)) {
+                Drive.log("stops: stale waypoint callback for replaced '" + head.name + "', ignored");
+                return;
+            }
             if (c == null || Double.isNaN(c.lat) || dist(c.lat, c.lon, at[0], at[1]) > 300) {
                 current = new Stop(nameNear(at[0], at[1]), at[0], at[1]);
                 nearCurrent = false;
             }
         }
         refreshWidget();
+    }
+
+    /** True when an in-flight waypoint callback still refers to the stop just moved back to queue[0]. Pure. */
+    static boolean shouldIgnoreStaleWaypoint(double atLat, double atLon, long pushedAtMs, long nowMs, Stop queueHead) {
+        if (queueHead == null || Double.isNaN(queueHead.lat) || Double.isNaN(queueHead.lon)) return false;
+        return nowMs - pushedAtMs < SETTLE_MS && dist(queueHead.lat, queueHead.lon, atLat, atLon) <= 300;
     }
 
     /** Hook: {@code onNavigationStateChangedJNI(boolean navigating, int)}. */
@@ -477,6 +574,7 @@ public final class Stops {
                     return;
                 }
                 // a drive that comes back within seconds (Waze restarting it) is not over
+                routeAtEnd = RouteTracker.current();
                 Drive.MAIN.postDelayed(ENDED, ENDED_DELAY_MS);
             }
         });
@@ -490,10 +588,30 @@ public final class Stops {
             if (navigating) return;
             current = null;
             nearCurrent = false;
-            if (guiding() && Drive.now() - ownTripStartAt > TRIP_START_GRACE_MS) finish("drive ended");
+            boolean pastGrace = Drive.now() - ownTripStartAt > TRIP_START_GRACE_MS;
+            if (guiding() && pastGrace) finish("drive ended");
+            // a new drive's route that came in meanwhile (just before its 'navigating' signal) stays
+            if (shouldClearRoute(routeAtEnd, RouteTracker.current(), pastGrace)) RouteTracker.clear();
+            routeAtEnd = null;
             refreshWidget();
         }
     };
+
+    /** The end of a drive clears Waze's route only when it is still the one live when the drive ended. Pure. */
+    static boolean shouldClearRoute(Object routeAtEnd, Object current, boolean pastGrace) {
+        return pastGrace && current != null && current == routeAtEnd;
+    }
+
+    /** A radar fix this old (ms) may still stand for the car's place. Pure. */
+    static boolean recentFix(long ageMs) {
+        return ageMs >= 0 && ageMs <= FIX_MAX_AGE_MS;
+    }
+
+    private static long fixAgeMs(Location f) {
+        long wall = Math.abs(System.currentTimeMillis() - f.getTime());
+        if (f.getElapsedRealtimeNanos() <= 0) return wall;
+        return Math.min(wall, (android.os.SystemClock.elapsedRealtimeNanos() - f.getElapsedRealtimeNanos()) / 1_000_000L);
+    }
 
     /** Waze's route changed: a drive with stops waiting and no Waze stop gets the next one. */
     static void onRoute(RouteTracker.Route r) {
@@ -566,17 +684,14 @@ public final class Stops {
                 }
             }
             if (name.isEmpty()) {
+                Object venueObj = Routes.call(wazeAddr, "c");
+                String venue = venueObj == null ? "" : str(Routes.call(venueObj, "e"));
                 Object addr = Routes.call(wazeAddr, "b");
-                if (addr != null) {
-                    String s1 = str(Routes.call(addr, "b"));
-                    String s2 = str(Routes.call(addr, "a"));
-                    String s3 = str(Routes.call(addr, "f"));
-                    StringBuilder sb = new StringBuilder();
-                    if (!s1.isEmpty()) sb.append(s1);
-                    if (!s2.isEmpty()) sb.append(sb.length() > 0 ? ", " : "").append(s2);
-                    if (sb.length() == 0 && !s3.isEmpty()) sb.append(s3);
-                    name = sb.toString();
-                }
+                String street = addr == null ? "" : str(Routes.call(addr, "f"));
+                String city = addr == null ? "" : str(Routes.call(addr, "a"));
+                String formatted = addr == null ? "" : str(Routes.call(addr, "d"));
+                String country = addr == null ? "" : str(Routes.call(addr, "b"));
+                name = formatPlaceName(venue, street, city, formatted, country);
             }
             if (name.isEmpty()) name = String.format(Locale.ROOT, "%.4f, %.4f", lat, lon);
             pendingCandidate = new Stop(name, lat, lon);
@@ -584,6 +699,43 @@ public final class Stops {
         } catch (Throwable t) {
             Drive.log("stops: capture failed " + t);
         }
+    }
+
+    /** Formats a Waze SearchV2 place name: venue first, then street + city, then formatted, then country. Pure. */
+    static String formatPlaceName(String venue, String street, String city, String serverFormatted, String country) {
+        String v = str(venue);
+        if (!v.isEmpty()) return v;
+        String st = str(street);
+        String ci = str(city);
+        if (!st.isEmpty() && !ci.isEmpty()) return st + ", " + ci;
+        if (!st.isEmpty()) return st;
+        String sf = str(serverFormatted);
+        if (!sf.isEmpty()) return sf;
+        if (!ci.isEmpty()) return ci;
+        return str(country);
+    }
+
+    private static volatile Object suggestWaypointResult;
+
+    /**
+     * Hook: return of {@code com.waze.modules.navigation.y.a(com.waze.place.data.q)}.
+     * On Android Auto, Waze hides "Add a stop" whenever a waypoint is already active; returning
+     * {@code Suggest} keeps the button visible so {@link #onNativeNavigate} can queue the stop.
+     */
+    public static Object onWaypointCheckResult(Object result) {
+        try {
+            if (result != null && Drive.carUp() && String.valueOf(result).contains("ALREADY_HAS_WAYPOINT")) {
+                Object suggest = suggestWaypointResult;
+                if (suggest == null) {
+                    suggest = Class.forName("com.waze.modules.navigation.a.d").getField("a").get(null);
+                    suggestWaypointResult = suggest;
+                }
+                if (suggest != null) return suggest;
+            }
+        } catch (Throwable t) {
+            Drive.log("stops: waypoint result hook failed " + t);
+        }
+        return result;
     }
 
     private static String str(Object o) {
@@ -630,6 +782,7 @@ public final class Stops {
                         @Override
                         public void onClick(DialogInterface d, int which) {
                             addStop(cand, false);
+                            closeSearchIfOpen(a);
                         }
                     })
                     .setNeutralButton(T.t("Manage stops"), new DialogInterface.OnClickListener() {
@@ -637,6 +790,7 @@ public final class Stops {
                         public void onClick(DialogInterface d, int which) {
                             addStop(cand, true);
                             openManager(a);
+                            closeSearchIfOpen(a);
                         }
                     })
                     .setNegativeButton(T.t("New drive"), new DialogInterface.OnClickListener() {
@@ -645,6 +799,7 @@ public final class Stops {
                             finish("new drive to " + cand.name);
                             dropCurrent();
                             DriveNav.navigate(a, cand.lat, cand.lon, cand.name);
+                            closeSearchIfOpen(a);
                         }
                     })
                     .show();
@@ -654,18 +809,40 @@ public final class Stops {
         }
     }
 
+    private static void closeSearchIfOpen(Activity a) {
+        if (a != null && a.getClass().getName().endsWith("SearchV2Activity") && !a.isFinishing()) {
+            a.finish();
+        }
+    }
+
     /**
-     * Hook: end of {@code AddAStopWidget.j()}. Shows the queued stops, in order, inside Waze's bottom
-     * ETA drawer while a trip with several stops is guided.
+     * Hook: entry of {@code AddAStopWidget.j()}. Shows the queued stops, in order, inside Waze's
+     * bottom ETA drawer while a trip with several stops is guided. Attaches to the parent container
+     * because Waze sets {@code AddAStopWidget} to {@code GONE} whenever a waypoint is active.
      */
-    public static void decorateAddStopWidget(LinearLayout w) {
+    public static void decorateAddStopWidget(final LinearLayout w) {
         try {
             if (w == null) return;
             widget = new WeakReference<>(w);
-            View existing = w.findViewWithTag(WIDGET_TAG);
-            if (existing != null) w.removeView(existing);
+            View oldInW = w.findViewWithTag(WIDGET_TAG);
+            if (oldInW != null) w.removeView(oldInW);
+            ViewGroup parent = w.getParent() instanceof ViewGroup ? (ViewGroup) w.getParent() : null;
+            if (parent != null) {
+                View oldInParent = parent.findViewWithTag(WIDGET_TAG);
+                if (oldInParent != null) parent.removeView(oldInParent);
+            }
             List<Stop> q = queue();
             if (!guiding() || q.isEmpty()) return;
+            if (parent == null) {
+                // During inflation before attachment to the ETA drawer: re-run once attached.
+                w.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (w.getParent() instanceof ViewGroup) decorateAddStopWidget(w);
+                    }
+                });
+                return;
+            }
 
             final Context c = w.getContext();
             LinearLayout bar = new LinearLayout(c);
@@ -708,11 +885,13 @@ public final class Stops {
                 }
             });
 
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            ViewGroup.MarginLayoutParams lp = parent instanceof LinearLayout
+                    ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    : new ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             int m = DriveUi.dp(c, 12);
             lp.setMargins(m, DriveUi.dp(c, 8), m, DriveUi.dp(c, 4));
-            w.addView(bar, lp);
+            int idx = parent.indexOfChild(w);
+            parent.addView(bar, idx >= 0 ? idx + 1 : parent.getChildCount(), lp);
         } catch (Throwable t) {
             Drive.log("stops widget: " + t);
         }
@@ -791,6 +970,7 @@ public final class Stops {
             Drive.log("stops: left '" + c.name + "' without a word from Waze, next one");
             current = null;
             nearCurrent = false;
+            skippedHeld = true;
             refreshWidget();
             schedulePush(1000);
         }
@@ -862,6 +1042,19 @@ public final class Stops {
             i++;
             j--;
         }
+    }
+
+    /** Shortest-order optimization for live queued stops ending at a fixed destination. Pure. */
+    static List<Stop> optimiseWithDestination(List<Stop> stops, double startLat, double startLon,
+                                              double destLat, double destLon) {
+        if (stops == null || stops.size() < 2) return stops == null ? new ArrayList<Stop>() : new ArrayList<>(stops);
+        List<Stop> withEnd = new ArrayList<>(stops.size() + 1);
+        withEnd.addAll(stops);
+        Stop sentinel = new Stop("", destLat, destLon);
+        withEnd.add(sentinel);
+        List<Stop> opt = optimise(withEnd, startLat, startLon, true);
+        if (!opt.isEmpty() && opt.get(opt.size() - 1) == sentinel) opt.remove(opt.size() - 1);
+        return opt;
     }
 
     static double dist(double la1, double lo1, double la2, double lo2) {

@@ -37,22 +37,24 @@ public final class CarNotice {
         shownText = null;
     }
 
-    /** Shows a notice for {@code durationMs} when the car screen is free. Main thread. */
-    static void show(String title, String subtitle, long durationMs) {
+    /** Shows a notice for {@code durationMs} when the car screen is free; false when it could not. Main thread. */
+    static boolean show(String title, String subtitle, long durationMs) {
         Session s = session;
-        if (s == null || !RadarApi.carActive() || RadarApi.carBusy()) return;
+        if (s == null || !RadarApi.carActive() || RadarApi.carBusy()) return false;
         String text = title + "|" + subtitle;
         long now = SystemClock.uptimeMillis();
-        if (text.equals(shownText) && now - shownAt < durationMs / 2) return;
-        if (now - shownAt < MIN_GAP_MS && !text.equals(shownText)) return;
+        if (text.equals(shownText) && now - shownAt < durationMs / 2) return true;
+        if (now - shownAt < MIN_GAP_MS && !text.equals(shownText)) return false;
         try {
             Alert.Builder b = new Alert.Builder(ALERT_ID, CarText.create(title), Math.max(4000, durationMs));
             if (subtitle != null && !subtitle.isEmpty()) b.setSubtitle(CarText.create(subtitle));
             s.getCarContext().getCarService(AppManager.class).showAlert(b.build());
             shownText = text;
             shownAt = now;
+            return true;
         } catch (Throwable t) {
             Log.w(Drive.TAG, "car notice failed", t);
+            return false;
         }
     }
 

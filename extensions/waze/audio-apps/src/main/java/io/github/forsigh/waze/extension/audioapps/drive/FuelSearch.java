@@ -96,8 +96,15 @@ public final class FuelSearch {
         return b != null && !b.isFinishing() && !b.isDestroyed();
     }
 
-    private static void done() {
-        busyIn = null;
+    private static void done(Activity a) {
+        Activity cur = busyIn == null ? null : busyIn.get();
+        if (cur == null || cur == a) busyIn = null;
+    }
+
+    /** Clamps low-fuel entries (1..9 km) to 10 km; falls back to saved range only when empty/out-of-range. Pure. */
+    static int sanitizeRangeKm(int km, int savedKm) {
+        if (km <= 0 || km > 3000) return savedKm;
+        return Math.max(10, km);
     }
 
     private static int savedRangeKm() {
@@ -158,7 +165,7 @@ public final class FuelSearch {
                         public void onClick(DialogInterface d, int which) {
                             int v = (int) Fuel.parseNumber(input.getText().toString());
                             if (RadarApi.imperial()) v = (int) Math.round(v * 1.609344);
-                            if (v < 10 || v > 3000) v = savedRangeKm();
+                            v = sanitizeRangeKm(v, savedRangeKm());
                             DriveConfig.set(DriveConfig.RANGE_LEFT, v);
                             View checked = modes.findViewById(modes.getCheckedRadioButtonId());
                             int mode = checked != null && checked.getTag() instanceof Integer ? (Integer) checked.getTag() : BALANCED;
@@ -169,20 +176,20 @@ public final class FuelSearch {
                     .setNegativeButton(T.t("Waze search"), new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface d, int which) {
-                            done();
+                            done(a);
                         }
                     })
                     .setOnCancelListener(new DialogInterface.OnCancelListener() {
                         @Override
                         public void onCancel(DialogInterface d) {
-                            done();
+                            done(a);
                         }
                     })
                     .create();
             dlg.show();
             DriveUi.styleDialog(a, dlg);
         } catch (Throwable t) {
-            done();
+            done(a);
             Drive.log("fuel search: dialog failed " + t);
         }
     }
@@ -190,7 +197,7 @@ public final class FuelSearch {
     private static void search(final Activity a, final int rangeKm, final int mode) {
         final RouteTracker.Route r = Drive.route;
         if (r == null) {
-            done();
+            done(a);
             return;
         }
         RouteTracker.Fit at = Drive.onRoute;
@@ -212,12 +219,12 @@ public final class FuelSearch {
             wait.show();
             DriveUi.styleDialog(a, wait);
         } catch (Throwable t) {
-            done();
+            done(a);
             return;
         }
         Drive.log("fuel search: range " + rangeKm + " km, mode " + mode + ", window "
                 + Math.round(w[0] / 1000) + "-" + Math.round(w[1] / 1000) + " km" + (w[2] > 0 ? " (destination within reach)" : ""));
-        Drive.io(new Runnable() {
+        Drive.fastIo(new Runnable() {
             @Override
             public void run() {
                 List<Fuel.Station> found = null;
@@ -236,7 +243,7 @@ public final class FuelSearch {
                         } catch (Throwable ignored) {
                         }
                         if (cancelled || a.isFinishing() || a.isDestroyed()) {
-                            done();
+                            done(a);
                             return;
                         }
                         if (cands == null || cands.isEmpty()) {
@@ -253,7 +260,7 @@ public final class FuelSearch {
         });
     }
 
-    private static void message(Activity a, String text) {
+    private static void message(final Activity a, String text) {
         try {
             AlertDialog dlg = new AlertDialog.Builder(a, DriveUi.dialogTheme(a))
                     .setTitle(T.t("Fuel within reach"))
@@ -262,14 +269,14 @@ public final class FuelSearch {
                     .setOnDismissListener(new DialogInterface.OnDismissListener() {
                         @Override
                         public void onDismiss(DialogInterface d) {
-                            done();
+                            done(a);
                         }
                     })
                     .create();
             dlg.show();
             DriveUi.styleDialog(a, dlg);
         } catch (Throwable t) {
-            done();
+            done(a);
         }
     }
 
@@ -299,13 +306,13 @@ public final class FuelSearch {
                     .setNegativeButton(T.t("Waze search"), new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface d, int which) {
-                            done();
+                            done(a);
                         }
                     })
                     .setOnCancelListener(new DialogInterface.OnCancelListener() {
                         @Override
                         public void onCancel(DialogInterface d) {
-                            done();
+                            done(a);
                         }
                     });
             if (cands.size() > 1) {
@@ -320,7 +327,7 @@ public final class FuelSearch {
             dlg.show();
             DriveUi.styleDialog(a, dlg);
         } catch (Throwable t) {
-            done();
+            done(a);
             Drive.log("fuel search: result dialog failed " + t);
         }
     }
@@ -344,13 +351,13 @@ public final class FuelSearch {
                     .setNegativeButton(T.t("Waze search"), new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface d, int which) {
-                            done();
+                            done(a);
                         }
                     })
                     .setOnCancelListener(new DialogInterface.OnCancelListener() {
                         @Override
                         public void onCancel(DialogInterface d) {
-                            done();
+                            done(a);
                         }
                     })
                     .create();
@@ -358,15 +365,15 @@ public final class FuelSearch {
             dlg.show();
             DriveUi.styleDialog(a, dlg);
         } catch (Throwable t) {
-            done();
+            done(a);
             Drive.log("fuel search: list failed " + t);
         }
     }
 
     /** Adds the station as a stop of the trip and goes back to the map. */
     private static void add(Activity a, Fuel.Station st) {
-        done();
-        String label = (st.name.isEmpty() ? T.t("Fuel") : st.name) + " (" + Fuel.price(st.price) + ")";
+        done(a);
+        String label = (st.name.isEmpty() ? T.t("Fuel") : st.name) + " (" + Fuel.price(st.price, st.cc) + ")";
         Stops.addStop(new Stops.Stop(label, st.lat, st.lon), true);
         Hud.set("fuelstop", T.f("Fuel stop added: %1$s", label), Hud.GREEN, 45, 7000);
         Drive.log("fuel search: '" + label + "' added as a stop");
@@ -406,7 +413,7 @@ public final class FuelSearch {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView price = new TextView(a);
-        price.setText(Fuel.price(st.price));
+        price.setText(Fuel.price(st.price, st.cc));
         price.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         price.setTypeface(Typeface.DEFAULT_BOLD);
         price.setTextColor(DriveUi.textPrimary(a));

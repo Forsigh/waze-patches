@@ -93,6 +93,24 @@ public final class T {
         return text != null ? text : english;
     }
 
+    /**
+     * A number formatted with Latin digits ({@code "1.899"}) given the decimal comma when Waze's language
+     * writes one ("1,899 €" in French), as Waze's own prices do. Only the separator changes. Pure.
+     */
+    static String decimal(String latin) {
+        return decimal(latin, locale());
+    }
+
+    static String decimal(String latin, Locale loc) {
+        if (latin == null || loc == null) return latin;
+        try {
+            char sep = java.text.DecimalFormatSymbols.getInstance(loc).getDecimalSeparator();
+            return sep == ',' ? latin.replace('.', ',') : latin;
+        } catch (Throwable ignored) {
+            return latin;
+        }
+    }
+
     /** {@link #t} with {@link String#format} applied; Latin digits; English if a translation is broken. */
     public static String f(String english, Object... args) {
         try {
@@ -104,6 +122,19 @@ public final class T {
                 return english;
             }
         }
+    }
+
+    /**
+     * A count with its noun: {@code one} (an English key such as "1 check") when the count is 1 and
+     * the language has that line, else {@code many} formatted with the count.
+     */
+    public static String n(int count, String one, String many) {
+        if (count == 1) {
+            String l = lang();
+            HashMap<String, String> entry = TABLE.get(one);
+            if ("en".equals(l) || (entry != null && entry.get(l) != null)) return t(one);
+        }
+        return f(many, count);
     }
 
     /** Upper case in Waze's language (Turkish i). */

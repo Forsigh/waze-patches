@@ -27,7 +27,8 @@ final class Sections {
     private static long startedAt;
     private static double driven;
     private static Location lastFix;
-    private static double bestLeft;
+    private static double bestRouteLeft;
+    private static double bestStraightLeft;
     private static long carShownAt;
     private static boolean warnedOver;
 
@@ -51,14 +52,30 @@ final class Sections {
             return;
         }
         long now = Drive.now();
-        if (lastFix != null) driven += lastFix.distanceTo(f);
+        if (lastFix != null) {
+            float step = lastFix.distanceTo(f);
+            long dt = f.getTime() - lastFix.getTime();
+            if (validStep(step, dt)) driven += step;
+        }
         lastFix = f;
-        double left = leftM(r, at, f);
-        if (left < bestLeft) bestLeft = left;
+        double routeLeft = routeLeftM(r, at);
+        double straightLeft = straightLeftM(f);
+        boolean onRoute = routeLeft >= 0;
+        double left = onRoute ? routeLeft : straightLeft;
+        if (onRoute) {
+            if (routeLeft < bestRouteLeft) bestRouteLeft = routeLeft;
+        } else {
+            if (straightLeft < bestStraightLeft) bestStraightLeft = straightLeft;
+        }
         long elapsed = now - startedAt;
-        // the end: reached, left behind (going away), or the car never got there
-        if (left <= END_RADIUS_M || left > bestLeft + 800 || elapsed > MAX_MS) {
-            end(left <= END_RADIUS_M || (left > bestLeft + 800 && bestLeft < 300));
+        // the end: reached, left behind (going away in the same metric), or the car never got there
+        boolean reached = left <= END_RADIUS_M;
+        boolean goingAway = onRoute
+                ? shouldAbortOnRoute(routeLeft, bestRouteLeft)
+                : straightLeft > bestStraightLeft + 800;
+        if (reached || goingAway || elapsed > MAX_MS) {
+            double best = onRoute ? bestRouteLeft : Math.min(bestRouteLeft, bestStraightLeft);
+            end(reached || (goingAway && best < 300));
             return;
         }
         int limit = active[4];
@@ -84,11 +101,11 @@ final class Sections {
         } else if (!over) {
             warnedOver = false;
         }
-        if (now - carShownAt > 20_000) {
-            carShownAt = now;
-            CarNotice.show(T.f("Section: average %1$d %2$s", RadarApi.speed(avg), unit),
-                    advised > 0 ? T.f("Keep at most %1$d %2$s", RadarApi.speed(advised), unit)
-                            : T.t("Average above the limit"), 8000);
+        if (now - carShownAt > 20_000
+                && CarNotice.show(T.f("Section: average %1$d %2$s", RadarApi.speed(avg), unit),
+                        advised > 0 ? T.f("Keep at most %1$d %2$s", RadarApi.speed(advised), unit)
+                                : T.t("Average above the limit"), 8000)) {
+            carShownAt = now; // a car busy with another alert gets it at the next fix
         }
     }
 
@@ -97,7 +114,8 @@ final class Sections {
         startedAt = Drive.now();
         driven = 0;
         lastFix = f;
-        bestLeft = Double.MAX_VALUE;
+        bestRouteLeft = Double.MAX_VALUE;
+        bestStraightLeft = Double.MAX_VALUE;
         warnedOver = false;
         carShownAt = 0;
         Drive.log("section: started, limit " + sc[4] + " km/h");
@@ -123,13 +141,31 @@ final class Sections {
         }
     }
 
-    /** Metres to the section's end: along Waze's route when the end is on it, else straight. */
-    private static double leftM(RouteTracker.Route r, RouteTracker.Fit at, Location f) {
-        double eLat = active[2] / 1e6, eLon = active[3] / 1e6;
+    /** Rejects impossible GPS jumps (e.g. > 80 m/s or > 2 km single step). Pure, for tests. */
+    static boolean validStep(float distM, long dtMs) {
+        if (distM < 0 || distM > 2000) return false;
+        if (dtMs <= 0) return distM <= 120;
+        return distM <= Math.max(120.0, dtMs / 1000.0 * 80.0);
+    }
+
+    /** True when route-based remaining distance grew > 800 m past the best on-route distance. Pure. */
+    static boolean shouldAbortOnRoute(double routeLeft, double bestRoute) {
+        return bestRoute < Double.MAX_VALUE && routeLeft > bestRoute + 800;
+    }
+
+    /** Metres to the section's end along Waze's route, or -1 when not on the route. */
+    private static double routeLeftM(RouteTracker.Route r, RouteTracker.Fit at) {
         if (r != null && at != null) {
+            double eLat = active[2] / 1e6, eLon = active[3] / 1e6;
             RouteTracker.Fit end = RouteTracker.ahead(r, at.segment, eLat, eLon, 0, 30_000, -1);
             if (end != null && end.lateral < 60) return Math.max(0, end.along - at.along);
         }
+        return -1;
+    }
+
+    /** Straight-line metres to the section's end. */
+    private static double straightLeftM(Location f) {
+        double eLat = active[2] / 1e6, eLon = active[3] / 1e6;
         float[] out = new float[1];
         Location.distanceBetween(f.getLatitude(), f.getLongitude(), eLat, eLon, out);
         return out[0];
