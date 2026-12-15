@@ -1803,7 +1803,9 @@ public final class Radars {
     private static void show(int[] cam, int distance, float speedMs, int warn, boolean fresh) {
         boolean car = CarCard.active();
         if (car) CarCard.show(title(cam), distance, Math.round(speedMs * 3.6f), cam[2]);
-        Card c = ensureCard();
+        // with a car screen up the phone shows Waze's step list: the car shows the card, not the phone
+        if (car) removeCard();
+        Card c = car ? null : ensureCard();
         if (c != null) c.update(cam, distance, Math.round(speedMs * 3.6f), warn);
         if (c == null && !car) return;
         if (fresh) {
