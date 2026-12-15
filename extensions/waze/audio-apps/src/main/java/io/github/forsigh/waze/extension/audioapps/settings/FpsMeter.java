@@ -168,7 +168,9 @@ public final class FpsMeter {
         }
         try {
             if (ConfigGate.isOn(KEY)) {
-                show((car > 0 ? "Phone " : "Map ") + phone + " fps" + (car > 0 ? "  ·  Car " + car + " fps" : ""));
+                // with a car screen up the phone shows Waze's step list, not a map: its 0 fps is no map, not a stall
+                show(car > 0 && phone == 0 ? "Car " + car + " fps"
+                        : (car > 0 ? "Phone " : "Map ") + phone + " fps" + (car > 0 ? "  ·  Car " + car + " fps" : ""));
             } else {
                 remove();
             }

@@ -141,7 +141,10 @@ public final class Speedo {
         String unit = RadarApi.speedUnit();
         int overShown = RadarApi.speed(over);
         String text = T.f("+%1$d %2$s over the limit", overShown, unit);
-        Hud.set("over", text, Hud.RED, 85, 3000);
+        // the badge shows the excess big and the words under it, whatever the language's word order
+        String big = "+" + overShown + " " + unit;
+        Hud.set("over", text.startsWith(big) ? big + "\n" + text.substring(big.length()).trim() : text,
+                Hud.RED, 85, 3000);
         long now = Drive.now();
         if (entered || now - soundAt >= 10_000) {
             soundAt = now;

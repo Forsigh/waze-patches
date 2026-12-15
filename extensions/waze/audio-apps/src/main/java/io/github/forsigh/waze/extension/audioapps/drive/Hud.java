@@ -117,6 +117,11 @@ public final class Hud {
         return prio >= 45;
     }
 
+    /** The overspeed line is not a side pill: it sits on Waze's speedometer as a red badge. Pure. */
+    static boolean isBadge(String id) {
+        return "over".equals(id);
+    }
+
     /** Only pills below priority 60 can be dismissed by tapping. Pure. */
     static boolean isDismissible(int prio) {
         return prio < 60;
@@ -140,12 +145,15 @@ public final class Hud {
                 changed = true;
             }
         }
-        if (changed) redraw();
+        boolean hidden = view == null || view.getVisibility() != View.VISIBLE;
+        if (changed || hidden == (!visible().isEmpty() && !RadarApi.carActive())) redraw();
         else if (view != null) view.reposition();
+        Badge.update(host, LINES.get("over"));
     }
 
     static List<Line> visible() {
-        List<Line> list = new ArrayList<>(LINES.values());
+        List<Line> list = new ArrayList<>();
+        for (Line l : LINES.values()) if (!isBadge(l.id)) list.add(l);
         Collections.sort(list, new Comparator<Line>() {
             @Override
             public int compare(Line a, Line b) {
@@ -163,13 +171,16 @@ public final class Hud {
     static void detach() {
         if (view != null && view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
         view = null;
+        Badge.update(null, null);
         host = null;
     }
 
     private static void redraw() {
+        Badge.update(host, LINES.get("over"));
         Activity a = host;
         List<Line> lines = visible();
-        if (a == null || lines.isEmpty()) {
+        // with a car screen up the phone shows Waze's step list: pills would cover it, the car shows them
+        if (a == null || lines.isEmpty() || RadarApi.carActive()) {
             if (view != null) view.setVisibility(View.GONE);
             return;
         }
@@ -187,6 +198,106 @@ public final class Hud {
         view.reposition();
         view.requestLayout();
         view.invalidate();
+    }
+
+    /**
+     * The overspeed badge: a red card with the excess in big type, stuck just above Waze's
+     * speedometer and aligned on it, where the driver already looks for the speed.
+     */
+    private static final class Badge extends View {
+        private static Badge shown;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private final float dp;
+        private String big = "", small = "";
+
+        private Badge(Context c) {
+            super(c);
+            dp = c.getResources().getDisplayMetrics().density;
+            setElevation(12 * dp);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        /** Shows, moves or removes the badge for [line] on [a]'s map. Main thread. */
+        static void update(Activity a, Line line) {
+            View speedo = null;
+            if (a != null && line != null && !RadarApi.carActive() && a.getWindow() != null) {
+                int id = a.getResources().getIdentifier("Speedometer", "id", a.getPackageName());
+                speedo = id == 0 ? null : a.findViewById(id);
+            }
+            View decor = a == null || a.getWindow() == null ? null : a.getWindow().getDecorView();
+            if (speedo == null || !speedo.isShown() || speedo.getHeight() == 0 || !(decor instanceof FrameLayout)) {
+                if (shown != null && shown.getParent() instanceof ViewGroup) ((ViewGroup) shown.getParent()).removeView(shown);
+                shown = null;
+                return;
+            }
+            if (shown == null || shown.getParent() != decor) {
+                if (shown != null && shown.getParent() instanceof ViewGroup) ((ViewGroup) shown.getParent()).removeView(shown);
+                shown = new Badge(a);
+                ((FrameLayout) decor).addView(shown, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
+            }
+            shown.set(line.text);
+            int[] at = new int[2];
+            speedo.getLocationInWindow(at);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) shown.getLayoutParams();
+            int h = shown.getMeasuredHeight() > 0 ? shown.getMeasuredHeight() : (int) (58 * shown.dp);
+            int left = at[0] + (int) (12 * shown.dp);
+            int top = Math.max(0, at[1] - h - (int) (6 * shown.dp)); // clear of the limit sign on its top edge
+            if (lp.leftMargin != left || lp.topMargin != top) {
+                lp.leftMargin = left;
+                lp.topMargin = top;
+                shown.setLayoutParams(lp);
+            }
+        }
+
+        /** "+24 km/h\nau-dessus de la limite": the excess big, the words small under it. */
+        private void set(String text) {
+            String[] parts = splitExcess(text);
+            if (parts[0].equals(big) && parts[1].equals(small)) return;
+            big = parts[0];
+            small = parts[1];
+            requestLayout();
+            invalidate();
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTextSize(22 * dp);
+            float wBig = p.measureText(big);
+            p.setTypeface(Typeface.DEFAULT);
+            p.setTextSize(11 * dp);
+            float wSmall = small.isEmpty() ? 0 : p.measureText(small);
+            float width = Math.max(wBig, wSmall) + 24 * dp;
+            float height = (small.isEmpty() ? 36 : 50) * dp;
+            setMeasuredDimension((int) Math.ceil(width), (int) Math.ceil(height));
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            r.set(0, 0, getWidth(), getHeight());
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFD32F2F);
+            c.drawRoundRect(r, 12 * dp, 12 * dp, p);
+            p.setColor(WHITE);
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTextSize(22 * dp);
+            c.drawText(big, (getWidth() - p.measureText(big)) / 2f, 27 * dp, p);
+            if (!small.isEmpty()) {
+                p.setTypeface(Typeface.DEFAULT);
+                p.setTextSize(11 * dp);
+                p.setColor(0xE6FFFFFF);
+                c.drawText(small, (getWidth() - p.measureText(small)) / 2f, 42 * dp, p);
+            }
+        }
+    }
+
+    /** Splits the overspeed text at its line break: {"+24 km/h", "over the limit"}. Pure. */
+    static String[] splitExcess(String text) {
+        String t = text == null ? "" : text.trim();
+        int nl = t.indexOf('\n');
+        return nl < 0 ? new String[] {t, ""} : new String[] {t.substring(0, nl).trim(), t.substring(nl + 1).trim()};
     }
 
     /** Individual Waze-styled rounded pills, drawn by hand (an extension carries no layouts). */
