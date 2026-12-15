@@ -96,7 +96,10 @@ final class LongTrip {
         // breaks only: an endless range leaves no fuel stop in the plan
         plan = shift(stops(trip, 1e6, 1e6, tripAvgKmh), drivenBefore);
         plannedFor = r;
-        Drive.log("long trip: " + plan.size() + " break(s) planned, " + Math.round(drivenBefore / 1000) + " km already driven");
+        StringBuilder at = new StringBuilder();
+        for (double[] st : plan) at.append(at.length() == 0 ? "" : ", ").append(Math.round((drivenBefore + st[0]) / 1000));
+        Drive.log("long trip: " + plan.size() + " break(s) planned at km [" + at + "] of " + Math.round(trip / 1000)
+                + ", " + Math.round(drivenBefore / 1000) + " km already driven");
     }
 
     /** Keeps the whole-trip average speed across same-destination reroutes so breaks do not shift. Pure. */
@@ -190,6 +193,7 @@ final class LongTrip {
         if (shouldRemindBreak(tripAlong, remindedTripAlong)
                 && CarNotice.show(T.t("Planned stop"), what + " · " + RadarApi.distance((int) Math.max(0, d)), 7000)) {
             remindedTripAlong = tripAlong;
+            Drive.log("long trip: stop at km " + Math.round(tripAlong / 1000) + " announced, " + Math.round(d / 1000) + " km ahead");
         }
     }
 }

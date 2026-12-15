@@ -69,6 +69,8 @@ public final class DriveSettingsActivity extends DriveScreen {
             choiceRow(T.t("Camera card"), DriveConfig.RAD_CARD_POS,
                     new String[] {T.t("Compact, left side"), T.t("Compact, right side"), T.t("Classic, top")}, null);
             note(T.t("The compact card sits under Waze's top banner, so exits and lanes stay visible."));
+            switchRow(T.t("Camera beeps"), T.t("A beep when a camera alert starts, repeated under 500 m while you are over its limit, and when a section's average goes over. Exceeding a road limit never beeps."),
+                    DriveConfig.CAM_BEEP, null);
             switchRow(T.t("Section control"),
                     T.t("On an average-speed section: your average, the distance left and the speed to keep."),
                     DriveConfig.SECTION, new Runnable() {

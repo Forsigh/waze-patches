@@ -18,7 +18,6 @@ import android.graphics.Typeface;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
-import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.os.Bundle;
 import android.os.Handler;
@@ -1668,7 +1667,6 @@ public final class Radars {
 
     private static volatile Activity resumed;
     private static Card card;
-    private static ToneGenerator tone;
 
     private static final Application.ActivityLifecycleCallbacks LIFECYCLE = new Application.ActivityLifecycleCallbacks() {
         @Override
@@ -1879,6 +1877,10 @@ public final class Radars {
 
     private static void beep() {
         try {
+            if (!DriveConfig.on(DriveConfig.CAM_BEEP)) return; // the driver turned camera beeps off
+        } catch (Throwable ignored) {
+        }
+        try {
             if (DriveConfig.on(DriveConfig.DUCK)) {
                 // the driver chose per-type ducking: the camera switch decides if the music dips
                 Sound.tone(Sound.CAMERA, ToneGenerator.TONE_PROP_BEEP2, 400);
@@ -1887,8 +1889,8 @@ public final class Radars {
         } catch (Throwable ignored) {
         }
         try {
-            if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90);
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 400);
+            io.github.forsigh.waze.extension.audioapps.drive.Sound.generator()
+                    .startTone(ToneGenerator.TONE_PROP_BEEP2, 400);
         } catch (Throwable ignored) {
         }
     }

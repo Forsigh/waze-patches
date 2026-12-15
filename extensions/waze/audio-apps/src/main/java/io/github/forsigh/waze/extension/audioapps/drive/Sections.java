@@ -97,7 +97,7 @@ final class Sections {
         Hud.setProgress("section", text, color, 80, 5000, progress);
         if (over && !warnedOver) {
             warnedOver = true;
-            Sound.tone(Sound.CAMERA, ToneGenerator.TONE_PROP_BEEP2, 300);
+            if (DriveConfig.on(DriveConfig.CAM_BEEP)) Sound.tone(Sound.CAMERA, ToneGenerator.TONE_PROP_BEEP2, 300);
         } else if (!over) {
             warnedOver = false;
         }

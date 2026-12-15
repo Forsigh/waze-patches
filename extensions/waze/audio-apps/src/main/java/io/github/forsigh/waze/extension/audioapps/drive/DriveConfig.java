@@ -24,6 +24,7 @@ public final class DriveConfig {
     public static final String RAD_SPEED_CITY = "rad_speed_city";    // km/h under which it is "town"
     public static final String RAD_CARD_POS = "rad_card_pos";        // 0 left, 1 right, 2 top (classic)
     public static final String SECTION = "drv_section";
+    public static final String CAM_BEEP = "drv_cam_beep";           // camera / section beeps (default on)
 
     // speed
     public static final String SPEED_OFFSET = "drv_speed_offset";    // display units, -10..+10
@@ -110,6 +111,7 @@ public final class DriveConfig {
 
     static boolean defaultOn(String key) {
         if (key.startsWith(DUCK_PREFIX)) return true; // every prompt lowers the music, as stock Waze
+        if (CAM_BEEP.equals(key)) return true; // cameras beep, as before the option existed
         return false;
     }
 

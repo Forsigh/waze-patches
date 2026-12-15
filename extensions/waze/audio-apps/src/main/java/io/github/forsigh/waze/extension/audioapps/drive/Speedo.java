@@ -1,6 +1,5 @@
 package io.github.forsigh.waze.extension.audioapps.drive;
 
-import android.media.ToneGenerator;
 
 import io.github.forsigh.waze.extension.audioapps.radars.RadarApi;
 
@@ -15,7 +14,7 @@ import io.github.forsigh.waze.extension.audioapps.radars.RadarApi;
  *   road sign. The limit shown is capped to the profile's value.</li>
  *   <li>Single max overspeed threshold: either +X km/h (or mph) OR +X % over the limit. Only alerts
  *   once that threshold is crossed, avoiding redundant HUD pills since Waze already highlights its
- *   own speedometer in red for minor overspeeds.</li>
+ *   own speedometer in red for minor overspeeds. Silent: only speed cameras beep.</li>
  * </ul>
  */
 public final class Speedo {
@@ -24,7 +23,6 @@ public final class Speedo {
     private static volatile int capLimitKmh;
     private static volatile int realKmh;
     private static boolean overActive;
-    private static long soundAt;
 
     private Speedo() {
     }
@@ -145,11 +143,7 @@ public final class Speedo {
         String big = "+" + overShown + " " + unit;
         Hud.set("over", text.startsWith(big) ? big + "\n" + text.substring(big.length()).trim() : text,
                 Hud.RED, 85, 3000);
-        long now = Drive.now();
-        if (entered || now - soundAt >= 10_000) {
-            soundAt = now;
-            Sound.tone(Sound.OTHER, ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 450);
-            if (entered) CarNotice.show(T.t("Overspeed alerts"), text, 5000);
-        }
+        // silent on purpose: a wrong community speed limit must not beep at the driver; only cameras beep
+        if (entered) CarNotice.show(T.t("Overspeed alerts"), text, 5000);
     }
 }

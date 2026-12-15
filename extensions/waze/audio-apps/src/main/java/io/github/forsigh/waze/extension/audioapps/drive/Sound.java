@@ -30,6 +30,7 @@ public final class Sound {
     static final String[] CATEGORIES = {NAV, CAMERA, POLICE, HAZARD, TRAFFIC, OTHER};
 
     private static ToneGenerator tone;
+    private static int toneStream = -1;
     private static AudioFocusRequest focus;
     private static volatile String lastPrompt = NAV;
     private static volatile long lastPromptAt;
@@ -41,6 +42,26 @@ public final class Sound {
     /** True when sounds of {@code category} lower the music (stock behaviour, or the driver's switch). */
     static boolean ducks(String category) {
         return !DriveConfig.on(DriveConfig.DUCK) || DriveConfig.on(DriveConfig.DUCK_PREFIX + category);
+    }
+
+    /**
+     * The tone player. Under Android Auto the notification stream stays on the phone's own speaker
+     * (only media and guidance go to the car), so the driver heard the music dip but no beep:
+     * with a car screen up the tones go on the media stream, which the car plays. Main thread.
+     */
+    public static ToneGenerator generator() {
+        int stream = toneStream(io.github.forsigh.waze.extension.audioapps.radars.RadarApi.carActive());
+        if (tone == null || toneStream != stream) {
+            if (tone != null) tone.release();
+            tone = new ToneGenerator(stream, 90);
+            toneStream = stream;
+        }
+        return tone;
+    }
+
+    /** Media stream in the car, notification stream on the phone. Pure. */
+    static int toneStream(boolean car) {
+        return car ? AudioManager.STREAM_MUSIC : AudioManager.STREAM_NOTIFICATION;
     }
 
     /** Plays a tone of the mod. Main thread. */
@@ -70,8 +91,7 @@ public final class Sound {
                     }
                 }, ms + 400L);
             }
-            if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90);
-            tone.startTone(toneType, ms);
+            generator().startTone(toneType, ms);
         } catch (Throwable t) {
             Log.w(Drive.TAG, "tone: " + t);
         }
