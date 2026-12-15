@@ -318,10 +318,14 @@ public final class Stops {
             seq.addAll(q);
             int at = bestInsert(seq, s, la, lo, end, true);
             if (at == 0) {
+                // Waze takes one stop only (a second one opens its "one stop max" dialog): the drive
+                // starts again without Waze's stop, then s is handed over and Waze's stop queued after it
                 q.add(0, now);
+                q.add(0, s);
                 saveQueue(q);
-                if (!pushNative(s)) {
-                    // Waze refused s: keep Waze's current stop intact and queue s after it
+                current = null;
+                if (!dropSkipped()) {
+                    // no restart possible: keep Waze's current stop intact and queue s after it
                     List<Stop> restoredQ = queue();
                     restoredQ.remove(now);
                     current = now;
@@ -390,7 +394,7 @@ public final class Stops {
         if (end == null) return false;
         ownTripStartAt = Drive.now(); // the restart is not the end of the drive
         if (!DriveNav.restart(end[0], end[1], DriveNav.currentDestinationName())) return false;
-        Drive.log("stops: Waze's skipped stop dropped, drive to the destination restarted");
+        Drive.log("stops: Waze's stop dropped, drive to the destination restarted");
         return true;
     }
 
