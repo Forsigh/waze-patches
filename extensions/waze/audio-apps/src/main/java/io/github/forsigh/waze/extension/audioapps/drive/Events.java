@@ -98,13 +98,38 @@ final class Events {
         return !hasRoute && loadedAtMs > 0 && nowMs - loadedAtMs > PREVIEW_TTL_MS;
     }
 
+    /**
+     * The jams worth a label: slowest first, dropping any within minMeters of one already kept, so a
+     * town's many short jams don't pile up into unreadable labels. Spots in taken (other labels,
+     * {lat, lon}) keep their room too. Pure.
+     */
+    static List<double[]> declutter(List<double[]> all, List<double[]> taken, double minMeters) {
+        List<double[]> sorted = new ArrayList<>(all);
+        sorted.sort((a, b) -> Double.compare(a[2], b[2]));
+        List<double[]> kept = new ArrayList<>(taken);
+        for (double[] j : sorted) {
+            boolean near = false;
+            for (double[] k : kept) {
+                double dy = (j[0] - k[0]) * 111_320;
+                double dx = (j[1] - k[1]) * 111_320 * Math.cos(Math.toRadians(j[0]));
+                if (dx * dx + dy * dy < minMeters * minMeters) { near = true; break; }
+            }
+            if (!near) kept.add(j);
+        }
+        return kept.subList(taken.size(), kept.size());
+    }
+
     /** The jam speed labels and likely police-check labels on Waze's map, or none (feature off). */
     static void refreshMap() {
+        List<double[]> checkSpots = new ArrayList<>();
+        if (DriveConfig.on(DriveConfig.POLICE_CHECK)) {
+            for (double[] p : police) if (p[7] >= 0.5) checkSpots.add(p);
+        }
         if (!DriveConfig.on(DriveConfig.JAM_SPEED) || jams.isEmpty()) {
             RadarApi.mapLabels("jams", null);
         } else {
             List<Object[]> labels = new ArrayList<>();
-            for (double[] j : jams) {
+            for (double[] j : declutter(jams, checkSpots, 4000)) {
                 int shown = RadarApi.speed((int) Math.round(j[2]));
                 int color = j[2] < 20 ? 0xFFD32F2F : j[2] < 45 ? 0xFFF57C00 : 0xFFF9A825;
                 labels.add(new Object[] {(int) Math.round(j[0] * 1e6), (int) Math.round(j[1] * 1e6), color,
