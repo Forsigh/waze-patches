@@ -719,13 +719,21 @@ public final class Routes {
         }
     }
 
+    /**
+     * A slowdown with Waze's measured length, time and delay: TRAFFIC_INFO. A driver's JAM report has
+     * none of them (all 0), so it counts only as a report. Pure.
+     */
+    static boolean isTraffic(String type) {
+        return type != null && (type.contains("TRAFFIC_INFO") || type.contains("JAM"));
+    }
+
     private static long countJamSeconds(List<Object> events) {
         if (events == null || events.isEmpty()) return 0;
         long total = 0;
         for (Object ev : events) {
             Object type = call(ev, "getAlertType");
             String t = type == null ? "" : String.valueOf(type).toUpperCase(Locale.ROOT);
-            if (!t.contains("JAM")) continue;
+            if (!isTraffic(t)) continue;
             long d = asLong(call(ev, "getDelaySeconds"), 0);
             if (d <= 0) d = asLong(call(ev, "getDuration"), 0);
             if (d > 0 && d < 18_000) total += d;

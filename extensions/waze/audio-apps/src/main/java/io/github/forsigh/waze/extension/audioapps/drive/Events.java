@@ -62,7 +62,7 @@ final class Events {
                     int reports = (int) Routes.asLong(Routes.call(ev, "getNumReported"), 0);
                     boolean mobile = !RadarApi.hasCameraNear(at[0], at[1], FIXED_CAM_MATCH_M);
                     police.add(new double[] {at[0], at[1], first, last, thumbs, reports, key, mobile ? 1 : 0});
-                } else if (t.contains("JAM")) {
+                } else if (Routes.isTraffic(t)) {
                     long len = Routes.asLong(Routes.call(ev, "getTotalLengthMeters"), 0);
                     long secs = Routes.asLong(Routes.call(ev, "getTotalTimeSeconds"), 0);
                     long delay = Routes.asLong(Routes.call(ev, "getDelaySeconds"), 0);
