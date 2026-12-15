@@ -55,9 +55,14 @@ public final class DriveSettingsActivity extends DriveScreen {
             choiceRow(T.t("Alert distance"), DriveConfig.RAD_DIST_MODE,
                     new String[] {T.t("Fixed"), T.t("By speed (motorway, road, town)")}, null);
             if (DriveConfig.num(DriveConfig.RAD_DIST_MODE) == 1) {
-                numberRow(T.t("Motorway (110 km/h and more)"), DriveConfig.RAD_DIST_HWY, "m", 200, 2000, 1, false);
-                numberRow(T.t("Road (60 to 110 km/h)"), DriveConfig.RAD_DIST_ROAD, "m", 200, 2000, 1, false);
-                numberRow(T.t("Town (under 60 km/h)"), DriveConfig.RAD_DIST_CITY, "m", 200, 2000, 1, false);
+                int hwy = DriveConfig.speedHwy();
+                int city = DriveConfig.speedCity();
+                numberRow(T.f("Motorway (%1$d km/h and more)", hwy), DriveConfig.RAD_DIST_HWY, "m", 200, 2000, 1, false);
+                numberRow(T.f("Road (%1$d to %2$d km/h)", city, hwy), DriveConfig.RAD_DIST_ROAD, "m", 200, 2000, 1, false);
+                numberRow(T.f("Town (under %1$d km/h)", city), DriveConfig.RAD_DIST_CITY, "m", 200, 2000, 1, false);
+                numberRow(T.t("Motorway from"), DriveConfig.RAD_SPEED_HWY, "km/h", 30, 200, 1, false);
+                numberRow(T.t("Town below"), DriveConfig.RAD_SPEED_CITY, "km/h", 20, 150, 1, false);
+                note(T.t("Speed limits differ by country: set the speed where each category starts."));
             } else {
                 numberRow(T.t("Distance"), DriveConfig.RAD_DIST_FIXED, "m", 200, 2000, 1, false);
             }

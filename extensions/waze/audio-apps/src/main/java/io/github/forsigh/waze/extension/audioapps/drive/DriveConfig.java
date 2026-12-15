@@ -20,6 +20,8 @@ public final class DriveConfig {
     public static final String RAD_DIST_HWY = "rad_dist_hwy";        // metres, >= 110 km/h
     public static final String RAD_DIST_ROAD = "rad_dist_road";      // metres, 60..110 km/h
     public static final String RAD_DIST_CITY = "rad_dist_city";      // metres, < 60 km/h
+    public static final String RAD_SPEED_HWY = "rad_speed_hwy";      // km/h where "motorway" starts
+    public static final String RAD_SPEED_CITY = "rad_speed_city";    // km/h under which it is "town"
     public static final String RAD_CARD_POS = "rad_card_pos";        // 0 left, 1 right, 2 top (classic)
     public static final String SECTION = "drv_section";
 
@@ -146,6 +148,8 @@ public final class DriveConfig {
             case RAD_DIST_HWY: return 1500;
             case RAD_DIST_ROAD: return 1000;
             case RAD_DIST_CITY: return 400;
+            case RAD_SPEED_HWY: return 110;
+            case RAD_SPEED_CITY: return 60;
             case OVER_VAL: return 10;
             case PROFILE_CAP: return 110;
             case FUEL_L100: return 65;
@@ -159,9 +163,19 @@ public final class DriveConfig {
     /** Radar alert distance for a car going {@code kmh}, from the driver's choice. */
     public static int radarWarnM(int kmh) {
         if (num(RAD_DIST_MODE) != 1) return clampWarn(num(RAD_DIST_FIXED));
-        if (kmh >= 110) return clampWarn(num(RAD_DIST_HWY));
-        if (kmh >= 60) return clampWarn(num(RAD_DIST_ROAD));
+        if (kmh >= speedHwy()) return clampWarn(num(RAD_DIST_HWY));
+        if (kmh >= speedCity()) return clampWarn(num(RAD_DIST_ROAD));
         return clampWarn(num(RAD_DIST_CITY));
+    }
+
+    /** Speed under which the car is "in town" (km/h); limits differ by country, so the driver sets it. */
+    public static int speedCity() {
+        return Math.max(20, Math.min(150, num(RAD_SPEED_CITY)));
+    }
+
+    /** Speed from which the car is "on a motorway" (km/h), always above the town speed. */
+    public static int speedHwy() {
+        return Math.max(speedCity() + 10, Math.min(200, num(RAD_SPEED_HWY)));
     }
 
     private static int clampWarn(int m) {
