@@ -31,10 +31,32 @@ public final class StopsActivity extends DriveScreen {
         return T.t("Several stops");
     }
 
+    private static java.lang.ref.WeakReference<StopsActivity> shown;
+
     @Override
     protected void onResume() {
         super.onResume();
+        shown = new java.lang.ref.WeakReference<>(this);
         rebuild();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        shown = null;
+    }
+
+    /** The trip changed under the open screen (a stop handed to Waze, a drive restarted): show it again. */
+    static void refreshIfShown() {
+        java.lang.ref.WeakReference<StopsActivity> r = shown;
+        final StopsActivity a = r == null ? null : r.get();
+        if (a == null) return;
+        Drive.MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!a.isFinishing() && !a.isDestroyed()) a.rebuild();
+            }
+        });
     }
 
     @Override

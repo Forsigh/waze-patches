@@ -98,6 +98,7 @@ public final class Stops {
 
     /** Places picked in Waze lately, to name Waze's stop when it reports only a position. */
     private static final List<Stop> RECENT = new ArrayList<>();
+    private static final String RECENT_KEY = "drv_stops_recent";
 
     /** Candidate stop captured when Waze checks whether a waypoint can be added. */
     private static volatile Stop pendingCandidate;
@@ -115,6 +116,9 @@ public final class Stops {
         restored = true;
         read(DriveConfig.STOPS, PLAN);
         read(DriveConfig.STOPS_QUEUE, QUEUE);
+        synchronized (RECENT) {
+            read(RECENT_KEY, RECENT); // the names of Waze's stops survive a Waze restart
+        }
         // A killed/force-stopped session leaves STOPS_ACTIVE=true with no active drive: reset cleanly.
         if (DriveConfig.on(DriveConfig.STOPS_ACTIVE) && !navigating()) {
             DriveConfig.set(DriveConfig.STOPS_ACTIVE, false);
@@ -649,6 +653,7 @@ public final class Stops {
         synchronized (RECENT) {
             RECENT.add(0, s);
             while (RECENT.size() > 12) RECENT.remove(RECENT.size() - 1);
+            write(RECENT_KEY, RECENT);
         }
     }
 
@@ -794,8 +799,8 @@ public final class Stops {
                         @Override
                         public void onClick(DialogInterface d, int which) {
                             addStop(cand, true);
+                            closeSearchIfOpen(a); // first: going back to the map closes what is above it
                             openManager(a);
-                            closeSearchIfOpen(a);
                         }
                     })
                     .setNegativeButton(T.t("New drive"), new DialogInterface.OnClickListener() {
@@ -817,13 +822,71 @@ public final class Stops {
     private static void closeSearchIfOpen(Activity a) {
         // back to the driving map, as after Waze's own "add stop": the place card and the search
         // results under it ("Y aller") are closed
-        if (a == null || a.getClass().getName().equals("com.waze.MainActivity")) return;
+        if (a == null) return;
+        if (isMain(a)) {
+            closeMapSearch(a, 3); // Waze's in-drive search lives inside the main screen
+            return;
+        }
         try {
             Intent back = new Intent(a, Class.forName("com.waze.MainActivity"));
             back.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             a.startActivity(back);
+            // the place card sits above the main screen, whose search may still be open below it
+            Drive.MAIN.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    Activity m = Drive.screen();
+                    if (m != null && isMain(m)) closeMapSearch(m, 3);
+                }
+            }, 700);
         } catch (Throwable t) {
             if (!a.isFinishing()) a.finish();
+        }
+    }
+
+    private static boolean isMain(Activity a) {
+        for (Class<?> c = a.getClass(); c != null; c = c.getSuperclass()) {
+            if (c.getName().equals("com.waze.MainActivity")) return true;
+        }
+        return false;
+    }
+
+    /** True when a shown view, or a Compose node, carries this content description. */
+    private static boolean hasNode(View v, String desc) {
+        if (!v.isShown()) return false;
+        if (desc.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription())) return true;
+        android.view.accessibility.AccessibilityNodeProvider p = v.getAccessibilityNodeProvider();
+        if (p != null) {
+            // Compose answers no text lookup: its nodes are read one by one, by their small ids
+            for (int id = 0; id < 4000; id++) {
+                android.view.accessibility.AccessibilityNodeInfo n = p.createAccessibilityNodeInfo(id);
+                if (n != null && n.isVisibleToUser() && n.getContentDescription() != null
+                        && desc.contentEquals(n.getContentDescription())) return true;
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) if (hasNode(g.getChildAt(i), desc)) return true;
+        }
+        return false;
+    }
+
+    /** Steps back out of the main screen's search (results, place card) while its field is shown. */
+    private static void closeMapSearch(final Activity a, final int tries) {
+        if (tries <= 0 || a.isFinishing() || a.isDestroyed()) return;
+        try {
+            boolean open = hasNode(a.getWindow().getDecorView(), "SEARCH_SCREEN_SEARCH_FIELD");
+            Drive.log("stops: in-map search open=" + open);
+            if (!open) return;
+            a.onBackPressed();
+            Drive.MAIN.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    closeMapSearch(a, tries - 1);
+                }
+            }, 350);
+        } catch (Throwable t) {
+            Drive.log("stops: search close failed " + t);
         }
     }
 
@@ -911,6 +974,7 @@ public final class Stops {
 
     private static void refreshWidget() {
         refreshMap();
+        StopsActivity.refreshIfShown();
         final LinearLayout w = widget == null ? null : widget.get();
         if (w == null) return;
         Drive.MAIN.post(new Runnable() {
