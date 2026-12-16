@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-16T15:33:33",
-  "description": "Stable 0.30.77: Driving assistant preview (PR #50), panel language switch, changelog links, Morphe patcher 2.9.0 (needs Morphe Manager 2.11.0+). Build for Waze 5.29.5.0, 5.29.0.0 and 5.28.4.900.",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.77/patches-0.30.77.mpp",
+  "created_at": "2026-12-16T17:53:13",
+  "description": "Pre-release 0.30.78-dev.1: issue #51 makes five optional rows default-selected but stock until switched on in Forsigh Patches (Extra map info with separate compass and toll switches, Hide recent destinations, Keep Waze alive with duration pickers, Resume drive prompt, Show FPS counter). Keeps PR #50 and patcher 2.9.0.",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.78-dev.1/patches-0.30.78-dev.1.mpp",
   "signature_download_url": "",
-  "version": "0.30.77",
-  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77"
+  "version": "0.30.78-dev.1",
+  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.1"
 }
