@@ -196,6 +196,20 @@ public final class ForsighSettingsActivity extends Activity {
                     ForsighSettings.KEY_NO_CAR_ALERT_CARD, false, false));
         }
 
+        // The driving assistant has its own screen (declared by its patch): one clean door here.
+        if (presentIds().contains("driving-assistant")) {
+            list.addView(section(io.github.forsigh.waze.extension.audioapps.drive.T.t("Driving assistant")));
+            list.addView(linkRow(io.github.forsigh.waze.extension.audioapps.drive.T.t("Driving assistant"),
+                    io.github.forsigh.waze.extension.audioapps.drive.T.t(
+                            "Camera distance by speed, sections, overspeed, weather, routes, fuel, convoy and more."),
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            launch("io.github.forsigh.waze.extension.audioapps.drive.DriveSettingsActivity", 44, true);
+                        }
+                    }));
+        }
+
         // Map skins and UI chrome share the section: the driver thinks of both as "how it looks".
         // UI Themes has no feature flag of its own - presence in the build is the honest test.
         boolean uiThemes = presentIds().contains("ui-themes");
@@ -593,7 +607,7 @@ public final class ForsighSettingsActivity extends Activity {
                         @Override
                         public void run() {
                             collectingLogs = false;
-                            if (!isFinishing()) {
+                            if (!isFinishing() && !isDestroyed()) {
                                 android.widget.Toast.makeText(ForsighSettingsActivity.this,
                                         Tr.t("Could not collect the log"),
                                         android.widget.Toast.LENGTH_SHORT).show();
@@ -607,7 +621,7 @@ public final class ForsighSettingsActivity extends Activity {
                     @Override
                     public void run() {
                         collectingLogs = false;
-                        if (isFinishing()) return;
+                        if (isFinishing() || isDestroyed()) return;
                         android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(
                                 ForsighSettingsActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
                         b.setTitle(Tr.t("Logs"));

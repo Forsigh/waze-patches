@@ -16,15 +16,15 @@ import java.util.List;
  * base class cannot break it: only the public protobuf message names are used, and a failure leaves
  * the radars on their free-driving mode.
  */
-final class RouteTracker {
+public final class RouteTracker {
     private static final String TAG = "ForsighRadars";
     private static final String GEOMETRY = "com.waze.jni.protos.navigate.PolylineGeometry";
 
     /** One immutable polyline: points, and the distance along it at each point. */
-    static final class Route {
-        final double[] lat;
-        final double[] lon;
-        final double[] cum;
+    public static final class Route {
+        public final double[] lat;
+        public final double[] lon;
+        public final double[] cum;
         final double cosLat;
         /** Segment the car was last on: the next search starts there. */
         volatile int progress;
@@ -44,25 +44,25 @@ final class RouteTracker {
             }
         }
 
-        int size() {
+        public int size() {
             return lat.length;
         }
 
-        double length() {
+        public double length() {
             return cum.length == 0 ? 0 : cum[cum.length - 1];
         }
     }
 
     /** Where a point falls on the route. */
-    static final class Fit {
+    public static final class Fit {
         /** Metres along the route. */
-        final double along;
+        public final double along;
         /** Metres between the point and the route. */
-        final double lateral;
+        public final double lateral;
         /** Index of the segment the point projects on. */
-        final int segment;
+        public final int segment;
         /** Direction of travel on that segment (degrees). */
-        final double bearing;
+        public final double bearing;
 
         Fit(double along, double lateral, int segment, double bearing) {
             this.along = along;
@@ -81,11 +81,11 @@ final class RouteTracker {
     private RouteTracker() {
     }
 
-    static Route current() {
+    public static Route current() {
         return route;
     }
 
-    static boolean active() {
+    public static boolean active() {
         Route r = route;
         return r != null && r.size() >= 2;
     }
@@ -134,6 +134,11 @@ final class RouteTracker {
             Route r = new Route(lat, lon);
             route = r;
             DebugLog.log(TAG, "route: " + n + " points, " + Math.round(r.length()) + " m");
+            try {
+                io.github.forsigh.waze.extension.audioapps.drive.Drive.onRoute(r);
+            } catch (Throwable t) {
+                DebugLog.log(TAG, "route: driving assistant failed: " + t);
+            }
             if (dump) {
                 // test builds only: lets the drive simulator follow the exact road Waze guides along
                 StringBuilder sb = new StringBuilder();
@@ -151,9 +156,13 @@ final class RouteTracker {
     }
 
     /** Navigation over (arrived, cancelled): back to free driving. */
-    static void clear() {
+    public static void clear() {
         if (route != null) DebugLog.log(TAG, "route: cleared");
         route = null;
+        try {
+            io.github.forsigh.waze.extension.audioapps.drive.Drive.onRoute(null);
+        } catch (Throwable ignored) {
+        }
     }
 
     /**
@@ -161,7 +170,7 @@ final class RouteTracker {
      * ahead), then the whole route (a reroute, a jump, or an opposite-carriageway ambiguity). Null
      * when the car is farther than {@code maxLateral} metres from every segment.
      */
-    static Fit locate(Route r, double lat, double lon, double bearing, double maxLateral) {
+    public static Fit locate(Route r, double lat, double lon, double bearing, double maxLateral) {
         Fit best = locateInternal(r, lat, lon, bearing, maxLateral);
         if (best != null) {
             r.progress = best.segment;
@@ -170,7 +179,7 @@ final class RouteTracker {
     }
 
     /** Read-only counterpart of {@link #locate}, safe to call from Waze's banner arbiter thread. */
-    static Fit locateReadOnly(Route r, double lat, double lon, double bearing, double maxLateral) {
+    public static Fit locateReadOnly(Route r, double lat, double lon, double bearing, double maxLateral) {
         return locateInternal(r, lat, lon, bearing, maxLateral);
     }
 
@@ -211,7 +220,7 @@ final class RouteTracker {
      * {@code reachMeters} ahead of it. When {@code camHeading >= 0}, segments facing the same way
      * as the camera are preferred over opposite-direction crossings or loops.
      */
-    static Fit ahead(Route r, int fromSegment, double lat, double lon,
+    public static Fit ahead(Route r, int fromSegment, double lat, double lon,
                      double backMeters, double reachMeters, int camHeading) {
         int n = r.size();
         if (n < 2) return null;
@@ -297,6 +306,28 @@ final class RouteTracker {
         double bestBearing = bestDirI >= 0 ? bestDirBearing : bestAnyBearing;
         double segLen = r.cum[bestI + 1] - r.cum[bestI];
         return new Fit(r.cum[bestI] + bestT * segLen, Math.sqrt(bestD2), bestI, bestBearing);
+    }
+
+    /** The point {@code along} metres from the route's start, clamped to its ends: {lat, lon, bearing}. */
+    public static double[] pointAt(Route r, double along) {
+        int n = r.size();
+        if (n == 0) return null;
+        if (n == 1 || along <= 0) return new double[] {r.lat[0], r.lon[0], n > 1 ? bearing(r, 0) : 0};
+        if (along >= r.length()) return new double[] {r.lat[n - 1], r.lon[n - 1], bearing(r, n - 2)};
+        int lo = 0, hi = n - 1;
+        while (hi - lo > 1) {
+            int mid = (lo + hi) >>> 1;
+            if (r.cum[mid] <= along) lo = mid; else hi = mid;
+        }
+        double seg = r.cum[hi] - r.cum[lo];
+        double t = seg <= 0 ? 0 : (along - r.cum[lo]) / seg;
+        return new double[] {r.lat[lo] + (r.lat[hi] - r.lat[lo]) * t, r.lon[lo] + (r.lon[hi] - r.lon[lo]) * t, bearing(r, lo)};
+    }
+
+    /** Compass bearing of segment {@code i} (degrees). */
+    public static double bearing(Route r, int i) {
+        double dx = (r.lon[i + 1] - r.lon[i]) * r.cosLat, dy = r.lat[i + 1] - r.lat[i];
+        return (Math.toDegrees(Math.atan2(dx, dy)) + 360) % 360;
     }
 
     private static double angleBetween(double a, double b) {
