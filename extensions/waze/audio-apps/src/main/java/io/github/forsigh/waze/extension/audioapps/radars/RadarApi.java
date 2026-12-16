@@ -93,6 +93,19 @@ public final class RadarApi {
         MapIcons.setLabels(group, labels);
     }
 
+    public interface LabelTap {
+        void onTap(String key);
+    }
+
+    public static void onMapLabelTap(final LabelTap listener) {
+        MapIcons.setLabelTap(listener == null ? null : new MapIcons.LabelTap() {
+            @Override
+            public void onTap(String key) {
+                listener.onTap(key);
+            }
+        });
+    }
+
     /**
      * Route-like lines on Waze's maps (phone and car) for one group, replacing its previous ones; each
      * line is {latE6, lonE6, latE6, lonE6, ...}. Null or empty takes them away.

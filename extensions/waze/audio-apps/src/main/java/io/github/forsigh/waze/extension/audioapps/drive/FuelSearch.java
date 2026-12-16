@@ -48,8 +48,97 @@ public final class FuelSearch {
     private static WeakReference<Activity> askedIn;
     /** The screen showing one of our dialogs; a closed screen frees it by itself. */
     private static WeakReference<Activity> busyIn;
+    private static volatile List<Fuel.Station> mapStations = new java.util.ArrayList<>();
+    private static volatile boolean tapRegistered;
+    private static volatile boolean longTripPrompted;
+    private static double[] lastPromptEnd;
 
     private FuelSearch() {
+    }
+
+    /** True when a trip exceeds the car's max range and has not been prompted yet. Pure. */
+    static boolean shouldPromptForTrip(double routeLengthM, int maxRangeKm, boolean alreadyPrompted) {
+        return maxRangeKm > 0 && routeLengthM > maxRangeKm * 1000.0 && !alreadyPrompted;
+    }
+
+    static void clearMapPins() {
+        mapStations = new java.util.ArrayList<>();
+        RadarApi.mapLabels("fuel", null);
+    }
+
+    static void onRoute(final RouteTracker.Route r) {
+        if (r == null) {
+            clearMapPins();
+            longTripPrompted = false;
+            lastPromptEnd = null;
+            return;
+        }
+        int n = r.size() - 1;
+        double[] end = {r.lat[n], r.lon[n]};
+        boolean sameDest = lastPromptEnd != null && Stops.dist(lastPromptEnd[0], lastPromptEnd[1], end[0], end[1]) < 1000;
+        if (!sameDest) {
+            longTripPrompted = false;
+            lastPromptEnd = end;
+        }
+        if (!DriveConfig.on(DriveConfig.FUEL_ON) || !Stops.navigating()) return;
+        int maxKm = DriveConfig.num(DriveConfig.RANGE_KM);
+        if (!shouldPromptForTrip(r.length(), maxKm, longTripPrompted)) return;
+        longTripPrompted = true;
+        Drive.MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                if (busy() || Drive.route == null || !Stops.navigating()) return;
+                Activity a = Drive.screen();
+                if (a != null && !a.isFinishing() && !a.isDestroyed()) ask(a);
+            }
+        });
+    }
+
+    private static void ensureTapRegistered() {
+        if (tapRegistered) return;
+        tapRegistered = true;
+        RadarApi.onMapLabelTap(new RadarApi.LabelTap() {
+            @Override
+            public void onTap(String key) {
+                if (key == null || !key.startsWith("fuel|")) return;
+                int idx;
+                try {
+                    idx = Integer.parseInt(key.substring(5));
+                } catch (Throwable t) {
+                    return;
+                }
+                List<Fuel.Station> list = mapStations;
+                if (idx < 0 || idx >= list.size()) return;
+                Fuel.Station st = list.get(idx);
+                String label = st.name.isEmpty() ? Fuel.price(st.price, st.cc) : st.name + " (" + Fuel.price(st.price, st.cc) + ")";
+                Stops.addStop(new Stops.Stop(label, st.lat, st.lon), false);
+                List<Fuel.Station> next = new java.util.ArrayList<>(list);
+                next.remove(idx);
+                showMapPins(next);
+            }
+        });
+    }
+
+    private static void showMapPins(List<Fuel.Station> stations) {
+        ensureTapRegistered();
+        List<Fuel.Station> list = stations == null ? new java.util.ArrayList<Fuel.Station>() : new java.util.ArrayList<>(stations);
+        mapStations = list;
+        if (list.isEmpty()) {
+            RadarApi.mapLabels("fuel", null);
+            return;
+        }
+        List<Object[]> labels = new java.util.ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            Fuel.Station st = list.get(i);
+            labels.add(new Object[] {
+                    (int) Math.round(st.lat * 1e6),
+                    (int) Math.round(st.lon * 1e6),
+                    Fuel.pinColor(st.role),
+                    Fuel.formatPinText(st),
+                    "fuel|" + i
+            });
+        }
+        RadarApi.mapLabels("fuel", labels);
     }
 
     /** Hook: {@code com.waze.ba.c.d.<init>(String categoryGroupId)}, any thread. Never throws. */
@@ -173,7 +262,7 @@ public final class FuelSearch {
                             search(a, v, mode);
                         }
                     })
-                    .setNegativeButton(T.t("Waze search"), new DialogInterface.OnClickListener() {
+                    .setNegativeButton(a.getClass().getName().endsWith(SEARCH_SCREEN) ? T.t("Waze search") : T.t("Later"), new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface d, int which) {
                             done(a);
@@ -229,7 +318,7 @@ public final class FuelSearch {
             public void run() {
                 List<Fuel.Station> found = null;
                 try {
-                    found = Fuel.candidatesBetween(r, w[0], w[1], type, litres, l100);
+                    found = Fuel.candidatesForTrip(r, along, rangeKm, DriveConfig.num(DriveConfig.RANGE_KM), mode, type, litres, l100);
                 } catch (Throwable t) {
                     Drive.log("fuel search: " + t);
                 }
@@ -247,12 +336,14 @@ public final class FuelSearch {
                             return;
                         }
                         if (cands == null || cands.isEmpty()) {
+                            clearMapPins();
                             Drive.log("fuel search: no station with a price in the window");
                             message(a, T.t("No station with a price found within reach: Waze's results stay on screen."));
                             return;
                         }
+                        showMapPins(cands);
                         Fuel.Station best = Fuel.pickByMode(cands, mode);
-                        Drive.log("fuel search: best '" + best.name + "' " + best.price + " at " + Math.round(best.along / 1000) + " km");
+                        Drive.log("fuel search: " + cands.size() + " station(s) on map, best '" + best.name + "' " + best.price + " at " + Math.round(best.along / 1000) + " km");
                         showBest(a, best, cands, along, w, rangeKm);
                     }
                 });
@@ -303,7 +394,7 @@ public final class FuelSearch {
                             add(a, best);
                         }
                     })
-                    .setNegativeButton(T.t("Waze search"), new DialogInterface.OnClickListener() {
+                    .setNegativeButton(a.getClass().getName().endsWith(SEARCH_SCREEN) ? T.t("Waze search") : T.t("Later"), new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface d, int which) {
                             done(a);
@@ -348,7 +439,7 @@ public final class FuelSearch {
             AlertDialog dlg = new AlertDialog.Builder(a, DriveUi.dialogTheme(a))
                     .setTitle(T.t("Other stations"))
                     .setView((View) root.getParent())
-                    .setNegativeButton(T.t("Waze search"), new DialogInterface.OnClickListener() {
+                    .setNegativeButton(a.getClass().getName().endsWith(SEARCH_SCREEN) ? T.t("Waze search") : T.t("Later"), new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface d, int which) {
                             done(a);
@@ -377,7 +468,10 @@ public final class FuelSearch {
         Stops.addStop(new Stops.Stop(label, st.lat, st.lon), true);
         Hud.set("fuelstop", T.f("Fuel stop added: %1$s", label), Hud.GREEN, 45, 7000);
         Drive.log("fuel search: '" + label + "' added as a stop");
-        if (!a.isFinishing()) a.finish();
+        List<Fuel.Station> next = new java.util.ArrayList<>(mapStations);
+        next.remove(st);
+        showMapPins(next);
+        if (a.getClass().getName().endsWith(SEARCH_SCREEN) && !a.isFinishing()) a.finish();
     }
 
     /** A padded column inside a scroll view (the scroll view is its parent). */

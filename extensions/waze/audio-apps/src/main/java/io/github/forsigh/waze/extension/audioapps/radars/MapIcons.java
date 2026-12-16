@@ -675,6 +675,16 @@ public final class MapIcons {
     private static final HashMap<String, List<Object[]>> EXTRAS = new HashMap<>();
     private static final HashMap<String, Bitmap> PILLS = new HashMap<>();
 
+    interface LabelTap {
+        void onTap(String key);
+    }
+
+    private static volatile LabelTap labelTap;
+
+    static void setLabelTap(LabelTap listener) {
+        labelTap = listener;
+    }
+
     /**
      * Puts a group of labels on Waze's maps (phone and car), replacing that group's previous ones; an
      * empty list takes them away. Shown even with the camera icons off.
@@ -759,7 +769,10 @@ public final class MapIcons {
             Object spec = kAs.newInstance(position, image, afValues[4], akValues[0], kEn.newInstance(0f, 1f), 1.0f,
                     null, null, null, kAj.newInstance(apValues[0], 0f));
             // stable and unique: same place and text keep the same tag when the map moves
-            out.add(kCb.newInstance(spec, kAc.newInstance(PREFIX + "x" + la + "," + lo + "," + label[3].hashCode(), clickProxy)));
+            String markerTag = label.length > 4 && label[4] instanceof String
+                    ? PREFIX + "t|" + label[4]
+                    : PREFIX + "x" + la + "," + lo + "," + label[3].hashCode();
+            out.add(kCb.newInstance(spec, kAc.newInstance(markerTag, clickProxy)));
         }
     }
 
@@ -923,6 +936,11 @@ public final class MapIcons {
     private static void popup(String tag) {
         try {
             // the tag holds the camera's position: find it there (the icons may have been rebuilt since)
+            if (tag.startsWith(PREFIX + "t|")) {
+                LabelTap l = labelTap;
+                if (l != null) l.onTap(tag.substring((PREFIX + "t|").length()));
+                return;
+            }
             if (tag.startsWith(PREFIX + "x")) return; // a label of the driving assistant: nothing to open
             String[] at = tag.substring(PREFIX.length()).split(",");
             List<int[]> found = Radars.near(Integer.parseInt(at[0]) / 1e6, Integer.parseInt(at[1]) / 1e6, 5, 1);

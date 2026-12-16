@@ -452,6 +452,7 @@ public final class Drive {
                     @Override
                     public void run() {
                         Fuel.onRoute(r);
+                        FuelSearch.onRoute(r);
                     }
                 });
                 guard("route-walk", new Runnable() {

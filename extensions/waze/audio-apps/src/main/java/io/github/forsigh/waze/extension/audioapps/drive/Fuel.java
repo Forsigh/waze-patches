@@ -51,6 +51,7 @@ final class Fuel {
         int detourMin;
         double cost;
         String badge = "";
+        int role; // 1 = cheapest, 2 = fastest, 3 = balanced, 0 = other
     }
 
     private static final HashMap<String, List<Station>> NATIONAL = new HashMap<>();
@@ -670,14 +671,17 @@ final class Fuel {
         List<Station> out = new ArrayList<>();
         if (cheapest != null) {
             cheapest.badge = T.t("Cheapest");
+            cheapest.role = 1;
             out.add(cheapest);
         }
         if (shortest != null && !out.contains(shortest)) {
             shortest.badge = shortest.detourMin == 0 ? T.t("On the route") : T.t("Shortest detour");
+            shortest.role = 2;
             out.add(shortest);
         }
         if (balanced != null && !out.contains(balanced)) {
             balanced.badge = T.t("Balanced");
+            balanced.role = 3;
             out.add(balanced);
         }
         // Fill up to 4 options with next cheapest
@@ -717,5 +721,76 @@ final class Fuel {
             }
         }
         return best;
+    }
+
+    /** Pill color on the map by role: 1 cheapest (green), 2 fastest (blue), 3 balanced (orange), 0 other. Pure. */
+    static int pinColor(int role) {
+        if (role == 1) return 0xFF2E7D32;
+        if (role == 2) return 0xFF1565C0;
+        if (role == 3) return 0xFFEF6C00;
+        return 0xFF455A64;
+    }
+
+    /** Short map pill label for a station, e.g. "1,859 € · +2 min". Pure. */
+    static String formatPinText(Station s) {
+        String p = price(s.price, s.cc);
+        return s.detourMin > 0 ? p + " · +" + s.detourMin + " min" : p;
+    }
+
+    /**
+     * Computes the refuel search windows along a trip of {@code lengthM} starting at {@code alongM},
+     * using {@code firstRangeKm} for the first leg and {@code maxRangeKm} for subsequent legs. Pure.
+     */
+    static List<double[]> legWindows(double alongM, double lengthM, int firstRangeKm, int maxRangeKm) {
+        List<double[]> out = new ArrayList<>();
+        double cur = Math.max(0, alongM);
+        int rKm = Math.max(10, firstRangeKm);
+        int maxKm = Math.max(10, maxRangeKm);
+        for (int leg = 0; leg < 6; leg++) {
+            double[] w = window(cur, lengthM, rKm);
+            if (w[2] > 0) {
+                if (leg == 0) out.add(new double[] {w[0], w[1]});
+                break;
+            }
+            out.add(new double[] {w[0], w[1]});
+            double next = Math.max(cur + 1000, w[1]);
+            if (next >= lengthM - 2_000) break;
+            cur = next;
+            rKm = maxKm;
+        }
+        return out;
+    }
+
+    /**
+     * Collects candidate stations across all refuel legs of a route (using {@code firstRangeKm} for the
+     * first leg and {@code maxRangeKm} for subsequent legs). IO thread.
+     */
+    static List<Station> candidatesForTrip(RouteTracker.Route r, double alongM, int firstRangeKm, int maxRangeKm,
+            int mode, int type, double litres, double l100) {
+        List<Station> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        double cur = Math.max(0, alongM);
+        int rKm = Math.max(10, firstRangeKm);
+        int maxKm = Math.max(10, maxRangeKm);
+        double len = r.length();
+        for (int leg = 0; leg < 6; leg++) {
+            double[] w = window(cur, len, rKm);
+            boolean arrives = w[2] > 0;
+            if (arrives && leg > 0) break;
+            List<Station> cands = candidatesBetween(r, w[0], w[1], type, litres, l100);
+            if (cands != null) {
+                for (Station st : cands) {
+                    String k = st.cc + st.id + "|" + Math.round(st.lat * 1e4) + "," + Math.round(st.lon * 1e4);
+                    if (seen.add(k)) out.add(st);
+                }
+            }
+            if (arrives) break;
+            Station pick = pickByMode(cands, mode);
+            double next = pick != null && pick.along > cur + 1000 ? pick.along : Math.max(cur + 1000, w[1]);
+            if (next >= len - 2_000) break;
+            cur = next;
+            rKm = maxKm;
+        }
+        return out;
     }
 }
