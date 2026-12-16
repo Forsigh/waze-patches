@@ -1,3 +1,7 @@
+## [0.30.78-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.3) (2026-12-16)
+
+- **Waze: Driving assistant's camera distance is now labelled Camera card distance.** The setting previously called Alert distance only controls the assistant's camera card; Waze's own alert distances stay in the Alert distances sheet. All 24 Driving assistant translations updated; PR #53's automatic takeover is not included.
+
 ## [0.30.78-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.2) (2026-12-16)
 
 - **Waze: Support Forsigh Patches row at the bottom of the Forsigh Patches menu.** It sits under the Language row and opens the same Buy Me a Coffee page linked from the README; optional, no nagging. All 25 panel languages included.
