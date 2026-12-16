@@ -89,6 +89,8 @@ val drivingAssistantPatch = bytecodePatch(
     category("Driving & Voice")
 
     dependsOn(forsighSettingsPatch, radarbotPatch, configOverridesPatch, drivingAssistantManifestPatch)
+    // Alert distances reads this flag: Waze's own camera distances then follow Speed cameras here.
+    dependsOn(featureFlagPatch("driving_assistant"))
 
     execute {
         markPresent("driving-assistant")

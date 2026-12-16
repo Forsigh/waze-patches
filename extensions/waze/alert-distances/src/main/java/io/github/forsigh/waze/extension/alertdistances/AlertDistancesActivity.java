@@ -143,11 +143,21 @@ public final class AlertDistancesActivity extends Activity {
         rows.setPadding(0, dp(8), 0, 0);
         rows.addView(prioritySection());
         rows.addView(refreshSection());
+        boolean assistantCams = AlertDistances.radarsFromAssistant(this);
         for (int i = 0; i < AlertDistances.KEYS.length; i++) {
+            if (assistantCams && (i == AlertDistances.STREETS || i == AlertDistances.HIGHWAYS
+                    || i == AlertDistances.FREEWAYS || i == AlertDistances.CAMERAS)) {
+                continue; // set in Driving assistant > Speed cameras
+            }
             View divider = new View(this);
             divider.setBackgroundColor(dividerColor());
             rows.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
             rows.addView(row(i));
+        }
+        if (assistantCams) {
+            TextView note = text(Texts.camerasInAssistant(), 14, mutedColor(), false);
+            note.setPadding(0, dp(12), 0, dp(4));
+            rows.addView(note);
         }
         ScrollView scroll = new ScrollView(this);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -423,6 +433,9 @@ public final class AlertDistancesActivity extends Activity {
             levelViews[level].setTextColor(on ? Color.WHITE : textColor());
         }
         for (int i = 0; i < valueViews.length; i++) {
+            if (valueViews[i] == null) {
+                continue; // camera rows: set in the driving assistant
+            }
             boolean custom = choice.custom[i] > 0;
             boolean waze = choice.effective(i) == 0;
             long shown = shown(i);
