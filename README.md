@@ -35,7 +35,7 @@ After a clean install 5.28 runs fine with the patches, and the settings panel is
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.77](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;42 patches total
+> **[v0.30.77](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;42 patches total
 <details open>
 <summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;42 patches</summary>
 <br>
