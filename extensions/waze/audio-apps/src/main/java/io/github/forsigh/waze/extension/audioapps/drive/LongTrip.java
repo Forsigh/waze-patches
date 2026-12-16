@@ -28,6 +28,7 @@ final class LongTrip {
     private static double lastAlong = -1;
     private static double drivenBefore;
     private static double tripAvgKmh;
+    private static volatile boolean skippedForTrip;
 
     private LongTrip() {
     }
@@ -57,6 +58,17 @@ final class LongTrip {
         }
     }
 
+    static void skipThisTrip() {
+        skippedForTrip = true;
+        plan = new ArrayList<>();
+        plannedFor = null;
+        Hud.clear("trip");
+    }
+
+    static int breakCount() {
+        return plan.size();
+    }
+
     static void onRoute(RouteTracker.Route r) {
         if (r == null) {
             Hud.clear("trip");
@@ -68,12 +80,14 @@ final class LongTrip {
             drivenBefore = 0;
             tripAvgKmh = 0;
             remindedTripAlong = -1;
+            skippedForTrip = false;
             return;
         }
         int n = r.size() - 1;
         double[] end = {r.lat[n], r.lon[n]};
         RouteTracker.Route prev = lastRoute;
-        boolean sameDest = prev != null && lastEnd != null && Stops.dist(lastEnd[0], lastEnd[1], end[0], end[1]) < 1000;
+        boolean sameDest = prev != null && lastEnd != null
+                && (Stops.dist(lastEnd[0], lastEnd[1], end[0], end[1]) < 1000 || Stops.chaining()); // next leg, same trip
         if (sameDest) {
             // a reroute to the same destination: the breaks keep counting from the trip's start
             RouteTracker.Fit from = RouteTracker.locateReadOnly(prev, r.lat[0], r.lon[0], Double.NaN, 300);
@@ -81,13 +95,14 @@ final class LongTrip {
         } else {
             drivenBefore = 0;
             remindedTripAlong = -1;
+            skippedForTrip = false;
         }
         tripAvgKmh = effectiveAvgKmh(sameDest, tripAvgKmh, Weather.averageKmh(r));
         lastRoute = r;
         lastEnd = end;
         lastAlong = -1;
         double trip = drivenBefore + r.length();
-        if (!DriveConfig.on(DriveConfig.LONG_TRIP) || trip < minKm() * 1000.0) {
+        if (!DriveConfig.on(DriveConfig.LONG_TRIP) || skippedForTrip || trip < minKm() * 1000.0) {
             plan = new ArrayList<>();
             plannedFor = null;
             Hud.clear("trip");
@@ -96,6 +111,7 @@ final class LongTrip {
         // breaks only: an endless range leaves no fuel stop in the plan
         plan = shift(stops(trip, 1e6, 1e6, tripAvgKmh), drivenBefore);
         plannedFor = r;
+        Stops.refreshTimelineWidget();
         StringBuilder at = new StringBuilder();
         for (double[] st : plan) at.append(at.length() == 0 ? "" : ", ").append(Math.round((drivenBefore + st[0]) / 1000));
         Drive.log("long trip: " + plan.size() + " break(s) planned at km [" + at + "] of " + Math.round(trip / 1000)

@@ -52,6 +52,7 @@ final class Fuel {
         double cost;
         String badge = "";
         int role; // 1 = cheapest, 2 = fastest, 3 = balanced, 0 = other
+        int leg;  // refuel leg index (0, 1, 2...)
     }
 
     private static final HashMap<String, List<Station>> NATIONAL = new HashMap<>();
@@ -110,7 +111,7 @@ final class Fuel {
 
     static void onFix(RouteTracker.Route r, RouteTracker.Fit at, Location f) {
         Hud.clear("fuel");
-        RadarApi.mapLabels("fuel", null);
+        // the "fuel" map labels are the stations the driver picks from (FuelSearch): never cleared per fix
         if (!DriveConfig.on(DriveConfig.FUEL_ON) && !DriveConfig.on(DriveConfig.ROUTES)) return;
         // keep the median price around the car fresh for the route costs, without any box on screen
         if (Drive.now() - lastAroundAt > 20 * 60_000L) around(f);
@@ -731,10 +732,37 @@ final class Fuel {
         return 0xFF455A64;
     }
 
-    /** Short map pill label for a station, e.g. "1,859 € · +2 min". Pure. */
+    /** Short map pill label for a station: short name, price, and detour. Pure. */
     static String formatPinText(Station s) {
         String p = price(s.price, s.cc);
-        return s.detourMin > 0 ? p + " · +" + s.detourMin + " min" : p;
+        StringBuilder sb = new StringBuilder();
+        if (s.name != null && !s.name.isEmpty()) {
+            String shortName = s.name;
+            int comma = shortName.indexOf(',');
+            if (comma > 0) shortName = shortName.substring(0, comma).trim();
+            if (shortName.length() > 16) shortName = shortName.substring(0, 15).trim() + "…";
+            if (!shortName.isEmpty()) sb.append(shortName).append(" · ");
+        }
+        sb.append(p);
+        if (s.detourMin > 0) sb.append(" · +").append(s.detourMin).append(" min");
+        return sb.toString();
+    }
+
+    /**
+     * Removes {@code picked} and all sibling stations in the same refuel leg (or within 20 km),
+     * so choosing one station clears neighboring alternatives without hiding future legs. Pure.
+     */
+    static List<Station> removeLegStations(List<Station> stations, Station picked) {
+        List<Station> out = new ArrayList<>();
+        if (stations == null) return out;
+        for (Station s : stations) {
+            if (s == null || s == picked) continue;
+            if (picked != null && (s.leg == picked.leg || Stops.dist(s.lat, s.lon, picked.lat, picked.lon) < 20_000)) {
+                continue;
+            }
+            out.add(s);
+        }
+        return out;
     }
 
     /**
@@ -781,7 +809,10 @@ final class Fuel {
             if (cands != null) {
                 for (Station st : cands) {
                     String k = st.cc + st.id + "|" + Math.round(st.lat * 1e4) + "," + Math.round(st.lon * 1e4);
-                    if (seen.add(k)) out.add(st);
+                    if (seen.add(k)) {
+                        st.leg = leg;
+                        out.add(st);
+                    }
                 }
             }
             if (arrives) break;

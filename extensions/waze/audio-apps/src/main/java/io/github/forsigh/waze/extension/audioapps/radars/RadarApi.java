@@ -106,6 +106,10 @@ public final class RadarApi {
         });
     }
 
+    public static void fitMapArea(List<double[]> points) {
+        MapIcons.fitArea(points);
+    }
+
     /**
      * Route-like lines on Waze's maps (phone and car) for one group, replacing its previous ones; each
      * line is {latE6, lonE6, latE6, lonE6, ...}. Null or empty takes them away.

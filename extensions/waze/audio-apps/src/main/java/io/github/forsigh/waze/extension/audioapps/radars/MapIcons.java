@@ -685,6 +685,56 @@ public final class MapIcons {
         labelTap = listener;
     }
 
+    /** Moves and zooms the phone map to frame {@code points} ({lat, lon} pairs). */
+    static void fitArea(List<double[]> points) {
+        if (broken || points == null || points.isEmpty()) return;
+        try {
+            ensureRefs();
+            Class<?> cMapBounds = Class.forName("com.waze.jni.protos.map.MapBounds");
+            Class<?> cFitArea = Class.forName("com.waze.jni.protos.map.MapBounds$MapFitArea");
+            Class<?> cConv = Class.forName("com.waze.jni.protos.ConversionExtensionsKt");
+            Method mToIntPos = cConv.getMethod("toIntPosition", kHb.getDeclaringClass());
+            List<Object> coords = new ArrayList<>();
+            for (double[] pt : points) {
+                if (pt == null || pt.length < 2 || Double.isNaN(pt[0]) || Double.isNaN(pt[1])) continue;
+                coords.add(mToIntPos.invoke(null, kHb.newInstance((int) Math.round(pt[0] * 1e6), (int) Math.round(pt[1] * 1e6))));
+            }
+            if (coords.isEmpty()) return;
+            if (coords.size() == 1) {
+                double[] p0 = points.get(0);
+                coords.add(mToIntPos.invoke(null, kHb.newInstance((int) Math.round((p0[0] + 0.12) * 1e6), (int) Math.round((p0[1] + 0.12) * 1e6))));
+                coords.add(mToIntPos.invoke(null, kHb.newInstance((int) Math.round((p0[0] - 0.12) * 1e6), (int) Math.round((p0[1] - 0.12) * 1e6))));
+            }
+            Object faB = cFitArea.getMethod("newBuilder").invoke(null);
+            faB.getClass().getMethod("addAllCoordinates", Iterable.class).invoke(faB, coords);
+            faB.getClass().getMethod("setBoundsFactor", float.class).invoke(faB, 1.4f);
+            Object mbB = cMapBounds.getMethod("newBuilder").invoke(null);
+            mbB.getClass().getMethod("setFitArea", faB.getClass()).invoke(mbB, faB);
+            Object bounds = mbB.getClass().getMethod("build").invoke(mbB);
+
+            List<Object> mgrs = new ArrayList<>();
+            synchronized (areas) {
+                mgrs.addAll(areas.keySet());
+            }
+            for (Object mgr : mgrs) {
+                Method mBounds = null;
+                for (Method m : mgr.getClass().getMethods()) {
+                    Class<?>[] pt = m.getParameterTypes();
+                    if (pt.length == 1 && pt[0] == cMapBounds) {
+                        mBounds = m;
+                        break;
+                    }
+                }
+                if (mBounds == null) continue;
+                mBounds.invoke(mgr, bounds);
+                Log.i(TAG, "map icons: fitArea -> " + coords.size() + " pt(s)");
+                break;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "map icons: fitArea failed", t);
+        }
+    }
+
     /**
      * Puts a group of labels on Waze's maps (phone and car), replacing that group's previous ones; an
      * empty list takes them away. Shown even with the camera icons off.

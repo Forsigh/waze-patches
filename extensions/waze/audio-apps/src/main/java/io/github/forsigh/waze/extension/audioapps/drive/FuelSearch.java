@@ -49,6 +49,9 @@ public final class FuelSearch {
     /** The screen showing one of our dialogs; a closed screen frees it by itself. */
     private static WeakReference<Activity> busyIn;
     private static volatile List<Fuel.Station> mapStations = new java.util.ArrayList<>();
+    private static final List<Fuel.Station> pickedStations = new java.util.ArrayList<>();
+    private static volatile View pickerBar;
+    private static volatile boolean picking;
     private static volatile boolean tapRegistered;
     private static volatile boolean longTripPrompted;
     private static double[] lastPromptEnd;
@@ -56,14 +59,17 @@ public final class FuelSearch {
     private FuelSearch() {
     }
 
-    /** True when a trip exceeds the car's max range and has not been prompted yet. Pure. */
-    static boolean shouldPromptForTrip(double routeLengthM, int maxRangeKm, boolean alreadyPrompted) {
-        return maxRangeKm > 0 && routeLengthM > maxRangeKm * 1000.0 && !alreadyPrompted;
+    /** True when a trip exceeds 100 km and has not been prompted yet. Pure. */
+    static boolean shouldPromptForTrip(double routeLengthM, boolean alreadyPrompted) {
+        return routeLengthM > 100_000.0 && !alreadyPrompted;
     }
 
     static void clearMapPins() {
+        picking = false;
+        pickedStations.clear();
         mapStations = new java.util.ArrayList<>();
         RadarApi.mapLabels("fuel", null);
+        dismissPickerBar();
     }
 
     static void onRoute(final RouteTracker.Route r) {
@@ -81,8 +87,8 @@ public final class FuelSearch {
             lastPromptEnd = end;
         }
         if (!DriveConfig.on(DriveConfig.FUEL_ON) || !Stops.navigating()) return;
-        int maxKm = DriveConfig.num(DriveConfig.RANGE_KM);
-        if (!shouldPromptForTrip(r.length(), maxKm, longTripPrompted)) return;
+        if (Stops.chaining()) return; // a leg of a trip already planned with its stops
+        if (!shouldPromptForTrip(r.length(), longTripPrompted)) return;
         longTripPrompted = true;
         Drive.MAIN.post(new Runnable() {
             @Override
@@ -110,11 +116,17 @@ public final class FuelSearch {
                 List<Fuel.Station> list = mapStations;
                 if (idx < 0 || idx >= list.size()) return;
                 Fuel.Station st = list.get(idx);
-                String label = st.name.isEmpty() ? Fuel.price(st.price, st.cc) : st.name + " (" + Fuel.price(st.price, st.cc) + ")";
-                Stops.addStop(new Stops.Stop(label, st.lat, st.lon), false);
-                List<Fuel.Station> next = new java.util.ArrayList<>(list);
-                next.remove(idx);
-                showMapPins(next);
+                if (picking) {
+                    pickedStations.add(st);
+                    Hud.set("fuelstop", T.f("Stop added: %1$s (%2$d queued)", st.name.isEmpty() ? Fuel.price(st.price, st.cc) : st.name, pickedStations.size()), Hud.GREEN, 45, 5000);
+                    showMapPins(Fuel.removeLegStations(list, st));
+                    updatePickerBar();
+                    focusNextLeg();
+                } else {
+                    String label = st.name.isEmpty() ? Fuel.price(st.price, st.cc) : st.name + " (" + Fuel.price(st.price, st.cc) + ")";
+                    Stops.addStop(new Stops.Stop(label, st.lat, st.lon), false);
+                    showMapPins(Fuel.removeLegStations(list, st));
+                }
             }
         });
     }
@@ -262,9 +274,13 @@ public final class FuelSearch {
                             search(a, v, mode);
                         }
                     })
-                    .setNegativeButton(a.getClass().getName().endsWith(SEARCH_SCREEN) ? T.t("Waze search") : T.t("Later"), new DialogInterface.OnClickListener() {
+                    .setNegativeButton(a.getClass().getName().endsWith(SEARCH_SCREEN) ? T.t("Waze search") : T.t("Direct trip (no stops)"), new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface d, int which) {
+                            if (!a.getClass().getName().endsWith(SEARCH_SCREEN)) {
+                                LongTrip.skipThisTrip();
+                                clearMapPins();
+                            }
                             done(a);
                         }
                     })
@@ -344,7 +360,13 @@ public final class FuelSearch {
                         showMapPins(cands);
                         Fuel.Station best = Fuel.pickByMode(cands, mode);
                         Drive.log("fuel search: " + cands.size() + " station(s) on map, best '" + best.name + "' " + best.price + " at " + Math.round(best.along / 1000) + " km");
-                        showBest(a, best, cands, along, w, rangeKm);
+                        if (!a.getClass().getName().endsWith(SEARCH_SCREEN)) {
+                            // Long-trip flow: let the driver browse the map, tap stations across legs, then Start trip
+                            done(a);
+                            startPickerMode(a);
+                        } else {
+                            showBest(a, best, cands, along, w, rangeKm);
+                        }
                     }
                 });
             }
@@ -394,9 +416,13 @@ public final class FuelSearch {
                             add(a, best);
                         }
                     })
-                    .setNegativeButton(a.getClass().getName().endsWith(SEARCH_SCREEN) ? T.t("Waze search") : T.t("Later"), new DialogInterface.OnClickListener() {
+                    .setNegativeButton(a.getClass().getName().endsWith(SEARCH_SCREEN) ? T.t("Waze search") : T.t("Direct trip (no stops)"), new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface d, int which) {
+                            if (!a.getClass().getName().endsWith(SEARCH_SCREEN)) {
+                                LongTrip.skipThisTrip();
+                                clearMapPins();
+                            }
                             done(a);
                         }
                     })
@@ -439,9 +465,13 @@ public final class FuelSearch {
             AlertDialog dlg = new AlertDialog.Builder(a, DriveUi.dialogTheme(a))
                     .setTitle(T.t("Other stations"))
                     .setView((View) root.getParent())
-                    .setNegativeButton(a.getClass().getName().endsWith(SEARCH_SCREEN) ? T.t("Waze search") : T.t("Later"), new DialogInterface.OnClickListener() {
+                    .setNegativeButton(a.getClass().getName().endsWith(SEARCH_SCREEN) ? T.t("Waze search") : T.t("Direct trip (no stops)"), new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface d, int which) {
+                            if (!a.getClass().getName().endsWith(SEARCH_SCREEN)) {
+                                LongTrip.skipThisTrip();
+                                clearMapPins();
+                            }
                             done(a);
                         }
                     })
@@ -468,10 +498,166 @@ public final class FuelSearch {
         Stops.addStop(new Stops.Stop(label, st.lat, st.lon), true);
         Hud.set("fuelstop", T.f("Fuel stop added: %1$s", label), Hud.GREEN, 45, 7000);
         Drive.log("fuel search: '" + label + "' added as a stop");
-        List<Fuel.Station> next = new java.util.ArrayList<>(mapStations);
-        next.remove(st);
+        List<Fuel.Station> next = Fuel.removeLegStations(mapStations, st);
         showMapPins(next);
         if (a.getClass().getName().endsWith(SEARCH_SCREEN) && !a.isFinishing()) a.finish();
+    }
+
+    private static void startPickerMode(final Activity a) {
+        picking = true;
+        pickedStations.clear();
+        Drive.MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                showPickerBar(a);
+                focusNextLeg();
+            }
+        });
+    }
+
+    private static void focusNextLeg() {
+        List<Fuel.Station> list = mapStations;
+        List<double[]> pts = new java.util.ArrayList<>();
+        if (!list.isEmpty()) {
+            int minLeg = Integer.MAX_VALUE;
+            for (Fuel.Station s : list) {
+                if (s.leg < minLeg) minLeg = s.leg;
+            }
+            for (Fuel.Station s : list) {
+                if (s.leg == minLeg) pts.add(new double[] {s.lat, s.lon});
+            }
+        } else {
+            RouteTracker.Route r = Drive.route;
+            if (Drive.fix != null) pts.add(new double[] {Drive.fix.getLatitude(), Drive.fix.getLongitude()});
+            else if (r != null && r.size() > 0) pts.add(new double[] {r.lat[0], r.lon[0]});
+            for (Fuel.Station s : pickedStations) pts.add(new double[] {s.lat, s.lon});
+            double[] end = Stops.destination();
+            if (end != null) pts.add(end);
+        }
+        if (!pts.isEmpty()) RadarApi.fitMapArea(pts);
+    }
+
+    private static void dismissPickerBar() {
+        final View bar = pickerBar;
+        pickerBar = null;
+        if (bar == null) return;
+        Drive.MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                if (bar.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) bar.getParent()).removeView(bar);
+                }
+            }
+        });
+    }
+
+    private static void updatePickerBar() {
+        final View bar = pickerBar;
+        if (bar == null) return;
+        Drive.MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                TextView title = bar.findViewWithTag("fuel_picker_title");
+                TextView sub = bar.findViewWithTag("fuel_picker_sub");
+                if (title != null) {
+                    title.setText(pickedStations.isEmpty()
+                            ? T.t("Tap stations on the map")
+                            : T.f("Queued stops (%1$d)", pickedStations.size()));
+                }
+                if (sub != null) {
+                    List<Stops.Stop> stList = new java.util.ArrayList<>(pickedStations.size());
+                    for (Fuel.Station st : pickedStations) {
+                        String lbl = st.name.isEmpty() ? Fuel.price(st.price, st.cc) : st.name;
+                        stList.add(new Stops.Stop(lbl, st.lat, st.lon));
+                    }
+                    double[] end = Stops.destination();
+                    RouteTracker.Route r = Drive.route;
+                    double carLa = Drive.fix != null ? Drive.fix.getLatitude() : (r != null && r.size() > 0 ? r.lat[0] : Double.NaN);
+                    double carLo = Drive.fix != null ? Drive.fix.getLongitude() : (r != null && r.size() > 0 ? r.lon[0] : Double.NaN);
+                    double endLa = end != null ? end[0] : Double.NaN;
+                    double endLo = end != null ? end[1] : Double.NaN;
+                    double avgKmh = r != null ? Weather.averageKmh(r) : 90.0;
+                    sub.setText(Stops.formatTimeline(stList, carLa, carLo, endLa, endLo, avgKmh, 0, 15, 10));
+                }
+            }
+        });
+    }
+
+    private static void showPickerBar(final Activity a) {
+        dismissPickerBar();
+        if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return;
+        View decor = a.getWindow().getDecorView();
+        if (!(decor instanceof android.widget.FrameLayout)) return;
+        LinearLayout bar = new LinearLayout(a);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(DriveUi.dp(a, 16));
+        bg.setColor(DriveUi.cardSurface(a));
+        bg.setStroke(DriveUi.dp(a, 1), DriveUi.isNight(a) ? 0x33FFFFFF : 0x22000000);
+        bar.setBackground(bg);
+        bar.setElevation(DriveUi.dp(a, 10));
+        int p = DriveUi.dp(a, 14);
+        bar.setPadding(p, p, p, p);
+
+        TextView title = new TextView(a);
+        title.setTag("fuel_picker_title");
+        title.setText(T.t("Tap stations on the map"));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(DriveUi.textPrimary(a));
+        bar.addView(title);
+
+        TextView sub = new TextView(a);
+        sub.setTag("fuel_picker_sub");
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        sub.setTextColor(DriveUi.textMuted(a));
+        sub.setPadding(0, DriveUi.dp(a, 2), 0, DriveUi.dp(a, 8));
+        bar.addView(sub);
+
+        LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.END);
+        TextView cancel = DriveUi.chip(a, a.getString(android.R.string.cancel), 0xFF607D8B, Color.WHITE);
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                clearMapPins();
+            }
+        });
+        TextView start = DriveUi.chip(a, T.t("Start the trip"), 0xFF2E7D32, Color.WHITE);
+        start.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                commitPickedStations();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = DriveUi.dp(a, 10);
+        row.addView(cancel);
+        row.addView(start, lp);
+        bar.addView(row);
+
+        android.widget.FrameLayout.LayoutParams flp = new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        int m = DriveUi.dp(a, 12);
+        flp.setMargins(m, 0, m, DriveUi.dp(a, 112));
+        ((android.widget.FrameLayout) decor).addView(bar, flp);
+        pickerBar = bar;
+        updatePickerBar();
+    }
+
+    private static void commitPickedStations() {
+        List<Fuel.Station> chosen = new java.util.ArrayList<>(pickedStations);
+        clearMapPins();
+        for (Fuel.Station st : chosen) {
+            String label = (st.name.isEmpty() ? T.t("Fuel") : st.name) + " (" + Fuel.price(st.price, st.cc) + ")";
+            Stops.addStop(new Stops.Stop(label, st.lat, st.lon), true);
+        }
+        if (!chosen.isEmpty()) {
+            Hud.set("fuelstop", T.f("Queued stops (%1$d)", chosen.size()), Hud.GREEN, 45, 7000);
+        }
     }
 
     /** A padded column inside a scroll view (the scroll view is its parent). */
