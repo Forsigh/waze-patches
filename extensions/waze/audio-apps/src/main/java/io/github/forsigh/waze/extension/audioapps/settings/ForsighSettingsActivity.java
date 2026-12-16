@@ -227,11 +227,20 @@ public final class ForsighSettingsActivity extends Activity {
             }
         }
 
-        if (feature("resume_drive_prompt")) {
+        boolean showResume = feature("resume_drive_prompt");
+        boolean showHideRecents = presentIds().contains("hide-recent-destinations");
+        if (showResume || showHideRecents) {
             list.addView(section(Tr.t("Driving")));
+        }
+        if (showResume) {
             list.addView(switchRow(Tr.t("Resume drive prompt"),
                     Tr.t("Offer your last trip when Waze starts. Off keeps the map clean."),
-                    ForsighSettings.KEY_RESUME_DRIVE_PROMPT, false, true));
+                    ForsighSettings.KEY_RESUME_DRIVE_PROMPT, true, true));
+        }
+        if (showHideRecents) {
+            list.addView(switchRow(Tr.t("Hide recent destinations"),
+                    Tr.t("Past destinations stay out of the recent lists. Waze still stores them. Off shows them as Waze does."),
+                    ForsighSettings.KEY_HIDE_RECENTS, false, false));
         }
 
         addCatalogueRows(list);
@@ -422,6 +431,7 @@ public final class ForsighSettingsActivity extends Activity {
             new String[]{"disable-play-store-updates", "Disable Play Store updates"},
             new String[]{"enable-police-enforcement-alerts", "Enable police & enforcement alerts"},
             new String[]{"extra-map-info", "Extra map info"},
+            new String[]{"extra-map-info-tolls", "Toll prices on route"},
             new String[]{"hide-recent-destinations", "Hide recent destinations"},
             new String[]{"instrument-cluster-support", "Instrument cluster support"},
             new String[]{"keep-waze-alive", "Keep Waze alive"},
@@ -463,7 +473,8 @@ public final class ForsighSettingsActivity extends Activity {
         WHAT.put("car-map-zoom", "Zooms the map on the car screen.");
         WHAT.put("car-trip-screen-text", "Arrival time and time left in the car screen's trip bar.");
         WHAT.put("enable-police-enforcement-alerts", "Police and enforcement alerts, even where Waze hides them.");
-        WHAT.put("extra-map-info", "Compass always on the phone map (Waze has none on Android Auto) and toll prices on routes, as chosen when patching.");
+        WHAT.put("extra-map-info", "Keeps the compass on the phone map. Off: Waze's own behaviour.");
+        WHAT.put("extra-map-info-tolls", "Shows the toll price on each route. Off: hidden.");
         WHAT.put("instrument-cluster-support", "Map, next turn, arrival time and alerts on the car's cluster screen.");
         WHAT.put("keep-waze-alive", "Waze keeps running in the background instead of closing.");
         WHAT.put("lane-guidance", "Shows which lane to take, keep-straight hints included.");
@@ -534,6 +545,10 @@ public final class ForsighSettingsActivity extends Activity {
             } else {
                 if (feature("audio_apps") && id.contains("audio-partner")) {
                     // Reached through the Audio apps picker; a dead name here is clutter.
+                    continue;
+                }
+                // Switched on the panel itself (Driving section), not on the read-only screen.
+                if (built && ("hide-recent-destinations".equals(id) || "resume-drive-prompt".equals(id))) {
                     continue;
                 }
                 runtimeTitles.add(title);
@@ -785,6 +800,12 @@ public final class ForsighSettingsActivity extends Activity {
         CHOICES.put("CONFIG_VALUE_MAP_SPEEDOMETER_STYLE", new Choice("Limit sign style",
                 new String[]{"As patched", "Rectangle (US)", "Circle (Europe & world)"},
                 new String[]{null, "us", "world"}));
+        String[] minutesLabels = {"As patched", "5 min", "15 min", "30 min", "60 min"};
+        String[] minutesValues = {null, "300000", "900000", "1800000", "3600000"};
+        CHOICES.put("CONFIG_VALUE_POWER_BACKGROUND_TIMEOUT_MS", new Choice("Phone background time",
+                minutesLabels, minutesValues));
+        CHOICES.put("CONFIG_VALUE_AAP_SHUTDOWN_DELAY_ON_MAIN_SERVICE_DESTROY_MS",
+                new Choice("Android Auto reconnect time", minutesLabels, minutesValues));
     }
 
     private static String[] translated(String[] english) {
@@ -889,7 +910,7 @@ public final class ForsighSettingsActivity extends Activity {
 
         boolean allOn = true;
         for (String key : keys) {
-            allOn &= ForsighSettings.flag("cfg_" + key, true);
+            allOn &= ForsighSettings.flag("cfg_" + key, ConfigGate.defaultOn(key));
         }
         final boolean[] on = {allOn};
         final View thumb = new View(this);

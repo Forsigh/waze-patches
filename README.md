@@ -16,7 +16,7 @@ Uninstall the Play Store copy of Waze first. The patched build is signed with a 
 
 `0.30.77` is the current stable build. Anything from the `dev` branch only shows up if you turn on *Pre-release patches* in Morphe Manager.
 
-This is GPLv3 and not affiliated with Waze. 28 of the 42 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
+This is GPLv3 and not affiliated with Waze. 23 of the 42 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
 
 ## 🎯 Which Waze build
 
@@ -54,11 +54,11 @@ If you move from 5.29 back to 5.28, clear Waze's data first (Android Settings > 
 | **Disable Play Store updates** | Stops the Play Store updating Waze. |  |
 | **Driving assistant** | Extra driving info in one place: cameras, speed limits, weather, police and stops. |  |
 | **Enable police & enforcement alerts** | Turns police and enforcement alerts on. |  |
-| **Extra map info** | Keeps the compass visible and shows toll prices on routes. | • Always show compass<br>• Toll price on route |
+| **Extra map info** | Adds switches for the compass and for toll prices on routes. | • Always show compass<br>• Toll price on route |
 | **Forsigh Waze Settings** | Adds the Forsigh Patches menu to Waze's own Settings. |  |
-| **Hide recent destinations** | Hides your recent destinations. Waze still stores them. |  |
+| **Hide recent destinations** | Adds a switch to hide recent destinations. Waze still stores them. |  |
 | **Instrument cluster support** | Shows the map and alerts on the car's cluster screen. | • Light-commercial-vehicle mode (LCV) |
-| **Keep Waze alive** | Stops Waze closing when you leave it. | • Where<br>• Minutes alive |
+| **Keep Waze alive** | Adds a switch to keep Waze running in the background. | • Where<br>• Minutes alive |
 | **Lane guidance** | Shows lane guidance, including straight-ahead hints. |  |
 | **Launch screen background colour** | Changes the background colour behind the Waze logo while it starts. | • Background colour<br>• Custom colour |
 | **Live drive sharing** | Adds the hidden share-your-drive link. |  |
@@ -69,8 +69,8 @@ If you move from 5.29 back to 5.28, clear Waze's data first (Android Settings > 
 | **Remove ads** | Removes ads. | • Block beacon popups |
 | **Remove telemetry** | Stops crash reports and analytics leaving the app. Traffic and alerts still work. |  |
 | **Rename app** | Changes the app's name in your launcher. The package stays com.waze. | • App name |
-| **Resume drive prompt** | Stops Waze asking to resume the last trip. | • When Waze offers to resume the last trip |
-| **Show FPS counter** | Shows the map's frame rate in a small box at the top of the screen. |  |
+| **Resume drive prompt** | Adds a switch to hide Waze's offer to resume the last trip. | • When Waze offers to resume the last trip |
+| **Show FPS counter** | Adds a switch to show the map's frame rate at the top of the screen. |  |
 | **Skip sign-in** | Starts as a guest, straight to the map. |  |
 | **Smoother Android Auto map** | Smooths map movement on Android Auto. |  |
 | **Speed cameras** | Shows fixed speed cameras from Radarbot, on the phone and Android Auto. |  |
