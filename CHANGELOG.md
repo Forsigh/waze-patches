@@ -1,3 +1,9 @@
+## [0.30.77-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77-dev.2) (2026-12-16)
+
+- **Waze: Driving assistant preview (PR #50 by Raitofod).** New Driving assistant row adds a page of opt-in driving tools on top of the dev.1 base: radar alert distance by speed band, live section control with advised speed, compact radar card, speedometer calibration, limit profiles, overspeed alert, weather on the route, fuel prices with multi-stop planning, Stops page, convoy, trip stats and Android Auto notices.
+- **Waze: radar, map and UI theme fixes from PR #50.** Jam speed labels and route jams use Waze's measured traffic, extra stops behave like normal stops without duplicate-stop dialogs, the phone camera card stays off while Android Auto shows one, day-mode UI theme keeps Waze's light palette readable, and high refresh rate now lifts Waze's OpenGL 120 Hz limiter.
+- **Waze: driving assistant is opt-in feature by feature.** Every tool starts off until turned on in Forsigh Patches -> Driving assistant; no API key or account is needed.
+
 ## [0.30.77-dev.1] (2026-12-13)
 
 - **Route-following radar alerts** (contributed by Raitofod, PR #46): Waze's own route geometry is read

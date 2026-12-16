@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.30.77-dev.1",
+  "version": "0.30.77-dev.2",
   "patches": [
     {
       "name": "Accept AARE as car host",
@@ -787,6 +787,45 @@
       "options": []
     },
     {
+      "name": "Driving assistant",
+      "description": "Camera distance by speed and a compact camera card, section control, speedometer calibration, limit profiles, overspeed margin, weather, police report details, traffic speed, route costs on Waze route cards, fuel stops on long trips, native multi-stop, tunnels, walking end of trip, music lowering per alert, statistics, convoy and ghost mode.",
+      "default": true,
+      "category": "Driving & Voice",
+      "dependencies": [
+        "BytecodePatch",
+        "BytecodePatch",
+        "BytecodePatch",
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.waze",
+          "name": "Waze",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#33CCFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "5.29.0.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Enable police & enforcement alerts",
       "description": "Turns police and enforcement alerts on.",
       "default": true,
@@ -1290,7 +1329,7 @@
     },
     {
       "name": "No duplicate car alerts",
-      "description": "Keeps alerts on the map only, without the car alert card.",
+      "description": "Keeps Waze's alerts on the map only, without the car alert card. The mod's radar card still shows.",
       "default": false,
       "category": "Android Auto",
       "dependencies": [
