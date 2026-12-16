@@ -14,21 +14,18 @@ Uninstall the Play Store version of Waze first. The patched build is signed with
 For Android Auto visibility, install with Morphe Manager's **Install as Play Store** option (or
 KingInstaller as a fallback).
 
-> **Channels.** `0.30.75` is the current stable bundle - that is what everyone gets by default.
+> **Channels.** `0.30.77` is the current stable bundle - that is what everyone gets by default.
 > Pre-release builds cut from the `dev` branch appear in Morphe Manager only when *Pre-release patches*
 > is on.
 
 > GPLv3 · Not affiliated with Waze. Targets the Waze versions in the patch list below.
-> Thirty rows are **off by default** - *Allow high refresh rate*, *Disable Play Store updates*,
-> *Skip sign-in*, *Theme*, *AMOLED Dark Mode For UI*, *Bigger speedometer & limit sign*, *Change Waze icon*,
-> *Rename app*, *Launch screen background colour*, *Hide recent destinations*, the four **Android Auto**
-> rows, the seven **Experimental** rows, and *Report speed limit* and *Speed-limit sign style*.
+> **28 rows are off by default** - tick only what you use; the table below marks each row's default.
 
 ## 🎯 Which Waze build
 
-Both builds are listed and neither hides behind a setting. **5.29.0.0 is the newest and comes first;
-5.28.4.900 stays for anyone still on it.** A row that only works on one build says so in its name and
-is skipped on the other, so nothing is ever applied twice.
+Three builds are listed and none hides behind a setting. **5.29.5.0 is the newest and comes first;
+5.29.0.0 and 5.28.4.900 stay for anyone still on them.** A row that only works on some builds says so
+in its name and is skipped on the others, so nothing is ever applied twice.
 
 Going back from 5.29 to 5.28 needs the app's data cleared first (Android Settings > Apps > Waze >
 Storage > Clear data): Waze 5.28 reads one config value as a number where 5.29 stored text, and it
@@ -38,9 +35,9 @@ After a clean install 5.28 runs fine with the patches, and the settings panel is
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.76](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.76)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;41 patches total
+> **[v0.30.77](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;42 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;41 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;42 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -63,6 +60,7 @@ After a clean install 5.28 runs fine with the patches, and the settings panel is
 | **Car trip screen text** | Adds arrival time and time left to the car trip bar. |  |
 | **Change Waze icon** | Reaper artwork, the stock ghost in any colour, or your own image (square PNG/JPG/WebP, 432x432 recommended, 192x192 minimum). | • Icon<br>• Ghost background<br>• Custom image |
 | **Disable Play Store updates** | Stops the Play Store updating Waze. |  |
+| **Driving assistant** | Camera distance by speed and a compact camera card, section control, speedometer calibration, limit profiles, overspeed margin, weather, police report details, traffic speed, route costs on Waze route cards, fuel stops on long trips, native multi-stop, tunnels, walking end of trip, music lowering per alert, statistics, convoy and ghost mode. |  |
 | **Enable police & enforcement alerts** | Turns police and enforcement alerts on. |  |
 | **Extra map info** | Compass always shown on the phone map and toll price on routes. | • Always show compass<br>• Toll price on route |
 | **Forsigh Waze Settings** | Adds a Forsigh Patches entry to Waze's Settings, below Voice & sound, with switches for the patch behaviours that can be changed without re-patching. |  |
@@ -73,7 +71,7 @@ After a clean install 5.28 runs fine with the patches, and the settings panel is
 | **Launch screen background colour** | Colour behind the Waze logo while the app starts. #00000000 makes it transparent. | • Background colour<br>• Custom colour |
 | **Live drive sharing** | Adds the hidden share-your-drive link. |  |
 | **New alert icons** | Uses Waze's newer alert icons. |  |
-| **No duplicate car alerts** | Keeps alerts on the map only, without the car alert card. |  |
+| **No duplicate car alerts** | Keeps Waze's alerts on the map only, without the car alert card. The mod's radar card still shows. |  |
 | **No usage stats** | Stops Waze building, storing and uploading usage statistics, and turns off its background thread-responsiveness monitors. Driving, reports and alerts are unaffected. |  |
 | **Picture-in-picture** | Floats Waze in a 9:16 window every time you leave it. Known issues: touch does not work on the floating window, and the UI does not scale down. |  |
 | **Remove ads** | Removes ads. | • Block beacon popups |

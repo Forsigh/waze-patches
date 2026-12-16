@@ -1,3 +1,12 @@
+## [0.30.77](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77) (2026-12-16)
+
+Promotes 0.30.77-dev.3 to the stable channel. Held back nothing: the Driving assistant preview, panel language switch, changelog links and Morphe patcher 2.9.0 are all in this build.
+
+- **Waze: Driving assistant preview from PR #50.** Route, weather, police, speed and stop settings in a dedicated page; also fixes recent destinations breaking route-overview Go on 5.29.
+- **Waze: panel language switch at the bottom of the Forsigh Patches menu.** Pick from the 25 languages the panel already carries; Follows Waze stays the default, and Driving assistant and Stops follow the choice.
+- **Waze: release notes show the latest entries in Morphe Manager again (issue #49).** Every changelog heading now carries its release link.
+- **Waze: built with Morphe patcher 2.9.0.** Users need Morphe Manager 2.11.0 or newer for this bundle.
+
 ## [0.30.77-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77-dev.3) (2026-12-16)
 
 - **Waze: release notes show the latest entries in Morphe Manager again (issue #49).** Every changelog heading now carries its release link, the only heading form the Manager's parser reads.
