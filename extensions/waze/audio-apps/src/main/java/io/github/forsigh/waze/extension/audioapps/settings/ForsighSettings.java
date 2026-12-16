@@ -68,6 +68,9 @@ public final class ForsighSettings {
     /** {@code hide_recents}: true keeps past destinations out of the recent lists. */
     public static final String KEY_HIDE_RECENTS = "hide_recents";
 
+    /** {@code panel_lang}: panel language override ("fr", "zh_TW", ...); empty means Waze's own. */
+    public static final String KEY_PANEL_LANG = "panel_lang";
+
     private ForsighSettings() {
     }
 

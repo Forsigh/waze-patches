@@ -1,3 +1,10 @@
+## [0.30.77-dev.4](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77-dev.4) (2026-12-16)
+
+- **Waze: panel language switch at the bottom of the Forsigh Patches menu.** The last row opens a
+  picker with the 25 languages already wired into the panel; the override is stored in the
+  forsigh_settings store and applies to every Forsigh Patches screen at once, while Follows Waze
+  (the default) keeps the panel on Waze's own language.
+
 ## [0.30.77-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77-dev.3) (2026-12-16)
 
 - **Waze: Resume drive prompt is back to Experimental and out of the default selection (issue #52).** A

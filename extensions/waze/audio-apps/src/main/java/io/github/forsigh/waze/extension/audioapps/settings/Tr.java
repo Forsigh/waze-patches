@@ -19,17 +19,78 @@ final class Tr {
     private static volatile String lang = "en";
     private static volatile Locale locale = Locale.ROOT;
 
+    /** The wired panel languages: the key used in TABLE and the language's own name. */
+    static final String[][] LANGUAGES = {
+            {"en", "English"},
+            {"ar", "العربية"},
+            {"de", "Deutsch"},
+            {"es", "Español"},
+            {"et", "Eesti"},
+            {"fi", "Suomi"},
+            {"fr", "Français"},
+            {"hi", "हिन्दी"},
+            {"hu", "Magyar"},
+            {"id", "Bahasa Indonesia"},
+            {"it", "Italiano"},
+            {"ja", "日本語"},
+            {"ko", "한국어"},
+            {"ms", "Bahasa Melayu"},
+            {"nl", "Nederlands"},
+            {"pl", "Polski"},
+            {"pt", "Português"},
+            {"ru", "Русский"},
+            {"sv", "Svenska"},
+            {"th", "ไทย"},
+            {"tr", "Türkçe"},
+            {"uk", "Українська"},
+            {"vi", "Tiếng Việt"},
+            {"zh", "简体中文"},
+            {"zh_TW", "繁體中文"},
+    };
+
     private Tr() {
     }
 
     /** Reads Waze's language from [context]; call from every screen's onCreate before building it. */
     static void init(Context context) {
         lang = languageOf(context);
+        try {
+            String chosen = ForsighSettings.text(context, ForsighSettings.KEY_PANEL_LANG, "");
+            if (isLanguage(chosen)) {
+                lang = chosen;
+                locale = Locale.forLanguageTag(chosen.replace('_', '-'));
+            }
+        } catch (Throwable ignored) {
+            // No store readable: stay on Waze's language.
+        }
     }
 
     /** Current normalized language code ("en", "fr", "zh_TW", ...). */
     static String lang() {
         return lang;
+    }
+
+    /** True for a code in {@link #LANGUAGES}. */
+    static boolean isLanguage(String code) {
+        if (code == null || code.isEmpty()) {
+            return false;
+        }
+        for (String[] language : LANGUAGES) {
+            if (language[0].equals(code)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The language's own name, or the code when unknown. */
+    static String languageName(String code) {
+        for (String[] language : LANGUAGES) {
+            if (language[0].equals(code)) {
+                return language[1];
+            }
+        }
+        return code == null ? "" : code;
     }
 
     /**
@@ -121,6 +182,31 @@ final class Tr {
         part9();
         part10();
         part11();
+        put("Language",
+                "fr", "Langue",
+                "de", "Sprache",
+                "es", "Idioma",
+                "it", "Lingua",
+                "pt", "Idioma",
+                "nl", "Taal",
+                "pl", "Język",
+                "ru", "Язык",
+                "uk", "Мова",
+                "tr", "Dil",
+                "ar", "اللغة",
+                "hi", "भाषा",
+                "id", "Bahasa",
+                "ms", "Bahasa",
+                "th", "ภาษา",
+                "vi", "Ngôn ngữ",
+                "ja", "言語",
+                "ko", "언어",
+                "zh", "语言",
+                "zh_TW", "語言",
+                "sv", "Språk",
+                "fi", "Kieli",
+                "et", "Keel",
+                "hu", "Nyelv");
     }
 
     private static void part0() {
