@@ -10,6 +10,8 @@ Morphe patches for **Waze** (`com.waze`).
 **Manually:** Morphe Manager → patch sources **+** → **Remote** → paste
 `https://github.com/Forsigh/waze-patches`
 
+Requires **Morphe Manager 2.11.0 or newer** — the bundle is built for Morphe patcher 2.9.0.
+
 Uninstall the Play Store version of Waze first. The patched build is signed with a different key.
 For Android Auto visibility, install with Morphe Manager's **Install as Play Store** option (or
 KingInstaller as a fallback).
@@ -108,11 +110,11 @@ After a clean install 5.28 runs fine with the patches, and the settings panel is
 - **Morphe YouTube Music as a Waze audio partner**: ported from [Loupric/morphe-waze-music-patch](https://github.com/Loupric/morphe-waze-music-patch) (GPLv3), extended here to force Waze's audio-extension switches, so the partner does not depend on Waze's server flags.
 - **Unlock driver moods** and the resource refresh: ported from [aaayd/waze-custom-patches](https://github.com/aaayd/waze-custom-patches) (GPLv3).
 - **Disable Play Store updates**: adapted from [MorpheApp/morphe-patches](https://github.com/MorpheApp/morphe-patches) (GPLv3).
-- **In-app settings panel, audio apps, alert distances, speed cameras and the map camera icons**:
+- **In-app settings panel, audio apps, alert distances, speed cameras, map camera icons and the Driving assistant**:
   pull requests by [@Raitofod](https://github.com/Raitofod) ([#30](https://github.com/Forsigh/waze-patches/pull/30),
   [#38](https://github.com/Forsigh/waze-patches/pull/38), [#39](https://github.com/Forsigh/waze-patches/pull/39),
-  [#41](https://github.com/Forsigh/waze-patches/pull/41)), ported onto the in-app panel in place of
-  their Mod settings page.
+  [#41](https://github.com/Forsigh/waze-patches/pull/41), [#50](https://github.com/Forsigh/waze-patches/pull/50)),
+  ported onto the in-app panel in place of their Mod settings page.
 - **Speed-limit sign style**, **Report speed limit**, the phone side of **Keep Waze alive**, and the extra keys in **Remove ads**, **Enable police & enforcement alerts** and **Alert distances**: ported from [bearinmindcat/morphe-patches](https://github.com/bearinmindcat/morphe-patches) (GPLv3).
 
 More detail in [CREDITS.md](CREDITS.md).
