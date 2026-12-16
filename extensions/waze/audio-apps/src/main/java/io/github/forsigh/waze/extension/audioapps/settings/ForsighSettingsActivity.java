@@ -217,7 +217,7 @@ public final class ForsighSettingsActivity extends Activity {
             list.addView(section(Tr.t("Driving")));
             list.addView(switchRow(Tr.t("Resume drive prompt"),
                     Tr.t("Offer your last trip when Waze starts. Off keeps the map clean."),
-                    ForsighSettings.KEY_RESUME_DRIVE_PROMPT, true, true));
+                    ForsighSettings.KEY_RESUME_DRIVE_PROMPT, false, false));
         }
         if (presentIds().contains("hide-recent-destinations")) {
             list.addView(switchRow(Tr.t("Hide recent destinations"),

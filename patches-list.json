@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.30.77-dev.2",
+  "version": "0.30.77-dev.3",
   "patches": [
     {
       "name": "Accept AARE as car host",
@@ -1563,9 +1563,9 @@
     },
     {
       "name": "Resume drive prompt",
-      "description": "Stops Waze asking to resume the last trip. Off until switched in Forsigh Patches.",
-      "default": true,
-      "category": "Driving & Voice",
+      "description": "Stops Waze asking to resume the last trip. Experimental (issue #52): hiding it can stop GO NOW from starting navigation.",
+      "default": false,
+      "category": "Experimental",
       "dependencies": [
         "ResourcePatch",
         "BytecodePatch"
@@ -1607,7 +1607,7 @@
         {
           "key": "mode",
           "title": "When Waze offers to resume the last trip",
-          "description": "Hide: installs the switch; the prompt stays until you turn the switch off. Stock: no switch, Waze behaves as shipped.",
+          "description": "Hide: installs the switch; the prompt is hidden until you turn the switch on. Stock: no switch, Waze behaves as shipped.",
           "required": false,
           "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "hide",

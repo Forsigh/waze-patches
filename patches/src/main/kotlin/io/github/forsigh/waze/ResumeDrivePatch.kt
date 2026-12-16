@@ -7,34 +7,38 @@ import app.morphe.patcher.patch.stringOption
 import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
 
 /**
- * Resume drive prompt.
+ * Resume drive prompt (experimental).
  *
  * Waze offers to pick the last trip back up when it comes back to life - on the phone start screen
  * and on the Android Auto card ("Resume drive" / "No"). The offer is driven from native: Waze's
- * native layer calls `ResumeDriveNativeManagerBase.handleResumeDriveCallbackResultJNI([B)`, the
- * parsed place lands in `mutableResumeDriveFlow`, and the start-screen view model
- * (`com.waze.main_screen.u.n`) and the car presenter (`com.waze.car_lib.m.c.k`) turn it into the
- * card.
+ * native layer calls `ResumeDriveNativeManagerBase.handleResumeDriveCallbackResultJNI([B)`; the
+ * body parses the place and posts `ResumeDriveNativeManager.c(world)` onto the main looper, which
+ * emits the event the start-screen view model and the car presenter turn into the card. When the
+ * native layer has no trip to resume it calls `handleNoResumeDriveResultJNI()`, which posts
+ * `ResumeDriveNativeManager.b()` and emits the "nothing to resume" marker.
  *
- * `hide` returns from that callback before it parses anything, so the flow never emits and no
- * surface has a card to draw. Manual navigation is untouched: the user picks the destination as
- * usual.
+ * `hide` resolves the callback as "nothing to resume" through `handleNoResumeDriveResultJNI()`
+ * instead of returning silently. A bare `return-void` (the 0.30.77-dev.1/dev.2 shape) left the flow
+ * with no event at all and was reported to make GO NOW load briefly and drop back to the map
+ * (issue #52). Calling the no-result hook keeps the flow terminating the way stock does when there
+ * is no last trip.
  *
- * Since issue #51 the row is included in the default selection; the callback is gated on the panel
- * switch, which starts ON so a fresh install offers the card exactly as stock Waze does. Turning
- * the switch off makes the same hook return early.
+ * Issue #51 made the row default-included with the switch starting ON (stock). After the #52
+ * report the row is Experimental and out of the default selection again; opting in installs the
+ * switch, which starts OFF (prompt hidden) like the row always did, and turning it on restores
+ * stock behaviour.
  *
  * Known limitation: the same flow feeds Waze's own "this place is in recents, resume it quietly"
- * attempt, so hiding the prompt also drops that silent resume. Nothing else changes.
+ * attempt, so hiding the prompt also drops that silent resume.
  */
 @Suppress("unused")
 val resumeDrivePromptPatch = bytecodePatch(
     name = "Resume drive prompt",
-    description = "Stops Waze asking to resume the last trip. Off until switched in Forsigh Patches.",
-    default = true,
+    description = "Stops Waze asking to resume the last trip. Experimental (issue #52): hiding it can stop GO NOW from starting navigation.",
+    default = false,
 ) {
     compatibleWith(COMPATIBILITY_WAZE)
-    category("Driving & Voice")
+    category("Experimental")
 
     dependsOn(featureFlagPatch("resume_drive_prompt"))
 
@@ -48,7 +52,7 @@ val resumeDrivePromptPatch = bytecodePatch(
             "Leave it alone (stock)" to "stock",
         ),
         title = "When Waze offers to resume the last trip",
-        description = "Hide: installs the switch; the prompt stays until you turn the switch off. Stock: no switch, Waze behaves as shipped.",
+        description = "Hide: installs the switch; the prompt is hidden until you turn the switch on. Stock: no switch, Waze behaves as shipped.",
     )
 
     execute {
@@ -76,21 +80,24 @@ val resumeDrivePromptPatch = bytecodePatch(
                     "refusing to gate it"
             )
         }
-        // The switch starts ON (prompt offered, stock Waze) and is read on every callback, so a
-        // change applies right away without a restart.
+        // The switch starts OFF (prompt hidden) and is read on every callback, so a change applies
+        // right away without a restart. Hiding resolves the flow as "nothing to resume" through the
+        // no-result hook: a bare return-void froze the flow and stopped GO NOW from starting
+        // navigation (issue #52).
         method.addInstructions(
             0,
             """
                 invoke-static {}, Lio/github/forsigh/waze/extension/audioapps/settings/ForsighSettings;->resumeDrivePromptHidden()Z
                 move-result v0
                 if-eqz v0, :keep_resume
+                invoke-virtual {p0}, Lcom/waze/resume_drive/ResumeDriveNativeManagerBase;->handleNoResumeDriveResultJNI()V
                 return-void
                 :keep_resume
             """.trimIndent(),
         )
                 println(
-            "resumeDrivePromptPatch: resume callback gated on the Forsigh Waze Settings switch " +
-                "at ${method.definingClass}->${method.name}"
+            "resumeDrivePromptPatch: resume callback gated on the Forsigh Waze Settings switch, " +
+                "answering no-result while hidden at ${method.definingClass}->${method.name}"
         )
     }
 }

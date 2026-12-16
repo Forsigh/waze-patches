@@ -170,11 +170,11 @@ public final class ForsighSettings {
     /**
      * True while the resume-drive prompt should stay hidden.
      *
-     * The row is included by default now (issue #51), so the switch starts ON = Waze may offer the
-     * last trip again (stock). Turning it off hides the prompt.
+     * The row is Experimental and opt-in (issue #52): while it is built in, the switch starts off
+     * (prompt hidden), and turning it on restores stock Waze ("offer the last trip").
      */
     public static boolean resumeDrivePromptHidden() {
-        return !flag(KEY_RESUME_DRIVE_PROMPT, true);
+        return !flag(KEY_RESUME_DRIVE_PROMPT, false);
     }
 
     /** {@code hide_recents}: true keeps past destinations out of the recent lists (stock: shown). */

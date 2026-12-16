@@ -1,4 +1,17 @@
-## [0.30.77-dev.2] (2026-12-15)
+## [0.30.77-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77-dev.3) (2026-12-16)
+
+- **Waze: Resume drive prompt is back to Experimental and out of the default selection (issue #52).** A
+  report with every row enabled showed GO NOW loading briefly and dropping back to the map. The
+  row's hook returned from `handleResumeDriveCallbackResultJNI` without answering the resume flow;
+  while hidden it now calls `handleNoResumeDriveResultJNI()` so the flow resolves as "nothing to
+  resume" the way stock does. Opting in installs the switch, which starts off (prompt hidden);
+  turning it on is stock Waze. The default selection is 17 rows again.
+- **Waze changelog entries carry release links again (issue #49).** Morphe Manager's parser reads
+  `[version](url) (date)` headings and silently skipped the link-less headings written since
+  0.30.69-dev.6, which is why the app kept showing November and October entries. Every heading
+  now links to its release tag again, so the whole history parses.
+
+## [0.30.77-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77-dev.2) (2026-12-15)
 
 - **Five opt-in rows join the default selection, off until switched on (issue #51).** "Extra map info",
   "Keep Waze alive", "Show FPS counter", "Hide recent destinations" and "Resume drive prompt" now ship
@@ -21,7 +34,7 @@
   the APK (the Godot pin-scale pack and the colour resources), so they cannot be switched at runtime
   without re-patching, and issue #51 asks that anything not safely reversible stay opt-in.
 
-## [0.30.77-dev.1] (2026-12-13)
+## [0.30.77-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77-dev.1) (2026-12-13)
 
 - **Route-following radar alerts** (contributed by Raitofod, PR #46): Waze's own route geometry is read
   through its generated protobuf classes, so a camera's distance is measured along the road being
@@ -45,7 +58,7 @@
   and the mood restore path was exercised with a saved pick (prefs rewritten on launch) and with an
   empty one (untouched).
 
-## [0.30.76] (2026-12-09)
+## [0.30.76](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.76) (2026-12-09)
 
 - **Waze 5.29.5.0 (versionCode 1030759) is supported.** Every row that ships for the 5.29 line now
   applies to it: 40 of 41, with `Car alerts as notifications` staying on 5.28.4.900 as it always has.
@@ -60,7 +73,7 @@
   and 0 ANRs. Regressions re-run: 5.29.0.0 13 applied / 0 failed, 5.28.4.900 12 applied / 3 skipped
   for the 5.29-only rows / 0 failed.
 
-## [0.30.75] (2026-12-09)
+## [0.30.75](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75) (2026-12-09)
 
 - **Stable promotion of `0.30.75-dev.29`.** Same code, version string apart: `Forsigh Patches` opens
   from Waze's own settings list (PR #41 by Raitofod), speed-camera icons come through the map's
@@ -68,7 +81,7 @@
 - Skin writes are atomic (temp file + rename under one lock) and the FPS hook refuses a static frame
   method, so a future Waze build fails at patch time instead of assembling an invalid instruction.
 
-## [0.30.75-dev.29] (2026-12-09)
+## [0.30.75-dev.29](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.29) (2026-12-09)
 
 - **The panel is reachable from Waze's own settings**. `Forsigh Patches` is injected into the
   settings list (PR #41 by Raitofod), so it opens like a native screen instead of only through the
@@ -86,7 +99,7 @@
 - **FPS hook refuses a static frame method** and uses the range form above v15, so a future build
   fails at patch time instead of assembling an invalid instruction.
 
-## [0.30.75-dev.28] (2026-12-08)
+## [0.30.75-dev.28](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.28) (2026-12-08)
 
 - **The theme picker now drives the map even when the build already baked a theme.** The bytecode
   hook that rewrites the map palette was installed only when the patch option was set to `In-app`;
@@ -96,12 +109,12 @@
   palette instead of leaving the baked one in place.
 - Both skin sets (`default/` and `default/experiment/`) are painted, as in dev.26.
 
-## [0.30.75-dev.27] (2026-12-08)
+## [0.30.75-dev.27](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.27) (2026-12-08)
 
 - **About section trimmed.** `Where these live` and `Which rows act` are gone from the panel;
   Version and Report an issue stay.
 
-## [0.30.75-dev.26] (2026-12-08)
+## [0.30.75-dev.26](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.26) (2026-12-08)
 
 - **The map theme is written when it is picked, not at launch.** `MapThemeHook.prepare` ran from
   `Application.onCreate`, in the middle of Waze's own skin unpack; on a device whose bucket gets
@@ -111,7 +124,7 @@
 - **Both skin sets are painted.** Waze ships `skins/default/` and `skins/default/experiment/`; only
   the top-level four were rewritten, so a device reading the experiment set never saw the theme.
 
-## [0.30.75-dev.25] (2026-12-08)
+## [0.30.75-dev.25](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.25) (2026-12-08)
 
 - **Selecting an audio partner no longer crashes Waze.** `CustomAudioAppPatch` (from PR #30) calls
   `AudioApps.onTransportReady(...)` from Waze's media `onConnected`, but the extension class still
@@ -119,21 +132,21 @@
   different PR states. The class now carries `addIfMissing`, `wake(...)` and `onTransportReady(...)`,
   and the picked-app set is written with `commit()` so it survives the immediate restart.
 
-## [0.30.75-dev.24] (2026-12-08)
+## [0.30.75-dev.24](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.24) (2026-12-08)
 
 - **The restart question survives the back gesture.** `./gradlew check` failed on
   `GestureBackNavigation`: on Android 16 the back gesture never reaches `onBackPressed`, so leaving
   the panel that way skipped "Changes made / Restart Waze now to apply them?". The panel now
   registers an `OnBackInvokedCallback` on API 33+ and keeps the legacy override for older releases.
 
-## [0.30.75-dev.23] (2026-12-08)
+## [0.30.75-dev.23](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.23) (2026-12-08)
 
 - **Extension lambdas keep their own names.** From PR #38 `a887ebf`: `-dontobfuscate` stops R8
   renaming each extension's synthetic lambdas to top-level `a`, `b`, `c`; two extensions merged into
   Waze then collided and the injected code ran the wrong class. The published-entry-point `-keep`
   is back in the same file, so `io.github.forsigh.waze.extension.**` cannot be stripped either.
 
-## [0.30.75-dev.22] (2026-12-08)
+## [0.30.75-dev.22](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.22) (2026-12-08)
 
 - **Raitofod's audio picker work, ported from PR #30** (`147c627`, `a2ac9a9`): a picked app's
   sub-folders now open in Waze's own audio list, folder rows stay with their app, the list keeps
@@ -143,7 +156,7 @@
   which gates that whole section - the same trap that made the panel look empty before. The patch
   now declares the flag itself.
 
-## [0.30.75-dev.20] (2026-12-08)
+## [0.30.75-dev.20](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.20) (2026-12-08)
 
 - **Raitofod's latest radar review, ported.** From PR #39 `d2869fe`: cameras off now means
   nothing downloads and nothing listens for location, switching them on starts the feed at once
@@ -153,7 +166,7 @@
   the card briefly disappears or the data refreshes; and over a camera's limit within 500 m the
   beep repeats every 1.5 s until the driver slows down or passes it, section controls excepted.
 
-## [0.30.75-dev.19] (2026-12-08)
+## [0.30.75-dev.19](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.19) (2026-12-08)
 
 - **The panel has an entry point again on 5.29.** Waze draws its menu with Compose now and no
   longer instantiates `SettingsNavHostFragment`, so the row this build used to inject had nowhere
@@ -167,7 +180,7 @@
 
 # Changelog
 
-## [0.30.75-dev.6] (2026-12-08)
+## [0.30.75-dev.6](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.75-dev.6) (2026-12-08)
 - **The settings row no longer depends on English.** `SettingsBar` found its insertion point by the
   words "Privacy" / "About" / "Account and login"; on a Polish, German or any non-English phone those
   strings never match, the row was skipped and the failure was swallowed by `catch (Throwable)`. It now
@@ -261,7 +274,7 @@
   showing stale colours, and switches carry a TalkBack description with their state.
 - 40 patches in the bundle, 39 selectable per build; the row and the panel verified on both 5.28.4.900
   and 5.29.0.0 - row under Privacy, panel open, correct version string, crash buffer empty.
-## [0.30.74.1] (2026-12-06)
+## [0.30.74.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.74.1) (2026-12-06)
 
 **Hotfix: the audio-partner rows no longer break 5.29 builds, which is what made Waze's dark mode
 look dead on Android Auto.**
@@ -280,7 +293,7 @@ app died with `VerifyError` before the navigation screen could honour the night 
   On -> 38.3 mean map brightness, and `verify-dex-branches.py` reports 0 broken branch targets across
   462,990 methods.
 
-## [0.30.74] (2026-12-06)
+## [0.30.74](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.74) (2026-12-06)
 
 **5.29.0.0 is a normal target now, and the audio rows stopped being twins.**
 
@@ -296,7 +309,7 @@ app died with `VerifyError` before the navigation screen could honour the night 
 - Verified: the audio row and the YouTube Music row each apply `rc=0` on 5.28.4.900 and on 5.29.0.0,
   with the 5.29 runs logging `appended to h() output`.
 
-## [0.30.73] (2026-12-06)
+## [0.30.73](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.73) (2026-12-06)
 
 The audio-partner rows on 5.29 now fill the list the screen actually reads.
 
@@ -315,7 +328,7 @@ The audio-partner rows on 5.29 now fill the list the screen actually reads.
   The dex carries the block inside `h(Context, boolean)`, checked with `dexdump`.
 - Still open: the partner screen on a device that has BitChord and YouTube Music installed.
 
-## [0.30.72] (2026-12-06)
+## [0.30.72](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.72) (2026-12-06)
 
 Two fixes on the 5.29 audio rows, both from a real patch run that failed.
 
@@ -329,7 +342,7 @@ Two fixes on the 5.29 audio rows, both from a real patch run that failed.
 - Verified: plain row on 5.29, twin on 5.29, plain on 5.28 all `rc=0`; twin forced onto 5.28 aborts
   with the pinned-version message.
 
-## [0.30.71] (2026-12-05)
+## [0.30.71](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.71) (2026-12-05)
 
 Rows that need different bytecode now ship as different rows, in the same bundle and under the same
 version number.
@@ -344,7 +357,7 @@ version number.
 - Verified: full row set on each APK `rc=0`; forcing either twin onto the wrong build aborts with an
   explicit exception.
 
-## [0.30.70] (2026-12-05)
+## [0.30.70](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.70) (2026-12-05)
 
 One bundle, both Waze builds: **5.28.4.900 stays the recommended target, 5.29.0.0 is offered as
 experimental beside it.** No more choosing between two bundles to get both.
@@ -366,7 +379,7 @@ experimental beside it.** No more choosing between two bundles to get both.
   one expected `Skipping ... incompatible` line per version. 5.28 has the bundle from 0.30.67's row
   set; 5.29 keeps the dev.7 row set.
 
-## [0.30.69-dev.7] (2026-12-05)
+## [0.30.69-dev.7](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.7) (2026-12-05)
 
 A row that forces a config key this build does not declare now fails the patch run instead of
 installing and changing nothing. No row behaviour changed for builds where the keys exist.
@@ -385,7 +398,7 @@ installing and changing nothing. No row behaviour changed for builds where the k
 - Verified on 5.29.0.0 dev.7: 38 rows applied, 0 failed, all 33 recorded config keys present as
   injected force-return stanzas in the getters.
 
-## [0.30.69-dev.6] (2026-12-04)
+## [0.30.69-dev.6](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.69-dev.6) (2026-12-04)
 
 Launch crash fixed, reproduced and verified on an Android 15 emulator.
 
