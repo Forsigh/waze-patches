@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-14T21:00:00",
-  "description": "Dev build for Waze 5.29.5.0, 5.29.0.0 and 5.28.4.900. PR #46 by Raitofod: route-following radar alerts, diagnostic logs row, 24-language panel; the injected route callback is contained; issue #47 mood restore fixed (no launch VerifyError).",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.77-dev.1/patches-0.30.77-dev.1.mpp",
+  "created_at": "2026-12-16T14:10:52",
+  "description": "Dev build for Waze 5.29.5.0, 5.29.0.0 and 5.28.4.900: changelog links fixed (#49), default rows with in-app switches (#51), Resume drive prompt back to Experimental (#52), current Morphe toolchain (needs Manager 2.11.0+), and a panel language switch.",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.77-dev.4/patches-0.30.77-dev.4.mpp",
   "signature_download_url": "",
-  "version": "0.30.77-dev.1",
-  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77-dev.1"
+  "version": "0.30.77-dev.4",
+  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77-dev.4"
 }
