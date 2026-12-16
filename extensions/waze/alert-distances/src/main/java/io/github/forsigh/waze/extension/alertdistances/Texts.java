@@ -283,6 +283,10 @@ final class Texts {
     }
 
     /** Shown once something changed. */
+    static String camerasInAssistant() {
+        return t("cams_in_assistant");
+    }
+
     static String restart() {
         return t("restart");
     }

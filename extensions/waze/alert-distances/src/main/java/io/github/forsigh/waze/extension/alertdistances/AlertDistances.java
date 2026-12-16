@@ -50,6 +50,11 @@ public final class AlertDistances {
     /** Index of the camera key, which no level sets. */
     static final int CAMERAS = 9;
 
+    /** Indexes of the per-road camera keys (streets, highways, freeways). */
+    static final int STREETS = 4;
+    static final int HIGHWAYS = 5;
+    static final int FREEWAYS = 6;
+
     /**
      * Index of the enforcement zone key: where Waze shows a zone instead of a camera (France and other
      * countries where pointing out a camera is not allowed), this is how far ahead the zone is announced.
@@ -232,7 +237,63 @@ public final class AlertDistances {
         for (int i = 0; i < values.length; i++) {
             values[i] = choice.effective(i);
         }
+        long[] cams = assistantCameras(appContext());
+        if (cams != null) {
+            values[STREETS] = cams[0];
+            values[HIGHWAYS] = cams[1];
+            values[FREEWAYS] = cams[2];
+            values[CAMERAS] = cams[3];
+        }
         return values;
+    }
+
+    /** True when the driving assistant is in this build: its Speed cameras setting then owns camera distances. */
+    static boolean radarsFromAssistant(Context context) {
+        try {
+            android.os.Bundle meta = context.getPackageManager().getApplicationInfo(context.getPackageName(),
+                    android.content.pm.PackageManager.GET_META_DATA).metaData;
+            return meta != null && meta.getBoolean("io.github.forsigh.feature.driving_assistant");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Waze's own camera distances taken from the driving assistant's Speed cameras setting (same
+     * storage and defaults as its DriveConfig): streets, highways, freeways, all cameras. Fixed: one
+     * distance everywhere. By speed: town, road, motorway, and road for the all-types key. Null when
+     * the assistant is absent.
+     */
+    private static long[] assistantCameras(Context context) {
+        if (context == null || !radarsFromAssistant(context)) {
+            return null;
+        }
+        SharedPreferences p = context.getSharedPreferences("forsigh_settings", Context.MODE_PRIVATE);
+        if (p.getInt("rad_dist_mode", 0) != 1) {
+            long fixed = clampCam(p.getInt("rad_dist_fixed", 1000));
+            return new long[]{fixed, fixed, fixed, fixed};
+        }
+        long town = clampCam(p.getInt("rad_dist_city", 400));
+        long road = clampCam(p.getInt("rad_dist_road", 1000));
+        long motorway = clampCam(p.getInt("rad_dist_hwy", 1500));
+        return new long[]{town, road, motorway, road};
+    }
+
+    private static long clampCam(int m) {
+        return Math.max(200, Math.min(2000, m));
+    }
+
+    /**
+     * Called by the driving assistant after its camera distance changed: recomputes and writes the
+     * values. Waze's alert engine reads them at start, so the change shows after a Waze restart.
+     */
+    public static void radarsChanged() {
+        new Thread(() -> {
+            synchronized (LOCK) {
+                effective = null;
+            }
+            apply();
+        }, "AlertDistances").start();
     }
 
     private static long[] effective() {
@@ -706,6 +767,11 @@ public final class AlertDistances {
                 if (refresh != null && !refreshLogged) {
                     refreshLogged = true;
                     Log.i(TAG, "settings: refresh=" + getLong(refresh) + " ms, priority=" + priority());
+                }
+                if (radarsFromAssistant(context) && objects[STREETS] != null) {
+                    // the values written (Waze stores them asynchronously, a read-back here lags one change)
+                    Log.i(TAG, "settings: cameras from the driving assistant, streets/highways/freeways="
+                            + values[STREETS] + "/" + values[HIGHWAYS] + "/" + values[FREEWAYS] + " m");
                 }
                 Object trigger = objects[KEYS.length];
                 String base = BASE + TRIGGER_KEY;

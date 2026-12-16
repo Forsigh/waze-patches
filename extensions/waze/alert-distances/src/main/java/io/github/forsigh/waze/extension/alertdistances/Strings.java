@@ -334,6 +334,13 @@ final class Strings {
                 "id", "Level", "ms", "Tahap", "th", "ระดับ", "vi", "Mức", "ja", "レベル", "ko", "단계",
                 "zh", "级别", "zh_TW", "等級", "sv", "Nivå", "fi", "Taso", "et", "Tase", "hu", "Szint");
 
+        s("cams_in_assistant", "Speed camera distances are set in Driving assistant > Speed cameras, for Waze's alerts and the camera card alike.",
+                "fr", "Les distances des radars se règlent dans Assistant de conduite > Radars, pour les alertes de Waze comme pour la carte radar.",
+                "de", "Blitzer-Abstände werden unter Fahrassistent > Blitzer eingestellt, für die Waze-Warnungen und die Blitzerkarte.",
+                "es", "Las distancias de los radares se ajustan en Asistente de conducción > Radares, para las alertas de Waze y la tarjeta de radar.",
+                "it", "Le distanze degli autovelox si impostano in Assistente di guida > Autovelox, per gli avvisi di Waze e per la scheda autovelox.",
+                "pt", "As distâncias dos radares definem-se em Assistente de condução > Radares, para os alertas do Waze e o cartão de radar.",
+                "nl", "Flitserafstanden stel je in bij Rijassistent > Flitsers, voor de Waze-meldingen en de flitserkaart.");
         s("restart", "Restart Waze to apply",
                 "fr", "Redémarrer Waze pour appliquer", "de", "Waze neu starten, um anzuwenden",
                 "es", "Reiniciar Waze para aplicar", "it", "Riavvia Waze per applicare",

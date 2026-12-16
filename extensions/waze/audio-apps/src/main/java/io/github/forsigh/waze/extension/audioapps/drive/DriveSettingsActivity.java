@@ -66,6 +66,7 @@ public final class DriveSettingsActivity extends DriveScreen {
             } else {
                 numberRow(T.t("Distance"), DriveConfig.RAD_DIST_FIXED, "m", 200, 2000, 1, false);
             }
+            note(T.t("Also used for Waze's own camera alerts, after a Waze restart."));
             choiceRow(T.t("Camera card"), DriveConfig.RAD_CARD_POS,
                     new String[] {T.t("Compact, left side"), T.t("Compact, right side"), T.t("Classic, top")}, null);
             note(T.t("The compact card sits under Waze's top banner, so exits and lanes stay visible."));
@@ -517,6 +518,34 @@ public final class DriveSettingsActivity extends DriveScreen {
     @Override
     protected void onResume() {
         super.onResume();
+        camerasSeen = camerasNow();
         if (list != null && list.getChildCount() > 0) rebuild();
+    }
+
+    /** The camera distance as last seen, to pass a change on to Waze's own camera alerts. */
+    private String camerasSeen;
+
+    private static String camerasNow() {
+        return DriveConfig.num(DriveConfig.RAD_DIST_MODE) + "," + DriveConfig.num(DriveConfig.RAD_DIST_FIXED)
+                + "," + DriveConfig.num(DriveConfig.RAD_DIST_CITY) + "," + DriveConfig.num(DriveConfig.RAD_DIST_ROAD)
+                + "," + DriveConfig.num(DriveConfig.RAD_DIST_HWY);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // One camera distance for both: Waze's own camera alerts follow this screen (Alert distances).
+        String now = camerasNow();
+        if (camerasSeen != null && !camerasSeen.equals(now)) {
+            camerasSeen = now;
+            try {
+                android.content.SharedPreferences p = DriveConfig.prefs();
+                if (p != null) p.edit().commit(); // on disk before Alert distances reads it
+                Class.forName("io.github.forsigh.waze.extension.alertdistances.AlertDistances")
+                        .getMethod("radarsChanged").invoke(null);
+            } catch (Throwable ignored) {
+                // Alert distances not in this build
+            }
+        }
     }
 }

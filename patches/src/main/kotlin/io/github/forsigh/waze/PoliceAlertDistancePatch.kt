@@ -89,12 +89,12 @@ val policeAlertDistancePatch = bytecodePatch(
     val hazard by intOption(key = "hazard", default = 0, title = "Hazards", description = "0 = keep the preset, Standard 600 m.")
     val accident by intOption(key = "accident", default = 0, title = "Crashes", description = "0 = keep the preset, Standard 600 m.")
     val traffic by intOption(key = "traffic", default = 0, title = "Traffic jams", description = "0 = keep the preset, Standard 600 m.")
-    val streets by intOption(key = "streets", default = 0, title = "Speed cams - streets", description = "0 = keep the preset, Standard 500 m.")
-    val highways by intOption(key = "highways", default = 0, title = "Speed cams - highways", description = "0 = keep the preset, Standard 1000 m.")
-    val freeways by intOption(key = "freeways", default = 0, title = "Speed cams - freeways", description = "0 = keep the preset, Standard 2000 m.")
+    val streets by intOption(key = "streets", default = 0, title = "Speed cams - streets", description = "With the Driving assistant, ignored: set in Driving assistant > Speed cameras. 0 = keep the preset, Standard 500 m.")
+    val highways by intOption(key = "highways", default = 0, title = "Speed cams - highways", description = "With the Driving assistant, ignored: set in Driving assistant > Speed cameras. 0 = keep the preset, Standard 1000 m.")
+    val freeways by intOption(key = "freeways", default = 0, title = "Speed cams - freeways", description = "With the Driving assistant, ignored: set in Driving assistant > Speed cameras. 0 = keep the preset, Standard 2000 m.")
     val blocked by intOption(key = "blocked", default = 0, title = "Blocked lanes", description = "0 = keep the preset, Standard 400 m.")
     val between by intOption(key = "between", default = 0, title = "Gap between alerts", description = "0 = keep the preset, Standard 300 m.")
-    val cameras by intOption(key = "cameras", default = 0, title = "Speed cameras - all types", description = "0 = keep the preset. In most countries Waze uses this one distance for every camera type; set it if camera alerts do not move.")
+    val cameras by intOption(key = "cameras", default = 0, title = "Speed cameras - all types", description = "With the Driving assistant, ignored: set in Driving assistant > Speed cameras. 0 = keep the preset. In most countries Waze uses this one distance for every camera type; set it if camera alerts do not move.")
     val zones by intOption(key = "zones", default = 0, title = "Enforcement zones", description = "5.29 only. 0 = keep the preset. Where Waze announces a zone instead of a camera (France and similar countries), how far ahead the zone is announced. Waze's own is about 600 m.")
 
     execute {
