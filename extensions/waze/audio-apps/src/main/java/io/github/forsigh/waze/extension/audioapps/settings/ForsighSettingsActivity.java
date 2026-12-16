@@ -253,6 +253,8 @@ public final class ForsighSettingsActivity extends Activity {
                 reportIssue();
             }
         }));
+        // Very last row on purpose: the panel's own language switch closes the menu.
+        list.addView(languageRow());
 
         scroll.addView(list);
         page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -1036,6 +1038,56 @@ public final class ForsighSettingsActivity extends Activity {
     private String unitsLabel() {
         int units = units();
         return units == 1 ? "km/h" : units == 2 ? "mph" : Tr.t("Follows Waze");
+    }
+
+    /**
+     * Panel language: the wired {@link Tr#LANGUAGES} list, stored as an override so the panel can
+     * differ from Waze's own language. Empty preference follows Waze again. The choice applies at
+     * once (recreate) and survives restarts.
+     */
+    private View languageRow() {
+        final String chosen = ForsighSettings.text(this, ForsighSettings.KEY_PANEL_LANG, "");
+        String label = Tr.isLanguage(chosen) ? Tr.languageName(chosen) : Tr.t("Follows Waze");
+        LinearLayout row = rowShell();
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.addView(text(Tr.t("Language"), 17, textColor(), false));
+        final TextView sub = text(label, 13, mutedColor(), false);
+        sub.setPadding(0, dp(3), 0, 0);
+        column.addView(sub);
+        row.addView(column, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView chevron = text("\u203A", 24, mutedColor(), false);
+        chevron.setGravity(Gravity.CENTER);
+        row.addView(chevron, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final String[] labels = new String[Tr.LANGUAGES.length + 1];
+                labels[0] = Tr.t("Follows Waze");
+                int selected = 0;
+                for (int i = 0; i < Tr.LANGUAGES.length; i++) {
+                    labels[i + 1] = Tr.LANGUAGES[i][1];
+                    if (Tr.LANGUAGES[i][0].equals(chosen)) {
+                        selected = i + 1;
+                    }
+                }
+                new android.app.AlertDialog.Builder(ForsighSettingsActivity.this,
+                        android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle(Tr.t("Language"))
+                        .setSingleChoiceItems(labels, selected, new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                String code = which == 0 ? "" : Tr.LANGUAGES[which - 1][0];
+                                ForsighSettings.setText(ForsighSettingsActivity.this,
+                                        ForsighSettings.KEY_PANEL_LANG, code);
+                                dialog.dismiss();
+                                recreate();
+                            }
+                        })
+                        .show();
+            }
+        });
+        return row;
     }
 
     private View themeRow(String title, final String key) {

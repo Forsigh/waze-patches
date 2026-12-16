@@ -6,6 +6,8 @@ import android.os.LocaleList;
 import java.util.HashMap;
 import java.util.Locale;
 
+import io.github.forsigh.waze.extension.audioapps.settings.ForsighSettings;
+
 /**
  * The driving assistant's visible text in the 24 languages Waze ships. The English sentence is the key,
  * so a missing entry reads English. The language is Waze's own (its resource configuration, so a
@@ -70,6 +72,15 @@ public final class T {
         }
         if (loc == null) loc = Locale.getDefault();
         locale = loc;
+        try {
+            Context app = Drive.app();
+            String chosen = app == null ? "" : ForsighSettings.text(app, ForsighSettings.KEY_PANEL_LANG, "");
+            if (chosen != null && !chosen.isEmpty()) {
+                locale = Locale.forLanguageTag(chosen.replace('_', '-'));
+                return chosen;
+            }
+        } catch (Throwable ignored) {
+        }
         String language = loc.getLanguage();
         if ("in".equals(language)) return "id";
         if ("iw".equals(language)) return "he";

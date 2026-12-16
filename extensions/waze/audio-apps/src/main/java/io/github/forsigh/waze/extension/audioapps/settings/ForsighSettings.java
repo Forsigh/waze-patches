@@ -65,6 +65,9 @@ public final class ForsighSettings {
     /** {@code resume_drive_prompt}: true means Waze may offer the last trip again. */
     public static final String KEY_RESUME_DRIVE_PROMPT = "resume_drive_prompt";
 
+    /** {@code panel_lang}: panel language override ("fr", "zh_TW", ...); empty means Waze's own. */
+    public static final String KEY_PANEL_LANG = "panel_lang";
+
     private ForsighSettings() {
     }
 
