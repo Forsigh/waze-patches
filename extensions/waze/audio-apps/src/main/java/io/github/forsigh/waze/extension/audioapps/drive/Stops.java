@@ -268,14 +268,25 @@ public final class Stops {
     static void addStop(Stop s, boolean quiet) {
         ensure();
         if (s == null) return;
-        remember(s);
         if (!navigating()) {
             List<Stop> p = plan();
+            if (isDuplicate(s, null, p)) {
+                Drive.log("stops: '" + s.name + "' already in the plan, ignored");
+                return;
+            }
+            remember(s);
             p.add(s);
             savePlan(p);
             if (!quiet) Hud.set("stops", T.f("Stop added: %1$s (%2$d queued)", s.name, p.size()), Hud.GREEN, 45, 6000);
             return;
         }
+        Stop now = current;
+        List<Stop> q = queue();
+        if (isDuplicate(s, now, q)) {
+            Drive.log("stops: '" + s.name + "' already in the stops, ignored");
+            return;
+        }
+        remember(s);
         DriveConfig.set(DriveConfig.STOPS_ACTIVE, true);
         // the car's place from a fresh fix only: an old one (GPS no longer listened to) is a wrong place
         Location f = Drive.fix;
@@ -284,7 +295,6 @@ public final class Stops {
             Location rf = RadarApi.lastFix();
             if (rf != null && recentFix(fixAgeMs(rf))) f = rf;
         }
-        Stop now = current;
         double la, lo;
         RouteTracker.Route rt = Drive.route;
         RouteTracker.Fit fit = Drive.onRoute;
@@ -304,7 +314,6 @@ public final class Stops {
             lo = Double.NaN;
         }
         double[] end = destination();
-        List<Stop> q = queue();
         if (now == null) {
             // Waze has no stop yet: hand it straight over when the queue is empty, else order and push first
             if (q.isEmpty()) {
@@ -1151,6 +1160,24 @@ public final class Stops {
         List<Stop> opt = optimise(withEnd, startLat, startLon, true);
         if (!opt.isEmpty() && opt.get(opt.size() - 1) == sentinel) opt.remove(opt.size() - 1);
         return opt;
+    }
+
+    static boolean isDuplicate(Stop s, Stop current, List<Stop> list) {
+        if (s == null || Double.isNaN(s.lat) || Double.isNaN(s.lon)) return false;
+        if (samePlace(s, current)) return true;
+        if (list != null) {
+            for (Stop x : list) {
+                if (samePlace(s, x)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean samePlace(Stop a, Stop b) {
+        return a != null && b != null
+                && !Double.isNaN(a.lat) && !Double.isNaN(a.lon)
+                && !Double.isNaN(b.lat) && !Double.isNaN(b.lon)
+                && dist(a.lat, a.lon, b.lat, b.lon) < 50.0;
     }
 
     static double dist(double la1, double lo1, double la2, double lo2) {

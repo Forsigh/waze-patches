@@ -449,9 +449,13 @@ public final class DriveSettingsActivity extends DriveScreen {
             LinearLayout r3 = metricRow(
                     RadarApi.speed((int) Stats.value(m, Stats.TOP)) + " " + RadarApi.speedUnit(), T.t("Top speed"),
                     String.valueOf((int) Stats.value(m, Stats.TRIPS)), T.t("trips"));
+            LinearLayout r4 = metricRow(
+                    Routes.duration((long) Stats.value(m, Stats.OVER)), T.t("Over the limit"),
+                    String.valueOf((int) Stats.value(m, Stats.SECTIONS)), T.t("Sections"));
             grid.addView(r1);
             grid.addView(r2);
             grid.addView(r3);
+            grid.addView(r4);
             list.addView(grid);
         }
         linkRow(T.t("Reset the statistics"), "", new Runnable() {
