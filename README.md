@@ -108,4 +108,6 @@ More detail in [CREDITS.md](CREDITS.md).
 
 ## Support
 
-If these patches are useful to you, you can [buy me a coffee](https://buymeacoffee.com/forsigh). No pressure either way.
+Like my work?
+
+<a href="https://buymeacoffee.com/forsigh"><img src="store/buy-me-a-coffee.png" alt="Buy me a coffee" width="200"></a>
