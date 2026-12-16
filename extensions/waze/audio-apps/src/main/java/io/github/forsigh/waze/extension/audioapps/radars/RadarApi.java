@@ -93,6 +93,14 @@ public final class RadarApi {
         MapIcons.setLabels(group, labels);
     }
 
+    /**
+     * Route-like lines on Waze's maps (phone and car) for one group, replacing its previous ones; each
+     * line is {latE6, lonE6, latE6, lonE6, ...}. Null or empty takes them away.
+     */
+    public static void mapLines(String group, List<int[]> lines) {
+        MapIcons.setLines(group, lines);
+    }
+
     /** True when a known fixed camera lies within {@code radiusM} of the point. */
     public static boolean hasCameraNear(double lat, double lon, int radiusM) {
         return !Radars.near(lat, lon, radiusM, 1).isEmpty();

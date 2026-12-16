@@ -102,7 +102,15 @@ public final class MapIcons {
 
     // Reflection, filled once by ensureRefs().
     private static Class<?> cBe, cCb, cAc, cGl;
-    private static Constructor<?> kBe, kCb, kAs, kHb, kAj, kEn, kAc, kAm, kBv, kDi;
+    private static Constructor<?> kBe, kCb, kAs, kHb, kAj, kEn, kAc, kAm, kBv, kDi, kEl, kLine;
+    /** Waze's polyline style for our lines (com.waze.map.b.em ordinal). */
+    private static final int LINE_STYLE = 0; // PreviewPrimary
+    private static Object lineStyle;
+    /** Each group's lines {latE6, lonE6, ...}, and the map objects built from them (null: build again). */
+    private static final HashMap<String, List<int[]>> LINES = new HashMap<>();
+    private static volatile List<Object> lineObjects;
+    /** Every line object we made, to tell ours from Waze's own in a request. */
+    private static final Map<Object, Boolean> OWN_LINES = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
     private static Object bdFirst;
     private static Object clickProxy;
     private static Method mBeH, mBeD, mBeE, mBeG, mBeF, mBeB, mBeC, mBeA, mCbE, mAcC, mEgA;
@@ -161,7 +169,7 @@ public final class MapIcons {
                 }
             }
             if (markers == null) markers = new ArrayList<>();
-            Object out = markers.isEmpty() ? request : merge(request, markers);
+            Object out = markers.isEmpty() && !hasLines() ? request : merge(request, markers);
             synchronized (requests) {
                 requests.put(controller, out);
             }
@@ -610,7 +618,13 @@ public final class MapIcons {
         } else if (room > 0) {
             merged.addAll(markers.subList(0, room));
         }
-        return kBe.newInstance(mBeH.invoke(request), mBeD.invoke(request), merged, mBeG.invoke(request),
+        List<?> waze = (List<?>) mBeG.invoke(request);
+        List<Object> lines = new ArrayList<>(waze.size() + 4);
+        for (Object o : waze) {
+            if (!OWN_LINES.containsKey(o)) lines.add(o);
+        }
+        lines.addAll(lines());
+        return kBe.newInstance(mBeH.invoke(request), mBeD.invoke(request), merged, lines,
                 mBeF.invoke(request), mBeB.invoke(request), mBeC.invoke(request), mBeA.invoke(request));
     }
 
@@ -665,6 +679,48 @@ public final class MapIcons {
      * Puts a group of labels on Waze's maps (phone and car), replacing that group's previous ones; an
      * empty list takes them away. Shown even with the camera icons off.
      */
+    static void setLines(String group, List<int[]> lines) {
+        synchronized (LINES) {
+            if (lines == null || lines.isEmpty()) {
+                if (LINES.remove(group) == null) return;
+            } else {
+                LINES.put(group, new ArrayList<>(lines));
+            }
+            lineObjects = null;
+        }
+        start();
+        invalidate();
+    }
+
+    private static boolean hasLines() {
+        synchronized (LINES) {
+            return !LINES.isEmpty();
+        }
+    }
+
+    /** Our lines as Waze map objects (com.waze.map.e.a), built once per change. */
+    private static List<Object> lines() throws Exception {
+        List<Object> built = lineObjects;
+        if (built != null) return built;
+        List<int[]> all = new ArrayList<>();
+        synchronized (LINES) {
+            for (List<int[]> l : LINES.values()) all.addAll(l);
+        }
+        built = new ArrayList<>();
+        if (lineStyle != null) {
+            for (int[] pts : all) {
+                List<Object> pos = new ArrayList<>(pts.length / 2);
+                for (int i = 0; i + 1 < pts.length; i += 2) pos.add(kHb.newInstance(pts[i], pts[i + 1]));
+                if (pos.size() < 2) continue;
+                Object line = kLine.newInstance(kEl.newInstance(pos, lineStyle, kEn.newInstance(0f, 1f)), null);
+                OWN_LINES.put(line, Boolean.TRUE);
+                built.add(line);
+            }
+        }
+        lineObjects = built;
+        return built;
+    }
+
     static void setLabels(String group, List<Object[]> labels) {
         synchronized (EXTRAS) {
             if (labels == null || labels.isEmpty()) {
@@ -956,6 +1012,12 @@ public final class MapIcons {
                     boolean.class, boolean.class, boolean.class, Class.forName("com.waze.map.b.dt"),
                     Class.forName("com.waze.map.b.dg"), boolean.class, boolean.class, boolean.class, int.class);
             kDi = cDi.getConstructor(byte[].class);
+            Class<?> cEl = Class.forName("com.waze.map.b.el");
+            Class<?> cEm = Class.forName("com.waze.map.b.em");
+            kEl = cEl.getConstructor(List.class, cEm, cEn);
+            kLine = Class.forName("com.waze.map.e.a").getConstructor(cEl, cAc);
+            Object[] em = cEm.getEnumConstants();
+            lineStyle = em != null && em.length > LINE_STYLE ? em[LINE_STYLE] : null;
             mBeH = cBe.getMethod("h"); // routes
             mBeD = cBe.getMethod("d"); // events on route
             mBeE = cBe.getMethod("e"); // markers

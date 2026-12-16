@@ -620,6 +620,7 @@ public final class Stops {
     /** Waze's route changed: a drive with stops waiting and no Waze stop gets the next one. */
     static void onRoute(RouteTracker.Route r) {
         if (r != null && guiding() && current == null && !queue().isEmpty()) schedulePush(NAV_START_DELAY_MS);
+        if (!queue().isEmpty()) refreshMap(); // the path to the queued stops ends at the route's end
     }
 
     /** {latitude, longitude} of Waze's stop, or null when there is none. */
@@ -814,8 +815,15 @@ public final class Stops {
     }
 
     private static void closeSearchIfOpen(Activity a) {
-        if (a != null && a.getClass().getName().endsWith("SearchV2Activity") && !a.isFinishing()) {
-            a.finish();
+        // back to the driving map, as after Waze's own "add stop": the place card and the search
+        // results under it ("Y aller") are closed
+        if (a == null || a.getClass().getName().equals("com.waze.MainActivity")) return;
+        try {
+            Intent back = new Intent(a, Class.forName("com.waze.MainActivity"));
+            back.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            a.startActivity(back);
+        } catch (Throwable t) {
+            if (!a.isFinishing()) a.finish();
         }
     }
 
@@ -932,8 +940,28 @@ public final class Stops {
                     seq.addAll(plan());
                 }
                 RadarApi.mapLabels("stops", mapLabels(seq));
+                StopLegs.show(legPoints());
             }
         });
+    }
+
+    /**
+     * The path Waze does not draw during a drive with queued stops: from Waze's stop (the car when
+     * Waze has none) through the queue to the destination. Empty when there is nothing to add.
+     */
+    private static List<double[]> legPoints() {
+        List<double[]> pts = new ArrayList<>();
+        List<Stop> q = queue();
+        double[] dest = destination();
+        if (!guiding() || q.isEmpty() || dest == null) return pts;
+        Stop c = current;
+        Location f = Drive.fix;
+        if (c != null && !Double.isNaN(c.lat)) pts.add(new double[] {c.lat, c.lon});
+        else if (f != null) pts.add(new double[] {f.getLatitude(), f.getLongitude()});
+        else return pts;
+        for (Stop s : q) if (!Double.isNaN(s.lat)) pts.add(new double[] {s.lat, s.lon});
+        pts.add(dest);
+        return pts;
     }
 
     /** Map labels {latE6, lonE6, color, "n · name"} for stops in order; unknown places are skipped. Pure. */
