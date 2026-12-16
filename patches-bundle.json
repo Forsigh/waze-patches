@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-14T21:00:00",
-  "description": "Dev build for Waze 5.29.5.0, 5.29.0.0 and 5.28.4.900. PR #46 by Raitofod: route-following radar alerts, diagnostic logs row, 24-language panel; the injected route callback is contained; issue #47 mood restore fixed (no launch VerifyError).",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.77-dev.1/patches-0.30.77-dev.1.mpp",
+  "created_at": "2026-12-16T14:37:57",
+  "description": "Dev build on 0.30.77-dev.1 with Raitofod's Driving assistant preview (PR #50): radar speed-band distances, section control, speedometer calibration and limits, weather, fuel prices and multi-stop stops, convoy, trip stats and Android Auto notices.",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.77-dev.2/patches-0.30.77-dev.2.mpp",
   "signature_download_url": "",
-  "version": "0.30.77-dev.1",
-  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77-dev.1"
+  "version": "0.30.77-dev.2",
+  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77-dev.2"
 }
