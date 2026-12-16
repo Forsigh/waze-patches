@@ -94,7 +94,7 @@
           "title": "Alert distance level",
           "description": "Starting level, changeable inside Waze on 5.29. Moderate warns about 1.5x earlier, Heavier about 2.5x. Standard keeps Waze's own numbers.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "Moderate",
           "values": {
             "Standard (1x)": "Standard",
@@ -107,7 +107,7 @@
           "title": "Speed bump (ramp) warnings",
           "description": "Waze nags about speed bumps ahead. Off silences them; stock is on.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": false,
           "values": null
         },
@@ -116,7 +116,7 @@
           "title": "Police",
           "description": "0 = keep the preset, Standard 600 m.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 0,
           "values": null
         },
@@ -125,7 +125,7 @@
           "title": "Hazards",
           "description": "0 = keep the preset, Standard 600 m.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 0,
           "values": null
         },
@@ -134,7 +134,7 @@
           "title": "Crashes",
           "description": "0 = keep the preset, Standard 600 m.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 0,
           "values": null
         },
@@ -143,7 +143,7 @@
           "title": "Traffic jams",
           "description": "0 = keep the preset, Standard 600 m.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 0,
           "values": null
         },
@@ -152,7 +152,7 @@
           "title": "Speed cams - streets",
           "description": "0 = keep the preset, Standard 500 m.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 0,
           "values": null
         },
@@ -161,7 +161,7 @@
           "title": "Speed cams - highways",
           "description": "0 = keep the preset, Standard 1000 m.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 0,
           "values": null
         },
@@ -170,7 +170,7 @@
           "title": "Speed cams - freeways",
           "description": "0 = keep the preset, Standard 2000 m.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 0,
           "values": null
         },
@@ -179,7 +179,7 @@
           "title": "Blocked lanes",
           "description": "0 = keep the preset, Standard 400 m.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 0,
           "values": null
         },
@@ -188,7 +188,7 @@
           "title": "Gap between alerts",
           "description": "0 = keep the preset, Standard 300 m.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 0,
           "values": null
         },
@@ -197,7 +197,7 @@
           "title": "Speed cameras - all types",
           "description": "0 = keep the preset. In most countries Waze uses this one distance for every camera type; set it if camera alerts do not move.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 0,
           "values": null
         },
@@ -206,7 +206,7 @@
           "title": "Enforcement zones",
           "description": "5.29 only. 0 = keep the preset. Where Waze announces a zone instead of a camera (France and similar countries), how far ahead the zone is announced. Waze's own is about 600 m.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 0,
           "values": null
         }
@@ -257,7 +257,7 @@
           "title": "Target refresh rate (Hz)",
           "description": "Refresh rate ceiling. 120 suits most phones; lower it if the phone gets hot.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 120,
           "values": null
         }
@@ -348,7 +348,7 @@
           "title": "Auto-zoom mode",
           "description": "speed = zoom out progressively with speed, yes = always on, no = off.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "speed",
           "values": {
             "no": "no",
@@ -405,7 +405,7 @@
           "title": "Pin size",
           "description": "Stock keeps Waze's own size.",
           "required": true,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "1.5",
           "values": {
             "stock": "Stock",
@@ -507,7 +507,7 @@
           "title": "Average-speed zones",
           "description": "Average-speed zone feature and recommended speed. Stock: on.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": true,
           "values": null
         },
@@ -516,7 +516,7 @@
           "title": "Camera chime below the limit",
           "description": "Plays the camera sound even when you are under the limit. Stock: on.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": true,
           "values": null
         },
@@ -525,7 +525,7 @@
           "title": "The other camera types",
           "description": "Phone, bus, carpool, HOV and noise cameras. Experimental.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": false,
           "values": null
         },
@@ -534,7 +534,7 @@
           "title": "Crosswalk hazards",
           "description": "Highway and raised crosswalks drawn on the map and announced. Stock: off.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": true,
           "values": null
         }
@@ -616,7 +616,7 @@
           "title": "Car map zoom",
           "description": "Map scale on the car screen.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "1.5x",
           "values": {
             "1.0x (stock)": "1.0x",
@@ -715,7 +715,7 @@
           "title": "Icon",
           "description": "Forsigh Reaper, the stock Waze ghost, or your own picture.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "reaper",
           "values": {
             "reaper": "Forsigh Reaper",
@@ -728,7 +728,7 @@
           "title": "Ghost background",
           "description": "Only used by the Waze ghost option. Stock is #FF33CCFF.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "#FF33CCFF",
           "values": null
         },
@@ -737,7 +737,7 @@
           "title": "Custom image",
           "description": "Square, 432x432 recommended, 192x192 minimum. PNG, JPG or WebP. Fills the icon.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "",
           "values": null
         }
@@ -876,7 +876,7 @@
           "title": "Always show compass",
           "description": "Keeps the compass on the phone map (Waze has no compass on Android Auto). Stock: hidden.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": true,
           "values": null
         },
@@ -885,7 +885,7 @@
           "title": "Toll price on route",
           "description": "Shows what the toll costs on each route. Stock: hidden.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": true,
           "values": null
         }
@@ -1024,7 +1024,7 @@
           "title": "Light-commercial-vehicle mode (LCV)",
           "description": "Forces AAOS_LCV_SUPPORT_ENABLED. It is Waze's large-commercial-vehicle support (dimension bounds in millimetres), not a cluster layout size - off by default.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": false,
           "values": null
         }
@@ -1077,7 +1077,7 @@
           "title": "Where",
           "description": "Which surface stays alive.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "everywhere",
           "values": {
             "Everywhere": "everywhere",
@@ -1091,7 +1091,7 @@
           "title": "Minutes alive",
           "description": "Phone background timeout and the Android Auto shutdown delay. Waze's own cap is 10.",
           "required": false,
-          "type": "kotlin.Int",
+          "type": "int (Kotlin reflection is not available)",
           "default": 10,
           "values": null
         }
@@ -1185,7 +1185,7 @@
           "title": "Background colour",
           "description": "Pick a colour, or choose Custom colour and type your own hex.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "AMOLED black",
           "values": {
             "AMOLED black": "AMOLED black",
@@ -1200,7 +1200,7 @@
           "title": "Custom colour",
           "description": "Only used when Launch screen is set to Custom colour.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "#FF000000",
           "values": null
         }
@@ -1461,7 +1461,7 @@
           "title": "Block beacon popups",
           "description": "Waze's promotional beacon popups. Stock: shown.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": true,
           "values": null
         }
@@ -1555,7 +1555,7 @@
           "title": "App name",
           "description": "Leave Waze for the stock name, or type your own (40 characters max).",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "Waze",
           "values": null
         }
@@ -1609,7 +1609,7 @@
           "title": "When Waze offers to resume the last trip",
           "description": "Hide: installs the switch; the prompt stays until you turn the switch off. Stock: no switch, Waze behaves as shipped.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "hide",
           "values": {
             "Never ask (hide the prompt)": "hide",
@@ -1829,7 +1829,7 @@
           "title": "Sign always shown",
           "description": "Keeps the limit sign on screen when you are under the limit. Stock: hides.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": true,
           "values": null
         },
@@ -1838,7 +1838,7 @@
           "title": "Limit-drop warnings",
           "description": "Warns when the limit falls, 1000 m ahead. Stock: on.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": true,
           "values": null
         },
@@ -1847,7 +1847,7 @@
           "title": "Report the speed limit",
           "description": "Adds the report-limit option. Stock: off.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": false,
           "values": null
         },
@@ -1856,7 +1856,7 @@
           "title": "Sign style",
           "description": "Waze picks one by country; this forces it.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "stock",
           "values": {
             "Stock (by country)": "stock",
@@ -1913,7 +1913,7 @@
           "title": "Always show speedometer",
           "description": "Keeps the speedometer on screen from the first drive. Stock: appears after a few sessions.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": true,
           "values": null
         },
@@ -1922,7 +1922,7 @@
           "title": "Speedometer size",
           "description": "Ring, speed number and unit.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "1.0x",
           "values": {
             "1.0 (stock)": "1.0x",
@@ -1937,7 +1937,7 @@
           "title": "Speed limit sign size",
           "description": "The limit sign next to the speedometer.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "1.0x",
           "values": {
             "1.0 (stock)": "1.0x",
@@ -1998,7 +1998,7 @@
           "title": "Day theme",
           "description": "The day map's theme. Stock leaves it untouched.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "Stock",
           "values": {
             "Stock": "Stock",
@@ -2034,7 +2034,7 @@
           "title": "Night theme",
           "description": "The night map's theme. Stock leaves it untouched.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "AMOLED",
           "values": {
             "Stock": "Stock",
@@ -2157,7 +2157,7 @@
           "title": "Light theme",
           "description": "Applies in light mode: window, sheets, chips, text. Stock leaves light mode as Waze built it.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "Stock",
           "values": {
             "Stock": "Stock",
@@ -2172,7 +2172,7 @@
           "title": "Dark theme",
           "description": "Applies in light-off mode. Pure Black is the original AMOLED row; Stock leaves dark mode untouched.",
           "required": false,
-          "type": "kotlin.String",
+          "type": "java.lang.String (Kotlin reflection is not available)",
           "default": "AMOLED Pure Black",
           "values": {
             "Stock": "Stock",
@@ -2232,7 +2232,7 @@
           "title": "Keep my mood after a restart",
           "description": "Puts the mood you picked back when Waze starts again.",
           "required": false,
-          "type": "kotlin.Boolean",
+          "type": "boolean (Kotlin reflection is not available)",
           "default": false,
           "values": null
         }
