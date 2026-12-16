@@ -1,53 +1,43 @@
-# 🧩 Forsigh Waze Patches
+# Forsigh Waze Patches
 
-Morphe patches for **Waze** (`com.waze`).
+Patches for Waze (`com.waze`), built for Morphe Manager. You get a settings panel inside Waze, map themes, speed cameras, the Driving assistant, Android Auto changes and a bunch of smaller fixes.
 
-## ➕ Add to Morphe
+## Installing
 
-**One tap** (open on the phone that runs Morphe Manager):
-[**Add to Morphe**](https://morphe.software/add-source?github=Forsigh/waze-patches)
+If you're reading this on the phone that has Morphe Manager, tap [Add to Morphe](https://morphe.software/add-source?github=Forsigh/waze-patches) and it will add the source.
 
-**Manually:** Morphe Manager → patch sources **+** → **Remote** → paste
+Or add it by hand: open Morphe Manager, go to patch sources, tap **+**, pick **Remote** and paste:
+
 `https://github.com/Forsigh/waze-patches`
 
-Requires **Morphe Manager 2.11.0 or newer** — the bundle is built for Morphe patcher 2.9.0.
+You need Morphe Manager 2.11.0 or newer. The bundle is built with Morphe patcher 2.9.0.
 
-Uninstall the Play Store version of Waze first. The patched build is signed with a different key.
-For Android Auto visibility, install with Morphe Manager's **Install as Play Store** option (or
-KingInstaller as a fallback).
+Uninstall the Play Store copy of Waze first. The patched build is signed with a different key. On Android Auto, Waze sometimes refuses to show up; installing with Morphe Manager's **Install as Play Store** option handles that, and KingInstaller works too.
 
-> **Channels.** `0.30.77` is the current stable bundle - that is what everyone gets by default.
-> Pre-release builds cut from the `dev` branch appear in Morphe Manager only when *Pre-release patches*
-> is on.
+`0.30.77` is the current stable build. Anything from the `dev` branch only shows up if you turn on *Pre-release patches* in Morphe Manager.
 
-> GPLv3 · Not affiliated with Waze. Targets the Waze versions in the patch list below.
-> **28 rows are off by default** - tick only what you use; the table below marks each row's default.
+This is GPLv3 and not affiliated with Waze. 28 of the 42 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
 
-## 🎯 Which Waze build
+## Which Waze version?
 
-Three builds are listed and none hides behind a setting. **5.29.5.0 is the newest and comes first;
-5.29.0.0 and 5.28.4.900 stay for anyone still on them.** A row that only works on some builds says so
-in its name and is skipped on the others, so nothing is ever applied twice.
+Any of these: 5.29.5.0, 5.29.0.0 or 5.28.4.900. All three are in the picker, with 5.29.5.0 first because it's the newest. If a patch only works on some of them, its name says so and it gets skipped on the others.
 
-Going back from 5.29 to 5.28 needs the app's data cleared first (Android Settings > Apps > Waze >
-Storage > Clear data): Waze 5.28 reads one config value as a number where 5.29 stored text, and it
-stops on launch with `ClassCastException: String cannot be cast to Long` until that data is gone.
-After a clean install 5.28 runs fine with the patches, and the settings panel is reachable.
+If you move from 5.29 back to 5.28, clear Waze's data first (Android Settings > Apps > Waze > Storage > Clear data). Waze 5.28 reads one config value as a number where 5.29 wrote text, so it crashes on launch with `ClassCastException: String cannot be cast to Long` until the old data is gone. Once it's clean, 5.28 works fine, settings panel included.
 
-## 🩹 Patches
+## Patches
 
 <!-- PATCHES_START EXPANDED -->
 > **[v0.30.77](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;42 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;42 patches</summary>
+<summary>Waze&nbsp;&nbsp;•&nbsp;&nbsp;42 patches</summary>
 <br>
 
-**🎯 Supported versions:**
+**Supported versions:**
 
 | 5.29.5.0 | 5.29.0.0 | 5.28.4.900 |
 | :---: | :---: | :---: |
 
-| 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
+| Patch | Description | Options |
 |----------|----------------|-----------|
 | **Accept AARE as car host** | Lets AARE and other non-Google hosts show Waze's car screen. |  |
 | **Alert distances** | How early alerts sound, plus a speed-bump switch and per-alert distances. On 5.29 they can be changed inside Waze (Settings > Forsigh Patches > Alert distances); the nearest alert gets the banner, except a priority type (police by default), so early alerts do not block each other, and the banner names the other alert; new reports arrive sooner (checked every 30 s instead of 2 min). The options here are the starting values. On 5.28 the options are applied as they are; Standard changes nothing. | • Alert distance level<br>• Speed bump (ramp) warnings<br>• Police<br>• Hazards<br>• Crashes<br>• Traffic jams<br>• Speed cams - streets<br>• Speed cams - highways<br>• Speed cams - freeways<br>• Blocked lanes<br>• Gap between alerts<br>• Speed cameras - all types<br>• Enforcement zones |
@@ -96,31 +86,26 @@ After a clean install 5.28 runs fine with the patches, and the settings panel is
 
 <!-- PATCHES_END -->
 
-## 🛠️ Building locally
+## Building it
 
-- `./gradlew buildAndroid` → the bundle lands in `patches/build/libs/patches-*.mpp`
-- Patch that file with [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop) like any other bundle.
+Run `./gradlew buildAndroid` and the bundle lands in `patches/build/libs/patches-*.mpp`. Patch it with [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop) like any other bundle. You'll need JDK 21.
 
-## 📜 License
+## License
 
 [GNU General Public License v3.0](LICENSE).
 
-## 🙏 Credits
+## Credits
 
-- **Morphe YouTube Music as a Waze audio partner**: ported from [Loupric/morphe-waze-music-patch](https://github.com/Loupric/morphe-waze-music-patch) (GPLv3), extended here to force Waze's audio-extension switches, so the partner does not depend on Waze's server flags.
-- **Unlock driver moods** and the resource refresh: ported from [aaayd/waze-custom-patches](https://github.com/aaayd/waze-custom-patches) (GPLv3).
-- **Disable Play Store updates**: adapted from [MorpheApp/morphe-patches](https://github.com/MorpheApp/morphe-patches) (GPLv3).
-- **In-app settings panel, audio apps, alert distances, speed cameras, map camera icons and the Driving assistant**:
-  pull requests by [@Raitofod](https://github.com/Raitofod) ([#30](https://github.com/Forsigh/waze-patches/pull/30),
-  [#38](https://github.com/Forsigh/waze-patches/pull/38), [#39](https://github.com/Forsigh/waze-patches/pull/39),
-  [#41](https://github.com/Forsigh/waze-patches/pull/41), [#50](https://github.com/Forsigh/waze-patches/pull/50)),
-  ported onto the in-app panel in place of their Mod settings page.
-- **Speed-limit sign style**, **Report speed limit**, the phone side of **Keep Waze alive**, and the extra keys in **Remove ads**, **Enable police & enforcement alerts** and **Alert distances**: ported from [bearinmindcat/morphe-patches](https://github.com/bearinmindcat/morphe-patches) (GPLv3).
+Most of these patches started from someone else's work:
+
+- The **YouTube Music audio partner** patch comes from [Loupric/morphe-waze-music-patch](https://github.com/Loupric/morphe-waze-music-patch) (GPLv3). I extended it so it forces Waze's audio-extension switches rather than waiting on Waze's server flags.
+- **Unlock driver moods** and the resource refresh come from [aaayd/waze-custom-patches](https://github.com/aaayd/waze-custom-patches) (GPLv3).
+- **Disable Play Store updates** was adapted from [MorpheApp/morphe-patches](https://github.com/MorpheApp/morphe-patches) (GPLv3).
+- The in-app settings panel, audio apps, alert distances, speed cameras, map camera icons and the Driving assistant come from pull requests by [@Raitofod](https://github.com/Raitofod) ([#30](https://github.com/Forsigh/waze-patches/pull/30), [#38](https://github.com/Forsigh/waze-patches/pull/38), [#39](https://github.com/Forsigh/waze-patches/pull/39), [#41](https://github.com/Forsigh/waze-patches/pull/41), [#50](https://github.com/Forsigh/waze-patches/pull/50)). I moved them onto the in-app panel instead of their separate Mod settings page.
+- The speed-limit sign style, report speed limit, phone side of Keep Waze alive, and extra keys in Remove ads, police alerts and Alert distances come from [bearinmindcat/morphe-patches](https://github.com/bearinmindcat/morphe-patches) (GPLv3).
 
 More detail in [CREDITS.md](CREDITS.md).
 
 ## Support
 
-Like my work?
-
-<a href="https://buymeacoffee.com/forsigh"><img src="store/buy-me-a-coffee.png" alt="Buy me a coffee" width="200"></a>
+If these patches are useful to you, you can [buy me a coffee](https://buymeacoffee.com/forsigh). No pressure either way.
