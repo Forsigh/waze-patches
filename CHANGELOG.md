@@ -1,3 +1,10 @@
+## [0.30.78-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.1) (2026-12-16)
+
+- **Waze: five optional rows are now in the default selection but start in stock state (issue #51).** Extra map info, Hide recent destinations, Keep Waze alive, Resume drive prompt and Show FPS counter can be switched on inside Forsigh Patches without repatching; a fresh install behaves like stock Waze until you enable them.
+- **Waze: Extra map info now has separate compass and toll-price switches.** Turning one on no longer forces both.
+- **Waze: Keep Waze alive now has duration pickers inside the panel.** Phone background time and Android Auto reconnect time can each be set from 5 to 60 minutes, or left as patched.
+- **Waze: existing fixes stay in place.** Raitofod's PR #50 changes, including the GO NOW wait fix, and the 2.9.0 patcher toolchain are unchanged. Bigger alert pins and UI Themes remain build-time opt-in.
+
 ## [0.30.77](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.77) (2026-12-16)
 
 Promotes 0.30.77-dev.3 to the stable channel. Held back nothing: the Driving assistant preview, panel language switch, changelog links and Morphe patcher 2.9.0 are all in this build.
