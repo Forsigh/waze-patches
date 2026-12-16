@@ -22,11 +22,7 @@ private const val CAR_CARD = "Lio/github/forsigh/waze/extension/audioapps/radars
 @Suppress("unused")
 val radarbotPatch = bytecodePatch(
     name = "Speed cameras",
-    description = "Radarbot's fixed cameras, about a kilometre ahead, as a card on the phone and as an " +
-        "Android Auto alert: type, your speed against the limit, position precision and distance. " +
-        "Cameras Waze does not show itself get a limit-sign icon on the map, phone and car alike. " +
-        "Country databases are fetched at runtime and refreshed weekly; the switch and the units live " +
-        "in Forsigh Patches.",
+    description = "Shows fixed speed cameras from Radarbot, on the phone and Android Auto.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_WAZE_529)

@@ -243,7 +243,7 @@ val uiThemeDexPatch: Patch = bytecodePatch(
 @Suppress("unused")
 val uiThemePatch: Patch = resourcePatch(
     name = "UI Themes",
-    description = "Chrome colour themes, picked separately for light and dark mode. Stock leaves each mode untouched.",
+    description = "Changes Waze's colours, separately for light and dark mode.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_WAZE)

@@ -84,7 +84,7 @@ private val TIMEOUT_CALL = Regex("""^Lkotlinx/coroutines/[^;]+;->\w+\(J[^)]*\)Lj
 @Suppress("unused")
 val noRecentDestinationsPatch = bytecodePatch(
     name = "Hide recent destinations",
-    description = "Keeps the places you navigated to out of every recent list. Waze still stores them.",
+    description = "Hides your recent destinations. Waze still stores them.",
     default = false,
 ) {
     // The read bridge only exists in these three builds; older Waze keeps its history elsewhere and

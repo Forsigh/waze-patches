@@ -64,8 +64,7 @@ private val forsighSettingsManifestPatch = resourcePatch(
 @Suppress("unused")
 val forsighSettingsPatch = bytecodePatch(
     name = "Forsigh Waze Settings",
-    description = "Adds a Forsigh Patches entry to Waze's Settings, below Voice & sound, with switches " +
-        "for the patch behaviours that can be changed without re-patching.",
+    description = "Adds the Forsigh Patches menu to Waze's own Settings.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_WAZE)

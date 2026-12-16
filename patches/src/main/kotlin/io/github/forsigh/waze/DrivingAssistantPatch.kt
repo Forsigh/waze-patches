@@ -79,10 +79,7 @@ private val drivingAssistantManifestPatch = resourcePatch(
 @Suppress("unused")
 val drivingAssistantPatch = bytecodePatch(
     name = "Driving assistant",
-    description = "Camera distance by speed and a compact camera card, section control, speedometer " +
-        "calibration, limit profiles, overspeed margin, weather, police report details, traffic " +
-        "speed, route costs on Waze route cards, fuel stops on long trips, native multi-stop, tunnels, " +
-        "walking end of trip, music lowering per alert, statistics, convoy and ghost mode.",
+    description = "Extra driving info in one place: cameras, speed limits, weather, police and stops.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_WAZE_529)

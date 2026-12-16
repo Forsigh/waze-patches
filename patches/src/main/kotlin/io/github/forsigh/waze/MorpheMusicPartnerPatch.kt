@@ -167,7 +167,7 @@ val morpheMusicSupportPatch = resourcePatch(
 @Suppress("unused")
 val morpheMusicPartnerPatch = bytecodePatch(
     name = "YouTube Music as a Waze audio partner",
-    description = "Lets Morphe YouTube Music and stock YouTube Music play through Waze's audio player.",
+    description = "Lets Morphe and stock YouTube Music play through Waze's audio player.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_WAZE)

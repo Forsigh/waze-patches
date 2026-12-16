@@ -54,8 +54,7 @@ internal val MainActivityResumeFingerprint = Fingerprint(
 @Suppress("unused")
 val pictureInPicturePatch = bytecodePatch(
     name = "Picture-in-picture",
-    description = "Floats Waze in a 9:16 window every time you leave it. Known issues: touch does not " +
-        "work on the floating window, and the UI does not scale down.",
+    description = "Floats Waze in a small window when you leave the app. Touch doesn't work yet.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_WAZE)

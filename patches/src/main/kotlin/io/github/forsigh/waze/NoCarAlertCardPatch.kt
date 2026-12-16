@@ -35,7 +35,7 @@ import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_529
 @Suppress("unused")
 val noCarAlertCardPatch = bytecodePatch(
     name = "No duplicate car alerts",
-    description = "Keeps Waze's alerts on the map only, without the car alert card. The mod's radar card still shows.",
+    description = "Keeps alerts on the map only, without the extra car alert card.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_WAZE_529)
