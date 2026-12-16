@@ -33,6 +33,7 @@ import android.widget.TextView;
 public final class ForsighSettingsActivity extends Activity {
 
     private static final String ISSUES = "https://github.com/Forsigh/waze-patches/issues";
+    private static final String SUPPORT = "https://buymeacoffee.com/forsigh";
 
     private Brand.Palette palette;
     private boolean night;
@@ -255,15 +256,26 @@ public final class ForsighSettingsActivity extends Activity {
                         openLogs();
                     }
                 }));
-        // Very last row on purpose: a complaint should never need scrolling past a wall of switches.
-        list.addView(linkRow(Tr.t("Report an issue"), ISSUES, new Runnable() {
-            @Override
-            public void run() {
-                reportIssue();
-            }
-        }));
-        // Very last row on purpose: the panel's own language switch closes the menu.
+        // A complaint should never need scrolling past a wall of switches.
+        list.addView(linkRow(Tr.t("Report an issue"),
+                Tr.t("Browse existing issues before opening a new one."),
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        openUrl(ISSUES);
+                    }
+                }));
+        // The panel's own language switch lives at the foot of the menu.
         list.addView(languageRow());
+        // Quiet, optional support link at the very bottom; never shown anywhere else.
+        list.addView(linkRow(Tr.t("Support Forsigh Patches"),
+                Tr.t("Optional — buy me a coffee if these patches help you."),
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        openUrl(SUPPORT);
+                    }
+                }));
 
         scroll.addView(list);
         page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -684,10 +696,10 @@ public final class ForsighSettingsActivity extends Activity {
         }, "forsigh-log").start();
     }
 
-    /** The issue tracker, opened in whatever browser the phone has. */
-    private void reportIssue() {
+    /** Opens [url] in whatever browser the phone has. */
+    private void openUrl(String url) {
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(ISSUES));
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
         } catch (Throwable ignored) {

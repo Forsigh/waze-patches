@@ -1,3 +1,9 @@
+## [0.30.78-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.2) (2026-12-16)
+
+- **Waze: Support Forsigh Patches row at the bottom of the Forsigh Patches menu.** It sits under the Language row and opens the same Buy Me a Coffee page linked from the README; optional, no nagging. All 25 panel languages included.
+- **Waze: Report an issue now opens the GitHub issues list.** The existing issues are there to read first; the row says so before you open a new one.
+- Carries every 0.30.78-dev.1 issue #51 change (five default-selected rows that start in stock state).
+
 ## [0.30.78-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.1) (2026-12-16)
 
 - **Waze: five optional rows are now in the default selection but start in stock state (issue #51).** Extra map info, Hide recent destinations, Keep Waze alive, Resume drive prompt and Show FPS counter can be switched on inside Forsigh Patches without repatching; a fresh install behaves like stock Waze until you enable them.
