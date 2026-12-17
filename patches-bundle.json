@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-16T21:44:39",
-  "description": "Pre-release 0.30.78-dev.3: Driving assistant's camera distance is labelled Camera card distance (all 24 assistant languages), so it is clear it only controls the assistant card and not Waze's own alert distances. Carries dev.2 Support row and dev.1 issue #51 switches. PR #53 takeover not included.",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.78-dev.3/patches-0.30.78-dev.3.mpp",
+  "created_at": "2026-12-17T14:43:17",
+  "description": "Pre-release 0.30.78-dev.4: Forsigh Patches menu, Driving assistant and Stops translated into 10 more European languages (Bulgarian, Czech, Danish, Greek, Croatian, Lithuanian, Norwegian Bokmål, Romanian, Slovak, Slovenian); 35 languages in the picker. Carries dev.3 Camera card distance label and dev.2 Support row.",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.78-dev.4/patches-0.30.78-dev.4.mpp",
   "signature_download_url": "",
-  "version": "0.30.78-dev.3",
-  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.3"
+  "version": "0.30.78-dev.4",
+  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.4"
 }
