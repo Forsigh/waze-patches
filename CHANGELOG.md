@@ -1,3 +1,9 @@
+## [0.30.78-dev.6](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.6) (2026-12-17)
+
+- **Waze: Stop signs on the map.** New opt-in row shows OpenStreetMap stop signs at junctions on the map. Turn it on in Forsigh Patches > Alerts. No pack is bundled: import a SQLite pack or use Fetch stop signs for a city or country. Data © OpenStreetMap contributors (ODbL). Waze 5.29.5.0 and 5.29.0.0.
+- **Stop signs database import:** under the Stop signs row, the database row opens Android's file picker and accepts an offline SQLite file with a `stop_signs` table (`lat_e6`, `lon_e6`). Any country works; the panel shows the imported region. A bad file leaves the current pack untouched.
+- **Fetch stop signs for a city or country:** the new panel row asks for a place name, downloads its OpenStreetMap stop signs over the internet, builds the same SQLite pack and keeps it offline. Typing a country or city name is enough; manual import still works without network.
+
 ## [0.30.78-dev.5](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.5) (2026-12-17)
 
 - **Waze: RadarBot's speed camera card stops inventing speed when you are stopped.** A zero speed from GPS is now believed instead of being replaced by position jitter; that was the phantom ~14 km/h on a stationary car (issue #56).

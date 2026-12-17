@@ -1,6 +1,7 @@
 package io.github.forsigh.waze.extension.audioapps.radars;
 
 import android.app.Activity;
+import android.app.Application;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -78,6 +79,12 @@ public final class MapIcons {
 
     /** Tag prefix of our markers; the map hands the tag back on a tap. */
     private static final String PREFIX = "radarmod|";
+    /** Tag prefix of OpenStreetMap stop-sign markers. */
+    private static final String STOP_PREFIX = "stopsign|";
+    /** Stop signs are junction-sized: hide them when zoomed out past this map diagonal. */
+    private static final double MAX_STOP_DIAG_M = 4_000;
+    /** Room kept for stop signs even when camera icons fill the icon cap. */
+    private static final int STOP_CAP = 60;
 
     private static final Object LOCK = new Object();
     private static volatile Handler mainHandler;
@@ -94,6 +101,9 @@ public final class MapIcons {
     private static volatile boolean broken;
     private static boolean refsReady;
     private static boolean started;
+    /** Panel/stop-sign foreground tracking that does not depend on the Speed cameras feed. */
+    private static volatile Activity foregroundActivity;
+    private static volatile boolean lifecycleHooked;
     /** Set when what the icons show changed (learning, switch): the refresher sends them again. */
     private static volatile boolean dirty = true;
 
@@ -161,6 +171,7 @@ public final class MapIcons {
         if (broken || request == null) return request;
         try {
             ensureRefs();
+            start();
             // this map's icons as built last: building is the refresher's job, off Waze's thread
             List<Object> markers = null;
             if (showing()) {
@@ -281,6 +292,7 @@ public final class MapIcons {
             if (started) return;
             started = true;
         }
+        trackForeground();
         Thread thread = new Thread(() -> {
             while (!broken) {
                 try {
@@ -297,6 +309,68 @@ public final class MapIcons {
         }, "RadarmodMap");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    private static boolean ownActivity(Activity activity) {
+        return activity != null && activity.getClass().getName().startsWith("io.github.forsigh.");
+    }
+
+    /** Tracks the resumed Waze activity without requiring Radars.start() (Speed cameras may be off). */
+    private static void trackForeground() {
+        if (lifecycleHooked) return;
+        synchronized (LOCK) {
+            if (lifecycleHooked) return;
+            lifecycleHooked = true;
+        }
+        main().post(() -> {
+            try {
+                Context context = Contexts.app();
+                if (!(context instanceof Application)) {
+                    lifecycleHooked = false;
+                    return;
+                }
+                Application app = (Application) context;
+                Activity up = Radars.foreground();
+                if (up != null && !ownActivity(up)) foregroundActivity = up;
+                app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                    @Override
+                    public void onActivityResumed(Activity activity) {
+                        foregroundActivity = ownActivity(activity) ? null : activity;
+                        dirty = true;
+                    }
+
+                    @Override
+                    public void onActivityPaused(Activity activity) {
+                        if (foregroundActivity == activity) foregroundActivity = null;
+                    }
+
+                    @Override
+                    public void onActivityCreated(Activity activity, android.os.Bundle bundle) {
+                    }
+
+                    @Override
+                    public void onActivityStarted(Activity activity) {
+                    }
+
+                    @Override
+                    public void onActivityStopped(Activity activity) {
+                        if (foregroundActivity == activity) foregroundActivity = null;
+                    }
+
+                    @Override
+                    public void onActivitySaveInstanceState(Activity activity, android.os.Bundle bundle) {
+                    }
+
+                    @Override
+                    public void onActivityDestroyed(Activity activity) {
+                        if (foregroundActivity == activity) foregroundActivity = null;
+                    }
+                });
+            } catch (Throwable t) {
+                lifecycleHooked = false;
+                Log.w(TAG, "map icons: foreground tracking failed", t);
+            }
+        });
     }
 
     private static double sentLat = Double.NaN, sentLon = Double.NaN;
@@ -409,8 +483,10 @@ public final class MapIcons {
     private static boolean showing() {
         Context context = Contexts.app();
         boolean extras = hasExtras();
+        boolean foreground = foregroundActivity != null || Radars.hasForeground() || CarCard.active();
         camsShown = context != null && Radars.enabled(context) && Radars.mapIcons(context);
-        if (!camsShown) return extras && (Radars.hasForeground() || CarCard.active());
+        signsShown = context != null && StopSigns.enabled(context) && foreground;
+        if (!camsShown) return (extras || signsShown) && foreground;
         boolean hasArea;
         synchronized (areas) {
             hasArea = !areas.isEmpty();
@@ -427,10 +503,11 @@ public final class MapIcons {
             }
             if (stale) {
                 camsShown = false;
+                signsShown = false;
                 if (!extras) return false;
             }
         }
-        return Radars.hasForeground() || CarCard.active();
+        return foreground;
     }
 
     private static double movedM(double la1, double lo1, double la2, double lo2) {
@@ -556,15 +633,22 @@ public final class MapIcons {
     private static List<Object> markers(double[] box, double[] area) throws Exception {
         List<Object> out = new ArrayList<>();
         addExtras(out, box);
+        int camCap = signsShown ? Math.max(0, CAP - STOP_CAP) : CAP;
         if (camsShown && box[4] <= MAX_DIAG_M) {
             java.util.HashSet<Long> taken = new java.util.HashSet<>();
             double cell = box[4] / SPACING_DIV;
             for (int[] cam : Radars.inBox(box[0], box[1], box[2], box[3],
                     (area[0] + area[2]) / 2, (area[1] + area[3]) / 2, CAP * 4)) {
-                if (out.size() >= CAP) break;
+                if (out.size() >= camCap) break;
                 if (!Radars.forCars(cam) || !WazeCameras.missingInWaze(cam)) continue;
                 if (!taken.add(spotOf(cam[0] / 1e6, cam[1] / 1e6, cell))) continue;
                 out.add(marker(cam, PREFIX + cam[0] + "," + cam[1]));
+            }
+        }
+        if (signsShown && box[4] <= MAX_STOP_DIAG_M) {
+            for (int[] sign : StopSigns.inBox(box[0], box[1], box[2], box[3], STOP_CAP)) {
+                if (out.size() >= CAP) break;
+                out.add(stopMarker(sign, STOP_PREFIX + sign[0] + "," + sign[1]));
             }
         }
         if (Log.isLoggable(TAG, Log.VERBOSE)) {
@@ -632,7 +716,8 @@ public final class MapIcons {
         try {
             Object click = mCbE.invoke(marker);
             Object tag = click == null ? null : mAcC.invoke(click);
-            return tag instanceof String && ((String) tag).startsWith(PREFIX);
+            return tag instanceof String && (((String) tag).startsWith(PREFIX)
+                    || ((String) tag).startsWith(STOP_PREFIX));
         } catch (Throwable t) {
             return false;
         }
@@ -665,12 +750,93 @@ public final class MapIcons {
         return kCb.newInstance(spec, kAc.newInstance(tag, clickProxy));
     }
 
+    /** One OpenStreetMap stop-sign marker: red octagon, no camera popup. */
+    private static Object stopMarker(int[] node, String tag) throws Exception {
+        Object position = kHb.newInstance(node[0], node[1]);
+        Object image = kAm.newInstance(stopImage());
+        Object align = afValues[4]; // CENTER
+        Object priority = akValues[0]; // ALERTS
+        Object zoom = kEn.newInstance(0f, 1f);
+        Object rotation = kAj.newInstance(apValues[0], 0f); // RELATIVE_TO_SCREEN
+        Object spec = kAs.newInstance(position, image, align, priority, zoom, 1.0f, null, null, null, rotation);
+        return kCb.newInstance(spec, kAc.newInstance(tag, clickProxy));
+    }
+
+    /** The image creator for a stop-sign marker. */
+    private static Object stopImage() {
+        return Proxy.newProxyInstance(cGl.getClassLoader(), new Class<?>[] {cGl}, (proxy, method, args) -> {
+            String name = method.getName();
+            if ("hashCode".equals(name)) return System.identityHashCode(proxy);
+            if ("equals".equals(name)) return args != null && args.length == 1 && proxy == args[0];
+            if ("toString".equals(name)) return "radarmod-stopsign";
+            if (!"invoke".equals(name) || args == null || args.length != 1 || !(args[0] instanceof Context)) {
+                return null;
+            }
+            Context context = (Context) args[0];
+            float density = context.getResources().getDisplayMetrics().density;
+            int key = Math.round(density * 100);
+            synchronized (STOP_BITMAPS) {
+                Bitmap cached = STOP_BITMAPS.get(key);
+                if (cached != null && !cached.isRecycled()) return cached;
+            }
+            Bitmap b;
+            try {
+                b = drawStopSign(context);
+            } catch (Throwable t) {
+                Log.w(TAG, "map icons: stop sign draw failed", t);
+                b = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
+                b.eraseColor(Color.rgb(0xD3, 0x2F, 0x2F));
+            }
+            synchronized (STOP_BITMAPS) {
+                STOP_BITMAPS.put(key, b);
+            }
+            return b;
+        });
+    }
+
+    private static final HashMap<Integer, Bitmap> STOP_BITMAPS = new HashMap<>();
+
+    /** Red octagon with a white border and STOP, sized like the camera badges. */
+    private static Bitmap drawStopSign(Context context) {
+        float dp = context.getResources().getDisplayMetrics().density;
+        int size = Math.round(BADGE_DP * dp * pinScale());
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float cx = size / 2f, cy = size / 2f, radius = size * 0.47f;
+        p.setColor(Color.WHITE);
+        c.drawPath(octagon(cx, cy, radius), p);
+        p.setColor(Color.rgb(0xC6, 0x28, 0x28));
+        c.drawPath(octagon(cx, cy, radius * 0.86f), p);
+        p.setColor(Color.WHITE);
+        p.setTypeface(Typeface.DEFAULT_BOLD);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(size * 0.27f);
+        Paint.FontMetrics fm = p.getFontMetrics();
+        c.drawText("STOP", cx, cy - (fm.ascent + fm.descent) / 2f, p);
+        return b;
+    }
+
+    private static android.graphics.Path octagon(float cx, float cy, float r) {
+        android.graphics.Path path = new android.graphics.Path();
+        for (int i = 0; i < 8; i++) {
+            double a = Math.toRadians(22.5 + 45.0 * i);
+            float x = cx + (float) (Math.cos(a) * r), y = cy + (float) (Math.sin(a) * r);
+            if (i == 0) path.moveTo(x, y);
+            else path.lineTo(x, y);
+        }
+        path.close();
+        return path;
+    }
+
     private static final HashMap<Integer, Bitmap> BADGES = new HashMap<>();
 
     // region labels
 
     /** True when the camera icons themselves are wanted (the last {@link #showing} check). */
     private static volatile boolean camsShown;
+    /** True when the OpenStreetMap stop signs are wanted (the last {@link #showing} check). */
+    private static volatile boolean signsShown;
     /** Labels of the driving assistant by group (traffic speed, convoy): {latE6, lonE6, color, text}. */
     private static final HashMap<String, List<Object[]>> EXTRAS = new HashMap<>();
     private static final HashMap<String, Bitmap> PILLS = new HashMap<>();
@@ -985,6 +1151,7 @@ public final class MapIcons {
     /** The box shown when an icon is tapped: camera type, limit and reliability, source. */
     private static void popup(String tag) {
         try {
+            if (tag.startsWith(STOP_PREFIX)) return; // stop signs are map labels, not cameras
             // the tag holds the camera's position: find it there (the icons may have been rebuilt since)
             if (tag.startsWith(PREFIX + "t|")) {
                 LabelTap l = labelTap;

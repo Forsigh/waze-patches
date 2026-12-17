@@ -14,9 +14,9 @@ You need Morphe Manager 2.11.0 or newer. The bundle is built with Morphe patcher
 
 Uninstall the Play Store copy of Waze first. The patched build is signed with a different key. On Android Auto, Waze sometimes refuses to show up; installing with Morphe Manager's **Install as Play Store** option handles that, and KingInstaller works too.
 
-`0.30.77` is the current stable build. `0.30.78-dev.5` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager.
+`0.30.77` is the current stable build. `0.30.78-dev.6` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager.
 
-This is GPLv3 and not affiliated with Waze. 23 of the 42 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
+This is GPLv3 and not affiliated with Waze. 24 of the 43 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
 
 ## 🎯 Which Waze build
 
@@ -27,9 +27,9 @@ If you move from 5.29 back to 5.28, clear Waze's data first (Android Settings > 
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.78-dev.5](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.5)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;42 patches total
+> **[v0.30.78-dev.6](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.6)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;43 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;42 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;43 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -76,6 +76,7 @@ If you move from 5.29 back to 5.28, clear Waze's data first (Android Settings > 
 | **Speed cameras** | Shows fixed speed cameras from Radarbot, on the phone and Android Auto. |  |
 | **Speed limits** | Keeps the limit sign on screen, warns when the limit drops and lets you report it. | • Sign always shown<br>• Limit-drop warnings<br>• Report the speed limit<br>• Sign style |
 | **Speedometer & limit sign** | Changes the size of the speedometer and limit sign, and keeps them visible. | • Always show speedometer<br>• Speedometer size<br>• Speed limit sign size |
+| **Stop signs on the map** | Shows OpenStreetMap stop signs on the map, offline. |  |
 | **Theme** | Picks the map theme for day and night. | • Day theme<br>• Night theme |
 | **Traffic meter** | Shows the traffic meter on the car screen. |  |
 | **UI Themes** | Changes Waze's colours, separately for light and dark mode. | • Light theme<br>• Dark theme |

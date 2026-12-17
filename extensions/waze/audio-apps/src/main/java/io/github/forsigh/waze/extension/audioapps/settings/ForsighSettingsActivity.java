@@ -188,6 +188,32 @@ public final class ForsighSettingsActivity extends Activity {
                     "radars_map_icons", true, false));
             list.addView(unitsRow());
         }
+        if (presentIds().contains("stop-signs")) {
+            if (!alertsSection) {
+                list.addView(section(Tr.t("Alerts")));
+                alertsSection = true;
+            }
+            list.addView(switchRow(Tr.t("Stop signs on the map"),
+                    Tr.t("OpenStreetMap stop signs from an offline pack, shown at junctions on the map."),
+                    "stop_signs_on", false, false));
+            list.addView(linkRow(Tr.t("Stop signs database"),
+                    io.github.forsigh.waze.extension.audioapps.radars.StopSigns.packLabel(this)
+                            + ". Tap to import an offline SQLite pack (stop_signs: lat_e6, lon_e6).",
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            openStopSignsImport();
+                        }
+                    }));
+            list.addView(linkRow(Tr.t("Fetch stop signs for a city or country"),
+                    Tr.t("Downloads OpenStreetMap stop signs over the internet, then keeps them offline."),
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            showStopSignsFetchDialog();
+                        }
+                    }));
+        }
         if (hasCarAlertCard) {
             if (!alertsSection) {
                 list.addView(section(Tr.t("Alerts")));
@@ -1016,6 +1042,12 @@ public final class ForsighSettingsActivity extends Activity {
                     } catch (Throwable ignored) {
                     }
                 }
+                if ("stop_signs_on".equals(key)) {
+                    try {
+                        io.github.forsigh.waze.extension.audioapps.radars.StopSigns.onToggle();
+                    } catch (Throwable ignored) {
+                    }
+                }
                 if (restartBound) {
                     ForsighSettings.markPending(ForsighSettingsActivity.this, key);
                     refreshBar();
@@ -1342,6 +1374,63 @@ public final class ForsighSettingsActivity extends Activity {
         System.exit(0);
     }
 
+    private void openStopSignsImport() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        try {
+            startActivityForResult(intent, 45);
+        } catch (Throwable t) {
+            android.widget.Toast.makeText(this, "No file picker available",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showStopSignsFetchDialog() {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setSingleLine(true);
+        input.setHint(Tr.t("e.g. Netherlands or Berlin"));
+        android.widget.FrameLayout wrap = new android.widget.FrameLayout(this);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        wrap.setPadding(pad, pad / 2, pad, 0);
+        wrap.addView(input);
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(Tr.t("Fetch stop signs"))
+                .setMessage(Tr.t("Enter a city or country name. Uses OpenStreetMap Overpass once; the pack stays offline."))
+                .setView(wrap)
+                .setPositiveButton(Tr.t("Fetch"), new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        final String region = input.getText().toString().trim();
+                        if (region.length() < 2) {
+                            android.widget.Toast.makeText(ForsighSettingsActivity.this,
+                                    "Enter a city or country name", android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        android.widget.Toast.makeText(ForsighSettingsActivity.this,
+                                "Fetching stop signs for " + region + "...", android.widget.Toast.LENGTH_SHORT).show();
+                        io.github.forsigh.waze.extension.audioapps.radars.StopSigns.fetchArea(
+                                ForsighSettingsActivity.this, region,
+                                new io.github.forsigh.waze.extension.audioapps.radars.StopSigns.FetchDone() {
+                                    @Override
+                                    public void done(final boolean ok, final int count, final String message) {
+                                        runOnUiThread(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                if (isFinishing()) return;
+                                                android.widget.Toast.makeText(ForsighSettingsActivity.this,
+                                                        message, android.widget.Toast.LENGTH_LONG).show();
+                                                if (ok) recreate();
+                                            }
+                                        });
+                                    }
+                                });
+                    }
+                })
+                .setNegativeButton(Tr.t("Cancel"), null)
+                .show();
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -1352,6 +1441,23 @@ public final class ForsighSettingsActivity extends Activity {
         if (requestCode == 42 && resultCode == RESULT_OK) {
             // The picker wrote the preference and parked the change; redraw so the row shows it.
             recreate();
+        }
+        if (requestCode == 45 && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            boolean ok = false;
+            try {
+                java.io.InputStream in = getContentResolver().openInputStream(data.getData());
+                if (in != null) {
+                    ok = io.github.forsigh.waze.extension.audioapps.radars.StopSigns
+                            .importDatabase(this, in);
+                    in.close();
+                }
+            } catch (Throwable t) {
+                ok = false;
+            }
+            android.widget.Toast.makeText(this,
+                    ok ? "Stop signs database imported" : "Not a stop signs database",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            if (ok) recreate();
         }
     }
 
