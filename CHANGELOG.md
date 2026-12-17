@@ -1,3 +1,7 @@
+## [0.30.78-dev.4](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.4) (2026-12-17)
+
+- **Waze: Forsigh Patches menu now speaks 10 more European languages.** Bulgarian, Czech, Danish, Greek, Croatian, Lithuanian, Norwegian Bokmål, Romanian, Slovak and Slovenian are in the language picker, bringing the panel to 35 languages. Hungarian was already there as Magyar. Every panel string is translated, including the newer rows; Driving assistant and Stops are translated too.
+
 ## [0.30.78-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.3) (2026-12-16)
 
 - **Waze: Driving assistant's camera distance is now labelled Camera card distance.** The setting previously called Alert distance only controls the assistant's camera card; Waze's own alert distances stay in the Alert distances sheet. All 24 Driving assistant translations updated; PR #53's automatic takeover is not included.
