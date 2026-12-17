@@ -1,3 +1,7 @@
+## [0.30.78-dev.5](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.5) (2026-12-17)
+
+- **Waze: RadarBot's speed camera card stops inventing speed when you are stopped.** A zero speed from GPS is now believed instead of being replaced by position jitter; that was the phantom ~14 km/h on a stationary car (issue #56).
+
 ## [0.30.78-dev.4](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.4) (2026-12-17)
 
 - **Waze: Forsigh Patches menu now speaks 10 more European languages.** Bulgarian, Czech, Danish, Greek, Croatian, Lithuanian, Norwegian Bokmål, Romanian, Slovak and Slovenian are in the language picker, bringing the panel to 35 languages. Hungarian was already there as Magyar. Every panel string is translated, including the newer rows; Driving assistant and Stops are translated too.
