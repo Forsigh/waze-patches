@@ -1,6 +1,6 @@
 ## [0.30.79-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79-dev.1) (2026-12-18)
 
-- **Waze: 5.30.0.0 support.** The bundle now patches Waze 5.30.0.0 and 5.29.5.0. Waze 5.29.0.0 and 5.28.4.900 are dropped. All 42 rows apply cleanly on both.
+- **Waze: 5.30.0.0 support (experimental).** The bundle now patches Waze 5.30.0.0 and 5.29.5.0. 5.30.0.0 is marked experimental in Morphe Manager; 5.29.5.0 stays stable. Waze 5.29.0.0 and 5.28.4.900 are dropped. All 42 rows apply cleanly on both.
 - **Stop signs on the map:** still opt-in under Forsigh Patches > Alerts, with no bundled pack. Fetching a city or country and importing an offline SQLite pack both work on 5.30.
 - **Driving assistant:** ported to 5.30, including the fuel search hook and the map and car screens.
 - **Car alerts as notifications:** removed, since it only worked on 5.28.4.900.

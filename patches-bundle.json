@@ -1,6 +1,6 @@
 {
-  "created_at": "2026-12-18T15:38:15",
-  "description": "Pre-release 0.30.79-dev.1: adds Waze 5.30.0.0 support next to 5.29.5.0. Drops 5.29.0.0 and 5.28.4.900. Stop signs on the map is opt-in and no pack is bundled.",
+  "created_at": "2026-12-18T16:37:55",
+  "description": "Pre-release 0.30.79-dev.1: adds Waze 5.30.0.0 as experimental support next to stable 5.29.5.0. Drops 5.29.0.0 and 5.28.4.900. Stop signs on the map is opt-in and no pack is bundled.",
   "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.79-dev.1/patches-0.30.79-dev.1.mpp",
   "signature_download_url": "",
   "version": "0.30.79-dev.1",
