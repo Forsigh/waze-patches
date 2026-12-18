@@ -64,6 +64,16 @@ private val RecentsReadV4Fingerprint = Fingerprint(
     returnType = "Ljava/lang/Object;",
 )
 
+/**
+ * 5.30.0.0: the read moved to the location module's generated dispatcher `com.waze.location.a.e`.
+ * Same single JNI call and single-receiver invoke; picked by content like the older shapes.
+ */
+private val RecentsReadV5Fingerprint = Fingerprint(
+    definingClass = "Lcom/waze/location/a/e;",
+    name = "invoke",
+    returnType = "Ljava/lang/Object;",
+)
+
 private const val FETCH_CALL = "Lcom/waze/places/PlacesNativeManager;->fetchRecentsNTV()[B"
 
 /**
@@ -101,8 +111,8 @@ val noRecentDestinationsPatch = bytecodePatch(
         // class still exists without this call, so a bind-order pick would stop at a dead namesake.
         var bound: MutableMethod? = null
         for (candidate in listOf(
-            RecentsReadV4Fingerprint, RecentsReadFingerprint, RecentsReadV2Fingerprint,
-            RecentsReadV3Fingerprint,
+            RecentsReadV5Fingerprint, RecentsReadV4Fingerprint, RecentsReadFingerprint,
+            RecentsReadV2Fingerprint, RecentsReadV3Fingerprint,
         )) {
             val methodNow = try {
                 candidate.method

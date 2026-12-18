@@ -40,6 +40,14 @@ public final class StopSigns {
     private static final String CUSTOM_PREFIX = "custom:";
     private static final int QUERY_FACTOR = 4;
 
+    /** Keep packs outside Waze's files dir, which Waze cleans during startup on 5.30. */
+    private static File packFile(Context context, String name) {
+        File dir = context.getNoBackupFilesDir();
+        if (dir == null) dir = context.getFilesDir();
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, name);
+    }
+
     private static final Object LOCK = new Object();
     private static SQLiteDatabase database;
     private static boolean failed;
@@ -65,7 +73,7 @@ public final class StopSigns {
     /** True when a user-imported or fetched pack is active. */
     public static boolean hasCustom(Context context) {
         return context != null
-                && new File(context.getFilesDir(), FILE_NAME).isFile()
+                && packFile(context, FILE_NAME).isFile()
                 && ForsighSettings.text(context, PREFS_VERSION, "").startsWith(CUSTOM_PREFIX);
     }
 
@@ -84,7 +92,7 @@ public final class StopSigns {
      */
     public static boolean importDatabase(Context context, java.io.InputStream in) {
         if (context == null || in == null) return false;
-        File temp = new File(context.getFilesDir(), FILE_NAME + ".import");
+        File temp = packFile(context, FILE_NAME + ".import");
         SQLiteDatabase check = null;
         Cursor cursor = null;
         try {
@@ -97,6 +105,7 @@ public final class StopSigns {
             } finally {
                 out.close();
             }
+            Log.i(TAG, "stop signs: import copied " + temp.length() + " bytes");
             check = SQLiteDatabase.openDatabase(temp.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
             String quick = null;
             cursor = check.rawQuery("PRAGMA quick_check", null);
@@ -172,7 +181,7 @@ public final class StopSigns {
                 }
                 database = null;
             }
-            File target = new File(context.getFilesDir(), FILE_NAME);
+            File target = packFile(context, FILE_NAME);
             if (target.exists() && !target.delete()) return false;
             if (!temp.renameTo(target)) return false;
             failed = false;
@@ -203,7 +212,7 @@ public final class StopSigns {
                 boolean ok = false;
                 int count = 0;
                 String message = "";
-                File temp = new File(app.getFilesDir(), FILE_NAME + ".fetch");
+                File temp = packFile(app, FILE_NAME + ".fetch");
                 SQLiteDatabase db = null;
                 try {
                     String region = rawRegion == null ? "" : rawRegion.trim();
@@ -398,7 +407,7 @@ public final class StopSigns {
         synchronized (LOCK) {
             if (database != null && database.isOpen()) return database;
             if (failed && System.currentTimeMillis() - lastFailMs < 30_000L) return null;
-            File target = new File(context.getFilesDir(), FILE_NAME);
+            File target = packFile(context, FILE_NAME);
             try {
                 String installed = ForsighSettings.text(context, PREFS_VERSION, "");
                 boolean custom = installed.startsWith(CUSTOM_PREFIX);

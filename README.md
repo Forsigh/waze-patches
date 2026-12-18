@@ -14,28 +14,26 @@ You need Morphe Manager 2.11.0 or newer. The bundle is built with Morphe patcher
 
 Uninstall the Play Store copy of Waze first. The patched build is signed with a different key. On Android Auto, Waze sometimes refuses to show up; installing with Morphe Manager's **Install as Play Store** option handles that, and KingInstaller works too.
 
-`0.30.77` is the current stable build. `0.30.78-dev.6` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager.
+`0.30.77` is the current stable build. `0.30.79-dev.1` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager.
 
-This is GPLv3 and not affiliated with Waze. 24 of the 43 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
+This is GPLv3 and not affiliated with Waze. 23 of the 42 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
 
 ## 🎯 Which Waze build
 
-Any of these: 5.29.5.0, 5.29.0.0 or 5.28.4.900. All three are in the picker, with 5.29.5.0 first because it's the newest. If a patch only works on some of them, its name says so and it gets skipped on the others.
-
-If you move from 5.29 back to 5.28, clear Waze's data first (Android Settings > Apps > Waze > Storage > Clear data). Waze 5.28 reads one config value as a number where 5.29 wrote text, so it crashes on launch with `ClassCastException: String cannot be cast to Long` until the old data is gone. Once it's clean, 5.28 works fine, settings panel included.
+Any of these: 5.30.0.0 or 5.29.5.0. Both are in the picker, with 5.30.0.0 first because it's the newest. If a patch only works on one of them, its name says so and it gets skipped on the other.
 
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.78-dev.6](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.78-dev.6)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;43 patches total
+> **[v0.30.79-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79-dev.1)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;42 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;43 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;42 patches</summary>
 <br>
 
 **🎯 Supported versions:**
 
-| 5.29.5.0 | 5.29.0.0 | 5.28.4.900 |
-| :---: | :---: | :---: |
+| 5.30.0.0 | 5.29.5.0 |
+| :---: | :---: |
 
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|
@@ -47,7 +45,6 @@ If you move from 5.29 back to 5.28, clear Waze's data first (Android Settings > 
 | **Bigger alert pins** | Makes alert pins bigger on the phone, car and map. | • Pin size |
 | **Brief voice guidance** | Shorter spoken directions. |  |
 | **Cameras & hazards** | Shows every camera and road hazard, with switches for the extra kinds. | • Average-speed zones<br>• Camera chime below the limit<br>• The other camera types<br>• Crosswalk hazards |
-| **Car alerts as notifications** | Shows car alerts as notifications. |  |
 | **Car map zoom** | Zooms the map on the car screen. | • Car map zoom |
 | **Car trip screen text** | Adds arrival time and time left to the car trip bar. |  |
 | **Change Waze icon** | Swap the Waze icon for the Reaper, a recoloured ghost or your own picture. | • Icon<br>• Ghost background<br>• Custom image |

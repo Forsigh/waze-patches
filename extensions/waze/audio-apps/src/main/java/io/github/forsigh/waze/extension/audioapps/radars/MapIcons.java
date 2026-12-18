@@ -113,6 +113,8 @@ public final class MapIcons {
     // Reflection, filled once by ensureRefs().
     private static Class<?> cBe, cCb, cAc, cGl;
     private static Constructor<?> kBe, kCb, kAs, kHb, kAj, kEn, kAc, kAm, kBv, kDi, kEl, kLine;
+    private static boolean modernMarker;
+    private static Method mCbTag;
     /** Waze's polyline style for our lines (com.waze.map.b.em ordinal). */
     private static final int LINE_STYLE = 0; // PreviewPrimary
     private static Object lineStyle;
@@ -739,6 +741,10 @@ public final class MapIcons {
      * every zoom level, unit scale, upright on screen. The image is a "custom bitmap" whose creator
      * draws the limit sign; the click callback carries the tag.
      */
+    private static Object newMarker(Object spec, String tag) throws Exception {
+        return kCb.newInstance(spec, kAc.newInstance(tag, clickProxy));
+    }
+
     private static Object marker(int[] cam, String tag) throws Exception {
         Object position = kHb.newInstance(cam[0], cam[1]);
         Object image = kAm.newInstance(badge(cam[2]));
@@ -747,7 +753,7 @@ public final class MapIcons {
         Object zoom = kEn.newInstance(0f, 1f);
         Object rotation = kAj.newInstance(apValues[0], 0f); // RELATIVE_TO_SCREEN
         Object spec = kAs.newInstance(position, image, align, priority, zoom, 1.0f, null, null, null, rotation);
-        return kCb.newInstance(spec, kAc.newInstance(tag, clickProxy));
+        return newMarker(spec, tag);
     }
 
     /** One OpenStreetMap stop-sign marker: red octagon, no camera popup. */
@@ -759,7 +765,7 @@ public final class MapIcons {
         Object zoom = kEn.newInstance(0f, 1f);
         Object rotation = kAj.newInstance(apValues[0], 0f); // RELATIVE_TO_SCREEN
         Object spec = kAs.newInstance(position, image, align, priority, zoom, 1.0f, null, null, null, rotation);
-        return kCb.newInstance(spec, kAc.newInstance(tag, clickProxy));
+        return newMarker(spec, tag);
     }
 
     /** The image creator for a stop-sign marker. */
@@ -988,7 +994,7 @@ public final class MapIcons {
             String markerTag = label.length > 4 && label[4] instanceof String
                     ? PREFIX + "t|" + label[4]
                     : PREFIX + "x" + la + "," + lo + "," + label[3].hashCode();
-            out.add(kCb.newInstance(spec, kAc.newInstance(markerTag, clickProxy)));
+            out.add(newMarker(spec, markerTag));
         }
     }
 
@@ -1221,8 +1227,6 @@ public final class MapIcons {
         synchronized (LOCK) {
             if (refsReady) return;
             cBe = Class.forName("com.waze.map.b.be");
-            cCb = Class.forName("com.waze.coroutines.b");
-            cAc = Class.forName("com.waze.google_assistant.ac");
             cGl = Class.forName("g.h.a.l");
             Class<?> cAs = Class.forName("com.waze.map.as");
             Class<?> cHb = Class.forName("com.waze.shared_infra.h.b");
@@ -1234,25 +1238,55 @@ public final class MapIcons {
             Class<?> cBv = Class.forName("com.waze.map.b.bv");
             Class<?> cDi = Class.forName("com.waze.map.b.di");
             Class<?> cBd = Class.forName("com.waze.map.b.bd");
+            modernMarker = false;
+            try {
+                Class<?> cMarker = Class.forName("com.waze.map.e.a");
+                kCb = cMarker.getConstructor(cAs, cMarker);
+                cCb = cMarker;
+                cAc = cMarker;
+                kAc = cMarker.getConstructor(String.class, cGl);
+                mCbE = cMarker.getMethod("h"); // marker -> click holder
+                mAcC = cMarker.getMethod("f"); // click holder -> tag
+                modernMarker = true;
+            } catch (Throwable ignored) {
+                cCb = Class.forName("com.waze.coroutines.b");
+                cAc = Class.forName("com.waze.google_assistant.ac");
+                kCb = cCb.getConstructor(cAs, cAc);
+            }
             kBe = cBe.getConstructor(List.class, List.class, List.class, List.class, List.class, cBv, cDi, cBd);
-            kCb = cCb.getConstructor(cAs, cAc);
-            kAs = cAs.getConstructor(cHb, Class.forName("com.waze.main_screen.r.a.b"), cAf, cAk, cEn, float.class,
+            Class<?> screenCb = null;
+            try {
+                screenCb = Class.forName("com.waze.main_screen.l.b.b");
+            } catch (Throwable ignored) {
+            }
+            if (screenCb == null) screenCb = Class.forName("com.waze.main_screen.r.a.b");
+            kAs = cAs.getConstructor(cHb, screenCb, cAf, cAk, cEn, float.class,
                     android.graphics.Point.class, Class.forName("com.waze.map.aq"), Class.forName("com.waze.map.ai"), cAj);
             kHb = cHb.getConstructor(int.class, int.class);
             kAj = cAj.getConstructor(cAp, float.class);
             kEn = cEn.getConstructor(float.class, float.class);
-            kAc = cAc.getConstructor(String.class, cGl);
+            if (!modernMarker) kAc = cAc.getConstructor(String.class, cGl);
             kAm = Class.forName("com.waze.map.am").getConstructor(cGl);
-            kBv = cBv.getConstructor(boolean.class, Class.forName("com.waze.design_components.d"), boolean.class,
+            Class<?> markerOptions = null;
+            try {
+                markerOptions = Class.forName("com.waze.map.main.cc");
+            } catch (Throwable ignored) {
+            }
+            if (markerOptions == null) markerOptions = Class.forName("com.waze.design_components.d");
+            kBv = cBv.getConstructor(boolean.class, markerOptions, boolean.class,
                     boolean.class, boolean.class, boolean.class, Class.forName("com.waze.map.b.dt"),
                     Class.forName("com.waze.map.b.dg"), boolean.class, boolean.class, boolean.class, int.class);
             kDi = cDi.getConstructor(byte[].class);
             Class<?> cEl = Class.forName("com.waze.map.b.el");
             Class<?> cEm = Class.forName("com.waze.map.b.em");
             kEl = cEl.getConstructor(List.class, cEm, cEn);
-            kLine = Class.forName("com.waze.map.e.a").getConstructor(cEl, cAc);
-            Object[] em = cEm.getEnumConstants();
-            lineStyle = em != null && em.length > LINE_STYLE ? em[LINE_STYLE] : null;
+            if (!modernMarker) kLine = Class.forName("com.waze.map.e.a").getConstructor(cEl, cAc);
+            if (modernMarker) {
+                lineStyle = null;
+            } else {
+                Object[] em = cEm.getEnumConstants();
+                lineStyle = em != null && em.length > LINE_STYLE ? em[LINE_STYLE] : null;
+            }
             mBeH = cBe.getMethod("h"); // routes
             mBeD = cBe.getMethod("d"); // events on route
             mBeE = cBe.getMethod("e"); // markers
@@ -1261,8 +1295,10 @@ public final class MapIcons {
             mBeB = cBe.getMethod("b"); // additional content
             mBeC = cBe.getMethod("c"); // navigation
             mBeA = cBe.getMethod("a"); // scheme
-            mCbE = cCb.getMethod("e"); // click holder
-            mAcC = cAc.getMethod("c"); // its tag
+            if (!modernMarker) {
+                mCbE = cCb.getMethod("e"); // click holder
+                mAcC = cAc.getMethod("c"); // its tag
+            }
             mEgA = Class.forName("com.waze.map.b.eg").getMethod("A", cBe);
             afValues = cAf.getEnumConstants();
             akValues = cAk.getEnumConstants();
