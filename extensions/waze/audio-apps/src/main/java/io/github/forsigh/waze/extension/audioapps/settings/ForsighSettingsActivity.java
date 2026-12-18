@@ -197,8 +197,8 @@ public final class ForsighSettingsActivity extends Activity {
                     Tr.t("OpenStreetMap stop signs from an offline pack, shown at junctions on the map."),
                     "stop_signs_on", false, false));
             list.addView(linkRow(Tr.t("Stop signs database"),
-                    io.github.forsigh.waze.extension.audioapps.radars.StopSigns.packLabel(this)
-                            + ". Tap to import an offline SQLite pack (stop_signs: lat_e6, lon_e6).",
+                    Tr.f("%1$s. Tap to import an offline SQLite pack (stop_signs: lat_e6, lon_e6).",
+                            io.github.forsigh.waze.extension.audioapps.radars.StopSigns.packLabel(this)),
                     new Runnable() {
                         @Override
                         public void run() {
@@ -1381,7 +1381,7 @@ public final class ForsighSettingsActivity extends Activity {
         try {
             startActivityForResult(intent, 45);
         } catch (Throwable t) {
-            android.widget.Toast.makeText(this, "No file picker available",
+            android.widget.Toast.makeText(this, Tr.t("No file picker available"),
                     android.widget.Toast.LENGTH_SHORT).show();
         }
     }
@@ -1404,11 +1404,11 @@ public final class ForsighSettingsActivity extends Activity {
                         final String region = input.getText().toString().trim();
                         if (region.length() < 2) {
                             android.widget.Toast.makeText(ForsighSettingsActivity.this,
-                                    "Enter a city or country name", android.widget.Toast.LENGTH_SHORT).show();
+                                    Tr.t("Enter a city or country name"), android.widget.Toast.LENGTH_SHORT).show();
                             return;
                         }
                         android.widget.Toast.makeText(ForsighSettingsActivity.this,
-                                "Fetching stop signs for " + region + "...", android.widget.Toast.LENGTH_SHORT).show();
+                                Tr.f("Fetching stop signs for %1$s...", region), android.widget.Toast.LENGTH_SHORT).show();
                         io.github.forsigh.waze.extension.audioapps.radars.StopSigns.fetchArea(
                                 ForsighSettingsActivity.this, region,
                                 new io.github.forsigh.waze.extension.audioapps.radars.StopSigns.FetchDone() {
@@ -1455,7 +1455,7 @@ public final class ForsighSettingsActivity extends Activity {
                 ok = false;
             }
             android.widget.Toast.makeText(this,
-                    ok ? "Stop signs database imported" : "Not a stop signs database",
+                    ok ? Tr.t("Stop signs database imported") : Tr.t("Not a stop signs database"),
                     android.widget.Toast.LENGTH_SHORT).show();
             if (ok) recreate();
         }

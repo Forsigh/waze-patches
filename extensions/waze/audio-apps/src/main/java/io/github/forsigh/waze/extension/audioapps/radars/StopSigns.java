@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 
 import io.github.forsigh.waze.extension.audioapps.settings.ForsighSettings;
+import io.github.forsigh.waze.extension.audioapps.settings.Tr;
 
 /**
  * OpenStreetMap stop signs for the map overlay.
@@ -79,9 +80,10 @@ public final class StopSigns {
 
     /** Short label the panel shows for the active stop-sign pack. */
     public static String packLabel(Context context) {
-        if (!hasCustom(context)) return "No pack yet";
+        Tr.init(context);
+        if (!hasCustom(context)) return Tr.t("No pack yet");
         String region = ForsighSettings.text(context, PREFS_REGION, "");
-        return region.isEmpty() ? "Custom pack imported" : "Custom pack (" + region + ")";
+        return region.isEmpty() ? Tr.t("Custom pack imported") : Tr.f("Custom pack (%1$s)", region);
     }
 
     /**
@@ -198,6 +200,12 @@ public final class StopSigns {
         void done(boolean ok, int count, String message);
     }
 
+    private static final class UserError extends Exception {
+        UserError(String message) {
+            super(message);
+        }
+    }
+
     /**
      * Fetches OpenStreetMap {highway=stop} nodes for a named city or country from Overpass,
      * builds the same SQLite schema and installs it. Explicit user action only; the map path
@@ -209,6 +217,7 @@ public final class StopSigns {
         new Thread(new Runnable() {
             @Override
             public void run() {
+                Tr.init(app);
                 boolean ok = false;
                 int count = 0;
                 String message = "";
@@ -216,7 +225,7 @@ public final class StopSigns {
                 SQLiteDatabase db = null;
                 try {
                     String region = rawRegion == null ? "" : rawRegion.trim();
-                    if (region.length() < 2) throw new IllegalArgumentException("Enter a city or country");
+                    if (region.length() < 2) throw new UserError(Tr.t("Enter a city or country name"));
                     JSONArray elements = null;
                     for (int attempt = 0; attempt < 2 && elements == null; attempt++) {
                         byte[] body = downloadQuery(areaQuery(region, attempt == 1));
@@ -225,7 +234,7 @@ public final class StopSigns {
                         if (found != null && found.length() > 0) elements = found;
                     }
                     if (elements == null || elements.length() == 0) {
-                        throw new IOException("No stop signs found for " + region);
+                        throw new UserError(Tr.f("No stop signs found for %1$s", region));
                     }
                     if (temp.exists()) temp.delete();
                     db = SQLiteDatabase.openOrCreateDatabase(temp, null);
@@ -247,7 +256,7 @@ public final class StopSigns {
                     } finally {
                         db.endTransaction();
                     }
-                    if (count <= 0) throw new IOException("No stop signs found for " + region);
+                    if (count <= 0) throw new UserError(Tr.f("No stop signs found for %1$s", region));
                     db.execSQL("CREATE INDEX idx_stop_signs_lat_lon ON stop_signs(lat_e6, lon_e6)");
                     String date = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
                     String[][] meta = {
@@ -264,10 +273,12 @@ public final class StopSigns {
                     db.close();
                     db = null;
                     ok = installTemp(app, temp, region, count, "fetched");
-                    message = ok ? "Fetched " + count + " stop signs for " + region
-                            : "Could not install stop signs for " + region;
+                    message = ok ? Tr.f("Fetched %1$d stop signs for %2$s", count, region)
+                            : Tr.f("Could not install stop signs for %1$s", region);
+                } catch (UserError e) {
+                    message = e.getMessage();
                 } catch (Throwable t) {
-                    message = t.getMessage() == null ? "Stop sign fetch failed" : t.getMessage();
+                    message = Tr.t("Stop sign fetch failed");
                     Log.w(TAG, "stop signs: fetch failed", t);
                 } finally {
                     if (db != null) {

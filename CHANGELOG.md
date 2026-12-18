@@ -1,3 +1,8 @@
+## [0.30.79-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79-dev.2) (2026-12-18)
+
+- **Waze: Stop signs on the map now speaks every panel language.** Its rows, database status, fetch dialog and result messages follow the selected language; all 34 non-English languages are complete.
+- **Waze: missing translations for Hide recent destinations and dialog buttons are filled in.**
+
 ## [0.30.79-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79-dev.1) (2026-12-18)
 
 - **Waze: 5.30.0.0 support (experimental).** The bundle now patches Waze 5.30.0.0 and 5.29.5.0. 5.30.0.0 is marked experimental in Morphe Manager; 5.29.5.0 stays stable. Waze 5.29.0.0 and 5.28.4.900 are dropped. All 42 rows apply cleanly on both.
