@@ -43,4 +43,15 @@ object WazeConstants {
             AppTarget(version = "5.30.0.0", minSdk = 29, isExperimental = true),
         ),
     )
+
+    /** 5.30.0.0 only: the experimental map hooks this row was ported to. */
+    val COMPATIBILITY_WAZE_530 = Compatibility(
+        name = "Waze",
+        packageName = "com.waze",
+        apkFileType = ApkFileType.APKM,
+        appIconColor = 0x33CCFF,
+        targets = listOf(
+            AppTarget(version = "5.30.0.0", minSdk = 29, isExperimental = true),
+        ),
+    )
 }

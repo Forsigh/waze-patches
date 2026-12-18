@@ -46,3 +46,9 @@ authors' credits live here and in the per-file headers. Thank you to all of them
 - Repository: https://github.com/bearinmindcat/morphe-patches (GPLv3), release v2.5.5, commit de89b20
 - Used by: **Speed-limit sign style**, **Report speed limit**, the phone side of **Keep Waze alive**, and the extra keys folded into **Remove ads**, **Enable police & enforcement alerts** and **Alert distances**.
 - Changed here: their versions are adjustable in-app; ours apply the same keys through Morphe-side options instead.
+
+## ShindouAris: morphe-patches (Google Maps traffic overlay)
+- Repository: https://github.com/ShindouAris/morphe-patches (GPLv3), dev branch v1.18.0-dev.4, commit 4f2513c; traffic code from commit 597a034, Waze Mod upstream sync commit 3fb2764
+- Used by: **Google Maps traffic** (Waze 5.30.0.0 experimental target)
+- Ported from them: the ten traffic Java classes in `extensions/waze/google-traffic/` and the map-hook call sites (the local 5.30 patch carries its own wiring; the original native generator and `libgwtraffic` delta are not included because their source is not public and the delta is locked to Waze 5.27.90.900).
+

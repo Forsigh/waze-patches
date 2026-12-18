@@ -14,9 +14,9 @@ You need Morphe Manager 2.11.0 or newer. The bundle is built with Morphe patcher
 
 Uninstall the Play Store copy of Waze first. The patched build is signed with a different key. On Android Auto, Waze sometimes refuses to show up; installing with Morphe Manager's **Install as Play Store** option handles that, and KingInstaller works too.
 
-`0.30.79` is the current stable build. `0.30.80-dev.1` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager. Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental: turn on *Experimental app versions* for the source to see it.
+`0.30.77` is the current stable build. `0.30.79-dev.2` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager. Waze 5.29.5.0 is the stable target there. Waze 5.30.0.0 is experimental: turn on *Experimental app versions* for the source to see it.
 
-This is GPLv3 and not affiliated with Waze. 23 of the 42 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
+This is GPLv3 and not affiliated with Waze. 25 of the 44 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
 
 ## 🎯 Which Waze build
 
@@ -25,9 +25,9 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.79](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;42 patches total
+> **[v0.30.79-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79-dev.2)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;44 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;42 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;44 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -53,6 +53,8 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 | **🧪 Enable police & enforcement alerts** | Turns police and enforcement alerts on. |  |
 | **🧪 Extra map info** | Adds switches for the compass and for toll prices on routes. | • Always show compass<br>• Toll price on route |
 | **🧪 Forsigh Waze Settings** | Adds the Forsigh Patches menu to Waze's own Settings. |  |
+| **🧪 Google Maps traffic** | Shows Google Maps live traffic on Waze's map (Waze 5.30, experimental). |  |
+| **🧪 Hide car info button** | Hides the blue Car info button on the car map. |  |
 | **🧪 Hide recent destinations** | Adds a switch to hide recent destinations. Waze still stores them. |  |
 | **🧪 Instrument cluster support** | Shows the map and alerts on the car's cluster screen. | • Light-commercial-vehicle mode (LCV) |
 | **🧪 Keep Waze alive** | Adds a switch to keep Waze running in the background. | • Where<br>• Minutes alive |
