@@ -16,6 +16,8 @@ Uninstall the Play Store copy of Waze first. The patched build is signed with a 
 
 `0.30.79` is the current stable build. `0.30.80-dev.2` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager. Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental: turn on *Experimental app versions* for the source to see it.
 
+The current pre-release, [0.30.80-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.2), adds two patches, Hide car info button and 🧪 Google Maps traffic, for 44 in total, and tidies the Forsigh Patches menu.
+
 This is GPLv3 and not affiliated with Waze. 23 of the 42 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
 
 ## 🎯 Which Waze build
