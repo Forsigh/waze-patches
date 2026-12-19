@@ -269,7 +269,7 @@ public final class ForsighSettingsActivity extends Activity {
         addCatalogueRows();
         renderSections(list);
         if (runtimeRow != null) {
-            list.addView(wrapCard(runtimeRow));
+            list.addView(wrapStandalone(runtimeRow));
         }
 
         // About stays as a plain card at the bottom; a complaint should never need exploring cards.
@@ -527,13 +527,13 @@ public final class ForsighSettingsActivity extends Activity {
     }
 
     private int cardColor() {
-        return Brand.blend(textColor(), panelColor(), night ? 0.09f : 0.045f);
+        return Brand.blend(textColor(), panelColor(), night ? 0.14f : 0.07f);
     }
 
-    private GradientDrawable cardBackground() {
+    private GradientDrawable dockBackground() {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(cardColor());
-        bg.setCornerRadius(dp(18));
+        bg.setCornerRadius(dp(16));
         return bg;
     }
 
@@ -542,17 +542,18 @@ public final class ForsighSettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = dp(12);
         lp.rightMargin = dp(12);
-        lp.topMargin = dp(8);
+        lp.topMargin = dp(12);
         return lp;
     }
 
-    private View wrapCard(View row) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(cardBackground());
-        card.setLayoutParams(cardParams());
-        card.addView(row);
-        return card;
+    private View wrapStandalone(View row) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutParams(cardParams());
+        box.addView(rule());
+        box.addView(row);
+        box.addView(rule());
+        return box;
     }
 
     private View sectionCard(final String key, String title, boolean collapsible, boolean expanded) {
@@ -563,25 +564,32 @@ public final class ForsighSettingsActivity extends Activity {
             rowsBy.put(key, bucket);
         }
         final LinearLayout rows = bucket;
-        final LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(cardBackground());
-        card.setLayoutParams(cardParams());
+        final LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setLayoutParams(cardParams());
 
         final LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setMinimumHeight(dp(56));
-        head.setPadding(dp(16), dp(14), dp(16), dp(14));
+        head.setPadding(dp(14), dp(14), dp(16), dp(14));
+        head.setBackground(dockBackground());
+
+        View mark = new View(this);
+        mark.setBackgroundColor(accent());
+        LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(3), dp(20));
+        markParams.rightMargin = dp(11);
+        head.addView(mark, markParams);
+
         TextView label = text(title, 16, textColor(), true);
         label.setContentDescription(title);
         head.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        final int count = rowCounts.get(key) == null ? 0 : rowCounts.get(key);
+        TextView countView = text(String.valueOf(count), 14, mutedColor(), false);
+        countView.setPadding(0, 0, collapsible ? dp(10) : 0, 0);
+        head.addView(countView);
         if (collapsible) {
-            final int count = rowCounts.get(key) == null ? 0 : rowCounts.get(key);
-            TextView countView = text(String.valueOf(count), 14, mutedColor(), false);
-            countView.setPadding(0, 0, dp(10), 0);
-            head.addView(countView);
             final TextView arrow = text(expanded ? "\u25BE" : "\u25B8", 20, expanded ? accent() : mutedColor(), false);
             arrow.setGravity(Gravity.CENTER);
             head.addView(arrow, new LinearLayout.LayoutParams(dp(20), dp(24)));
@@ -607,10 +615,11 @@ public final class ForsighSettingsActivity extends Activity {
                 }
             });
         }
-        card.addView(head);
+        block.addView(head);
+        rows.setPadding(dp(12), dp(4), 0, 0);
         rows.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        card.addView(rows);
-        return card;
+        block.addView(rows);
+        return block;
     }
 
     private void renderSections(LinearLayout list) {
