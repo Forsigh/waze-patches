@@ -10,10 +10,12 @@ authors' credits live here and in the per-file headers. Thank you to all of them
   and [#41](https://github.com/Forsigh/waze-patches/pull/41) (Forsigh Patches in Waze's own settings list,
   speed-camera icons on the map, a per-surface FPS counter and the compass keys), and
   [#50](https://github.com/Forsigh/waze-patches/pull/50) (Driving assistant preview: route, weather,
-  police, speed and stop settings, and the hide-recent-destinations fix for route-overview Go on 5.29)
+  police, speed and stop settings, and the hide-recent-destinations fix for route-overview Go on 5.29) and
+  [#60](https://github.com/Forsigh/waze-patches/pull/60) (5.30 road-feedback radar alerts, police controls,
+  stop-sign streaming fetch and the readable Picture-in-picture window)
 - Used by: **Additional players as audio partners**, **Alert distances** (the sheet behind the Alerts row),
-  **Speed cameras** / **Camera units**, **Show FPS**, the compass rows, the settings entry itself and
-  **Driving assistant**.
+  **Speed cameras** / **Camera units**, **Show FPS**, the compass rows, the settings entry itself,
+  **Driving assistant** and **Picture-in-picture**.
 - Ported from them: the audio-app picker, the sheet's level chips, per-alert steppers, enforcement zones and
   reset path; the `radars_v3` feed client (country files, ETag revalidation, weekly refresh, entry-on-drive),
   the phone card, the Android Auto alert card and its "Waze's alerts go first" rule, and the 24-language

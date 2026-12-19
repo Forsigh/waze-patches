@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-19T21:07:23",
-  "description": "Stable 0.30.79: Waze 5.30.0.0 support (experimental) next to stable 5.29.5.0, translated Stop signs on the map with city or country fetch and offline SQLite import, and the Driving assistant port. Needs Morphe Manager 2.11.0+.",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.79/patches-0.30.79.mpp",
+  "created_at": "2026-12-19T21:14:02",
+  "description": "Pre-release 0.30.80-dev.1: adds the Hide car info button and Google Maps traffic rows (Waze 5.30, with a switch in Forsigh Patches), keeps stop signs visible across the wider Android Auto car map, and brings Waze 5.30 road-feedback radar alerts plus a readable Picture-in-picture window.",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.80-dev.1/patches-0.30.80-dev.1.mpp",
   "signature_download_url": "",
-  "version": "0.30.79",
-  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79"
+  "version": "0.30.80-dev.1",
+  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.1"
 }

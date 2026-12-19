@@ -1,3 +1,12 @@
+## [0.30.80-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.1) (2026-12-19)
+
+- **Waze: Hide car info button.** New opt-in row under Android Auto hides the blue Car info button on the car map (issue #59).
+- **Waze: Google Maps traffic.** New opt-in row for Waze 5.30 adds Google Maps live traffic to the map, with a switch in Forsigh Patches > Map to turn it on or off.
+- **Waze: Stop signs on the map now stay visible across the wider Android Auto car map.** Signs show up to the full camera range and pick the nearest 60 for the current view; fetching a city or country streams straight into the local pack with a progress dialog, and the area check no longer skews south.
+- **Waze: Radar alerts stand out more on the road.** The Radarbot card keeps its corner in landscape, flashes red and white over the limit, and beeps through navigation audio so they are heard over car Bluetooth; cameras only Waze knows now flash and beep too.
+- **Waze: Police controls and a readable Picture-in-picture window.** Police checks follow Waze's own alerts on free drives and routes; Picture-in-picture floats Waze in a small window with the page kept readable (touch does not work yet), and the radar card, beeps and Driving assistant keep running.
+- **Waze: Picture-in-picture, mood memory and app rename are updated for 5.30.** The Picture-in-picture window hides Waze's extra buttons while floating and brings them back in full screen.
+
 ## [0.30.79](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79) (2026-12-19)
 
 Promotes 0.30.79-dev.2 to the stable channel. Waze 5.29.5.0 is the stable target; Waze 5.30.0.0 stays experimental.
