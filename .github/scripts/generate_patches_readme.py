@@ -90,19 +90,23 @@ def patches_table(patches):
         else:
             opts_cell = ""
         desc = (p.get("description") or "").replace("\n", "<br>")
-        # Morphe carries "experimental" on the app target. A patch that also ships for a stable
-        # target is not experimental, so only rows that need an experimental version get the mark.
+        # Mark the patcher's Experimental category, plus rows that only exist for an experimental
+        # Waze target, so readers can see which patches may break or change.
         targets = [
             t
             for c in (p.get("compatiblePackages") or [])
             for t in (c.get("targets") or [])
         ]
         experimental_only = bool(targets) and all(t.get("isExperimental") for t in targets)
-        marker = "🧪 " if experimental_only else ""
+        experimental = (p.get("category") or "").lower() == "experimental" or experimental_only
+        marker = "🧪 " if experimental else ""
         rows.append(f"| **{marker}{p['name']}** | {desc} | {opts_cell} |")
     if any(
-        targets
-        and all(t.get("isExperimental") for t in targets)
+        (p.get("category") or "").lower() == "experimental"
+        or (
+            targets
+            and all(t.get("isExperimental") for t in targets)
+        )
         for p in patches
         for targets in [[
             t
@@ -111,7 +115,7 @@ def patches_table(patches):
         ]]
     ):
         rows.append("")
-        rows.append("🧪 = only works on experimental Waze versions.")
+        rows.append("🧪 = experimental: it works, but may break, misbehave or change.")
     return "\n".join(rows)
 
 
