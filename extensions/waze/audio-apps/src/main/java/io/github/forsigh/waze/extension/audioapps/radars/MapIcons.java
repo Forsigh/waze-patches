@@ -81,8 +81,8 @@ public final class MapIcons {
     private static final String PREFIX = "radarmod|";
     /** Tag prefix of OpenStreetMap stop-sign markers. */
     private static final String STOP_PREFIX = "stopsign|";
-    /** Stop signs are junction-sized: hide them when zoomed out past this map diagonal. */
-    private static final double MAX_STOP_DIAG_M = 4_000;
+    /** Stop signs follow the camera visibility range, which includes the wider car map view. */
+    private static final double MAX_STOP_DIAG_M = MAX_DIAG_M;
     /** Room kept for stop signs even when camera icons fill the icon cap. */
     private static final int STOP_CAP = 60;
 
