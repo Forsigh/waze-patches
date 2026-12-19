@@ -172,7 +172,8 @@ public final class WazeCameras {
                     if (d == null) continue;
                     int[] cam = Radars.aheadAt(d);
                     if (cam == null) {
-                        Radars.onWazeOnlyCamera(d); // only Waze knows it: the mod still beeps and flashes
+                        // Radarbot loaded and nothing there: a camera only Waze knows
+                        if (Radars.camerasLoaded()) Radars.onWazeOnlyCamera(d); // only Waze knows it: the mod still beeps and flashes
                         continue;
                     }
                     synchronized (LOCK) {

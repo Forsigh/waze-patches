@@ -1186,7 +1186,7 @@ public final class Radars {
     private static final long ANNOUNCED_MS = 5 * 60_000L;
     /** Over the limit this close to a camera, the beep repeats until it is passed. */
     private static final int OVERSPEED_M = 500;
-    private static final long OVERSPEED_BEEP_MS = 1000;
+    private static final long OVERSPEED_BEEP_MS = 900; // fixes come about every second: never skip one
     private static long overspeedBeepAt;
 
     private static LocationListener listener;
@@ -1308,11 +1308,13 @@ public final class Radars {
     private static volatile int wazeOnlyDist = -1;
     private static volatile long wazeOnlyAt;
     /** The stand-in record for it, kept while it is announced so it stays one camera. */
-    private static int[] wazeOnlyCam;
+    private static volatile int[] wazeOnlyCam;
 
     /** Hook from Waze's alert arbiter: a CAMERA alert {@code meters} ahead with no Radarbot match. */
     static void onWazeOnlyCamera(int meters) {
         if (meters < 0) return;
+        // a farther announcement than the one counted down: the next camera, not the same one
+        if (wazeOnlyCam != null && meters > wazeOnlyLeft(0f) + 150) wazeOnlyCam = null;
         wazeOnlyDist = meters;
         wazeOnlyAt = android.os.SystemClock.elapsedRealtime();
     }
@@ -1792,6 +1794,9 @@ public final class Radars {
     // region card
 
     private static volatile Activity resumed;
+    /** What the card shows now, to refill a card rebuilt between two fixes. */
+    private static int[] shownCam;
+    private static int shownDist, shownKmh, shownWarn;
     private static Card card;
 
     private static final Application.ActivityLifecycleCallbacks LIFECYCLE = new Application.ActivityLifecycleCallbacks() {
@@ -1962,6 +1967,8 @@ public final class Radars {
             lp.rightMargin = side;
             root.addView(card, lp);
             watchDecor(root);
+            // rebuilt (PiP in or out, card style changed): keep showing the camera, no blank card
+            if (shownCam != null && shownCam == active) card.update(shownCam, shownDist, shownKmh, shownWarn);
         } else if (card.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
             if (lp.topMargin != top || lp.gravity != gravity || lp.leftMargin != side
@@ -2013,6 +2020,10 @@ public final class Radars {
         if (car) removeCard();
         Card c = car ? null : ensureCard();
         if (c != null) c.update(cam, distance, Math.round(speedMs * 3.6f), warn);
+        shownCam = cam;
+        shownDist = distance;
+        shownKmh = Math.round(speedMs * 3.6f);
+        shownWarn = warn;
         if (c == null && !car) return;
         if (fresh) {
             // Verbose on purpose: invisible to normal logcat reads, kept for field diagnostics.

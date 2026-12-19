@@ -46,6 +46,7 @@ public final class PipUi {
         final List<WeakReference<View>> hidden = new ArrayList<>();
         WeakReference<View> decorRef;
         ViewTreeObserver.OnPreDrawListener preDraw;
+        ViewTreeObserver.OnGlobalLayoutListener globalLayout;
         WeakReference<View> scaled;
         WeakReference<View> contentRef;
         View.OnLayoutChangeListener layoutListener;
@@ -190,13 +191,13 @@ public final class PipUi {
                 // Waze may hand its page new layout params (route start, alert sheets): the page
                 // would then lay out at the tiny window size and be shrunk a second time.
                 applyScale(content, root, fullW);
-                hideOtherWindows(decor, st);
                 // Views Waze adds while in PiP (the nearing-destination card shows up ~150 m before
                 // arrival) are caught by a fresh pass, at most twice a second.
                 long now = android.os.SystemClock.uptimeMillis();
                 if (now - st.lastScan >= RESCAN_MS) {
                     st.lastScan = now;
                     hideClutter(decor, activity.getResources(), st);
+                    hideOtherWindows(decor, st);
                 }
                 for (int i = 0; i < st.hidden.size(); i++) {
                     View h = st.hidden.get(i).get();
@@ -206,6 +207,12 @@ public final class PipUi {
             };
             state.decorRef = new WeakReference<>(decor);
             decor.getViewTreeObserver().addOnPreDrawListener(state.preDraw);
+            // A view Waze adds in PiP is laid out before it is drawn: hide it then, never seen.
+            state.globalLayout = () -> {
+                if (!inPip) return;
+                hideClutter(decor, activity.getResources(), st);
+            };
+            decor.getViewTreeObserver().addOnGlobalLayoutListener(state.globalLayout);
         }
         decor.requestLayout();
     }
@@ -225,8 +232,11 @@ public final class PipUi {
     }
 
     private static void applyScale(View content, View root, int fullW) {
-        int w = content.getWidth();
-        int h = content.getHeight();
+        // The window's own size (its DecorView), never the content's: the content can grow with the
+        // page we size here, and reading it back would feed on itself (a page stuck too big).
+        View window = content.getRootView();
+        int w = window.getWidth();
+        int h = window.getHeight();
         if (w <= 0 || h <= 0 || fullW <= 0) return;
         if (w >= fullW) return; // not shrunk yet: the window still has the full screen
         int[] v = virtualSize(w, h, fullW);
@@ -266,6 +276,7 @@ public final class PipUi {
     private static void hideOtherWindows(View mainDecor, State state) {
         for (View w : appRootViews()) {
             if (w == mainDecor || w.getVisibility() != View.VISIBLE) continue;
+            if (w.getClass().getName().startsWith("io.github.forsigh.")) continue; // the mod's own
             w.setVisibility(View.INVISIBLE);
             state.hiddenWindows.add(new WeakReference<>(w));
         }
@@ -287,9 +298,8 @@ public final class PipUi {
             Object views = rootsField.get(windowManagerGlobal);
             if (views instanceof List) {
                 List<View> out = new ArrayList<>();
-                synchronized (windowManagerGlobal) {
-                    for (Object o : (List<?>) views) if (o instanceof View) out.add((View) o);
-                }
+                // read on the UI thread, where windows are added and removed: a copy is enough
+                for (Object o : ((List<?>) views).toArray()) if (o instanceof View) out.add((View) o);
                 return out;
             }
         } catch (Throwable ignored) {
@@ -365,8 +375,10 @@ public final class PipUi {
         View d = state.decorRef.get();
         if (d != null && d.getViewTreeObserver().isAlive()) {
             d.getViewTreeObserver().removeOnPreDrawListener(state.preDraw);
+            if (state.globalLayout != null) d.getViewTreeObserver().removeOnGlobalLayoutListener(state.globalLayout);
         }
         state.preDraw = null;
+        state.globalLayout = null;
         state.decorRef = null;
     }
 

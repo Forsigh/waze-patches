@@ -63,6 +63,57 @@ public final class Sound {
         return !DriveConfig.on(DriveConfig.DUCK) || DriveConfig.on(DriveConfig.DUCK_PREFIX + category);
     }
 
+    /**
+     * Whether the mod's own tone dips the music. Camera beeps only when the driver chose per-type
+     * ducking with cameras on (as before the guidance stream): with ducking off they play over it.
+     */
+    static boolean toneDucks(String category) {
+        if (CAMERA.equals(category)) {
+            return DriveConfig.on(DriveConfig.DUCK) && DriveConfig.on(DriveConfig.DUCK_PREFIX + category);
+        }
+        return ducks(category);
+    }
+
+    /** Focus kept across a series of beeps (one a second over the limit): the music dips once. */
+    private static AudioFocusRequest heldFocus;
+    private static java.util.concurrent.ScheduledFuture<?> focusRelease;
+    private static final long FOCUS_HOLD_MS = 1500;
+    private static final java.util.concurrent.ScheduledExecutorService FOCUS_EXEC =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "ForsighToneFocus");
+                t.setDaemon(true);
+                return t;
+            });
+
+    private static synchronized void holdFocus(AudioManager am, AudioAttributes attrs) {
+        if (focusRelease != null) {
+            focusRelease.cancel(false);
+            focusRelease = null;
+        }
+        if (heldFocus != null) return;
+        heldFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(attrs)
+                .build();
+        am.requestAudioFocus(heldFocus);
+    }
+
+    private static synchronized void releaseFocusLater(final AudioManager am) {
+        if (heldFocus == null) return;
+        if (focusRelease != null) focusRelease.cancel(false);
+        focusRelease = FOCUS_EXEC.schedule(() -> {
+            synchronized (Sound.class) {
+                if (heldFocus != null) {
+                    try {
+                        am.abandonAudioFocusRequest(heldFocus);
+                    } catch (Throwable ignored) {
+                    }
+                    heldFocus = null;
+                }
+                focusRelease = null;
+            }
+        }, FOCUS_HOLD_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
     /** Legacy fallback generator on the media stream (kept for compatibility). Main thread. */
     public static ToneGenerator generator() {
         int stream = toneStream(io.github.forsigh.waze.extension.audioapps.radars.RadarApi.carActive());
@@ -152,7 +203,7 @@ public final class Sound {
     public static void tone(final String category, final int toneType, final int ms) {
         final Context context = Drive.app();
         if (context == null) return;
-        final boolean duck = ducks(category);
+        final boolean duck = toneDucks(category);
         final boolean car = io.github.forsigh.waze.extension.audioapps.radars.RadarApi.carActive();
         final short[] pcm = synthesizeTone(toneType, ms, SAMPLE_RATE);
         try {
@@ -173,14 +224,12 @@ public final class Sound {
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build();
-        AudioFocusRequest focusReq = null;
+        boolean focused = false;
         AudioTrack track = null;
         try {
             if (duck && am != null) {
-                focusReq = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                        .setAudioAttributes(attrs)
-                        .build();
-                am.requestAudioFocus(focusReq);
+                holdFocus(am, attrs);
+                focused = true;
             }
             AudioFormat fmt = new AudioFormat.Builder()
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -218,16 +267,7 @@ public final class Sound {
                 } catch (Throwable ignored) {
                 }
             }
-            if (focusReq != null && am != null) {
-                try {
-                    Thread.sleep(200L);
-                } catch (InterruptedException ignored) {
-                }
-                try {
-                    am.abandonAudioFocusRequest(focusReq);
-                } catch (Throwable ignored) {
-                }
-            }
+            if (focused) releaseFocusLater(am);
         }
     }
 
