@@ -64,7 +64,13 @@ public final class DebugLog {
         synchronized (LOCK) {
             if (dir == null) {
                 Context app = context.getApplicationContext();
-                dir = (app != null ? app : context).getFilesDir();
+                Context base = app != null ? app : context;
+                File target = base.getNoBackupFilesDir();
+                dir = target != null ? target : base.getFilesDir();
+                if (dir != null && !dir.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                }
             }
         }
     }
@@ -134,7 +140,11 @@ public final class DebugLog {
         sb.append("Generated: ").append(new Date()).append("\n\n");
         sb.append(MOD_MARKER);
         synchronized (LOCK) {
-            File d = dir != null ? dir : context.getFilesDir();
+            File d = dir;
+            if (d == null) {
+                File nb = context.getNoBackupFilesDir();
+                d = nb != null ? nb : context.getFilesDir();
+            }
             for (String name : new String[]{FILE + ".1", FILE}) {
                 try {
                     File f = new File(d, name);

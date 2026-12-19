@@ -53,7 +53,16 @@ public final class WazeCameras {
     private static File file;
     private static boolean saveQueued;
     private static boolean firstSeen;
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile Handler mainHandler;
+
+    private static Handler main() {
+        Handler h = mainHandler;
+        if (h == null) {
+            h = new Handler(Looper.getMainLooper());
+            mainHandler = h;
+        }
+        return h;
+    }
 
     private WazeCameras() {
     }
@@ -64,7 +73,23 @@ public final class WazeCameras {
 
     /** Loads what was learned before. Called once, off the main thread. */
     static void load(Context context) {
-        File f = new File(context.getFilesDir(), FILE);
+        File dir = context.getNoBackupFilesDir();
+        if (dir == null) dir = context.getFilesDir();
+        if (!dir.exists()) dir.mkdirs();
+        File f = new File(dir, FILE);
+        File old = new File(context.getFilesDir(), FILE);
+        if (!f.exists() && old.exists() && !old.equals(f)) {
+            try {
+                byte[] legacy = java.nio.file.Files.readAllBytes(old.toPath());
+                try (FileOutputStream out = new FileOutputStream(f)) {
+                    out.write(legacy);
+                }
+                //noinspection ResultOfMethodCallIgnored
+                old.delete();
+            } catch (Throwable t) {
+                Log.w(TAG, "map icons: learned cameras migration failed", t);
+            }
+        }
         synchronized (LOCK) {
             file = f;
             if (!f.exists()) return;
@@ -140,28 +165,76 @@ public final class WazeCameras {
                 Log.i(TAG, "map icons: Waze's alerts are watched");
             }
             for (Object item : alerts.toArray()) {
-                if (!"CAMERA".equals(alertKind(item))) continue;
-                Integer d = distanceLeft(item);
-                if (d == null) continue;
-                int[] cam = Radars.aheadAt(d);
-                if (cam == null) continue;
-                synchronized (LOCK) {
-                    alertedAt.put(key(cam), System.currentTimeMillis());
+                Object info = alertInfo(item);
+                String kind = alertKindFromInfo(info);
+                if ("CAMERA".equals(kind)) {
+                    Integer d = distanceLeft(item);
+                    if (d == null) continue;
+                    int[] cam = Radars.aheadAt(d);
+                    if (cam == null) {
+                        // Radarbot loaded and nothing there: a camera only Waze knows
+                        if (Radars.camerasLoaded()) Radars.onWazeOnlyCamera(d); // only Waze knows it: the mod still beeps and flashes
+                        continue;
+                    }
+                    synchronized (LOCK) {
+                        alertedAt.put(key(cam), System.currentTimeMillis());
+                    }
+                    learn(cam, true);
+                } else if ("POLICE".equals(kind)) {
+                    Integer d = distanceLeft(item);
+                    if (d == null || d < 0) continue;
+                    long[] meta = parseAlerterPolice(info == null ? null : String.valueOf(info));
+                    try {
+                        io.github.forsigh.waze.extension.audioapps.drive.Drive.onLivePolice(
+                                d, meta[0], meta[1], (int) meta[2]);
+                    } catch (Throwable ignored) {
+                    }
                 }
-                learn(cam, true);
             }
         } catch (Throwable t) {
             Log.w(TAG, "map icons: Waze alert check failed", t);
         }
     }
 
-    /** Waze's alerter type of a banner arbiter item ("CAMERA", "POLICE"...), or null. */
-    private static String alertKind(Object item) {
+    /** Extracts {reportId, subType, thumbsUp} from Waze Alerter.toString(). Pure. */
+    static long[] parseAlerterPolice(String text) {
+        if (text == null || text.isEmpty()) return new long[] {0L, 0L, 0L};
+        return new long[] {
+                extractLongField(text, "reportId="),
+                extractLongField(text, "subType="),
+                extractLongField(text, "numThumbsUp=")
+        };
+    }
+
+    private static long extractLongField(String text, String marker) {
+        int idx = text.indexOf(marker);
+        if (idx < 0) return 0L;
+        int start = idx + marker.length();
+        int end = start;
+        if (end < text.length() && text.charAt(end) == '-') end++;
+        while (end < text.length() && Character.isDigit(text.charAt(end))) end++;
+        if (end == start || (end == start + 1 && text.charAt(start) == '-')) return 0L;
+        try {
+            return Long.parseLong(text.substring(start, end));
+        } catch (NumberFormatException ignored) {
+            return 0L;
+        }
+    }
+
+    private static Object alertInfo(Object item) {
         try {
             Object flow = item.getClass().getMethod("b").invoke(item);
             java.lang.reflect.Method value = flow.getClass().getMethod("d");
             value.setAccessible(true);
-            Object info = value.invoke(flow);
+            return value.invoke(flow);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static String alertKindFromInfo(Object info) {
+        if (info == null) return null;
+        try {
             for (java.lang.reflect.Method m : info.getClass().getMethods()) {
                 if (m.getParameterTypes().length == 0 && m.getReturnType().isEnum()
                         && m.getReturnType().getName().endsWith("Alerter$Type")) {
@@ -171,6 +244,11 @@ public final class WazeCameras {
         } catch (Throwable ignored) {
         }
         return null;
+    }
+
+    /** Waze's alerter type of a banner arbiter item ("CAMERA", "POLICE"...), or null. */
+    private static String alertKind(Object item) {
+        return alertKindFromInfo(alertInfo(item));
     }
 
     /** The meters left to an arbiter item ({@code a()}), or null when it has none. */
@@ -187,6 +265,7 @@ public final class WazeCameras {
 
     /** The car left a camera behind, having come {@code closest} meters from it. */
     static void passed(int[] cam, int closest) {
+        if (Radars.isWazeOnly(cam)) return; // a stand-in, not a Radarbot camera to learn
         if (!Radars.isCamera(cam)) return; // a warning zone: Waze has no icon of its own for it
         Long at;
         synchronized (LOCK) {
@@ -222,7 +301,7 @@ public final class WazeCameras {
             if (saveQueued || file == null) return;
             saveQueued = true;
         }
-        MAIN.postDelayed(() -> new Thread(WazeCameras::save, "RadarmodSave").start(), 5000);
+        main().postDelayed(() -> new Thread(WazeCameras::save, "RadarmodSave").start(), 5000);
     }
 
     private static void save() {

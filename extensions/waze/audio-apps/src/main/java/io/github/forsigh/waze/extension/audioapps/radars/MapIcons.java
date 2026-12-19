@@ -343,6 +343,7 @@ public final class MapIcons {
 
                     @Override
                     public void onActivityPaused(Activity activity) {
+                        if (activity.isInPictureInPictureMode()) return; // the map is still in sight
                         if (foregroundActivity == activity) foregroundActivity = null;
                     }
 
@@ -1280,12 +1281,16 @@ public final class MapIcons {
             Class<?> cEl = Class.forName("com.waze.map.b.el");
             Class<?> cEm = Class.forName("com.waze.map.b.em");
             kEl = cEl.getConstructor(List.class, cEm, cEn);
-            if (!modernMarker) kLine = Class.forName("com.waze.map.e.a").getConstructor(cEl, cAc);
-            if (modernMarker) {
-                lineStyle = null;
-            } else {
+            try {
+                kLine = modernMarker
+                        ? Class.forName("com.waze.native_managers.a").getConstructor(cEl, cAc)
+                        : Class.forName("com.waze.map.e.a").getConstructor(cEl, cAc);
                 Object[] em = cEm.getEnumConstants();
                 lineStyle = em != null && em.length > LINE_STYLE ? em[LINE_STYLE] : null;
+            } catch (Throwable t) {
+                kLine = null;
+                lineStyle = null;
+                Log.w(TAG, "map icons: polylines unavailable: " + t.getClass().getSimpleName());
             }
             mBeH = cBe.getMethod("h"); // routes
             mBeD = cBe.getMethod("d"); // events on route

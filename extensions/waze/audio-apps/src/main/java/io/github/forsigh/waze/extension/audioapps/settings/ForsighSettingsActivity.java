@@ -163,7 +163,7 @@ public final class ForsighSettingsActivity extends Activity {
         boolean alertsSection = false;
         // The sheet exists from 5.29 (its patch says so); on 5.28 the same row stays a fixed switch
         // in the catalogue below, and a tap here would open an activity whose hooks were never filled.
-        if (feature("alert_distances") && wazeVersion().startsWith("5.29")) {
+        if (feature("alert_distances") && isAtLeast529(wazeVersion())) {
             list.addView(section(Tr.t("Alerts")));
             alertsSection = true;
             list.addView(linkRow(Tr.t("Alert distances"),
@@ -561,7 +561,7 @@ public final class ForsighSettingsActivity extends Activity {
         int runtimeCount = 0;
         // From 5.29 the sheet above owns the distances, so the catalogue must not offer a second,
         // dead switch for the same keys - it says where the row went instead.
-        boolean sheetDistances = feature("alert_distances") && wazeVersion().startsWith("5.29");
+        boolean sheetDistances = feature("alert_distances") && isAtLeast529(wazeVersion());
         for (String[] entry : CATALOGUE) {
             String id = entry[0];
             String title = Tr.t(entry[1]);
@@ -1407,8 +1407,23 @@ public final class ForsighSettingsActivity extends Activity {
                                     Tr.t("Enter a city or country name"), android.widget.Toast.LENGTH_SHORT).show();
                             return;
                         }
-                        android.widget.Toast.makeText(ForsighSettingsActivity.this,
-                                Tr.f("Fetching stop signs for %1$s...", region), android.widget.Toast.LENGTH_SHORT).show();
+                        LinearLayout box = new LinearLayout(ForsighSettingsActivity.this);
+                        box.setOrientation(LinearLayout.HORIZONTAL);
+                        box.setGravity(Gravity.CENTER_VERTICAL);
+                        int p = (int) (20 * getResources().getDisplayMetrics().density);
+                        box.setPadding(p, p, p, p);
+                        android.widget.ProgressBar spinner = new android.widget.ProgressBar(ForsighSettingsActivity.this);
+                        box.addView(spinner);
+                        TextView label = new TextView(ForsighSettingsActivity.this);
+                        label.setText(Tr.f("Fetching stop signs for %1$s...", region));
+                        label.setPadding(p / 2, 0, 0, 0);
+                        box.addView(label);
+                        final android.app.AlertDialog progress = new android.app.AlertDialog.Builder(
+                                ForsighSettingsActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                                .setTitle(Tr.t("Fetch stop signs"))
+                                .setView(box)
+                                .setCancelable(false)
+                                .show();
                         io.github.forsigh.waze.extension.audioapps.radars.StopSigns.fetchArea(
                                 ForsighSettingsActivity.this, region,
                                 new io.github.forsigh.waze.extension.audioapps.radars.StopSigns.FetchDone() {
@@ -1417,7 +1432,13 @@ public final class ForsighSettingsActivity extends Activity {
                                         runOnUiThread(new Runnable() {
                                             @Override
                                             public void run() {
-                                                if (isFinishing()) return;
+                                                try {
+                                                    if (progress.isShowing() && !isFinishing() && !isDestroyed()) {
+                                                        progress.dismiss();
+                                                    }
+                                                } catch (Throwable ignored) {
+                                                }
+                                                if (isFinishing() || isDestroyed()) return;
                                                 android.widget.Toast.makeText(ForsighSettingsActivity.this,
                                                         message, android.widget.Toast.LENGTH_LONG).show();
                                                 if (ok) recreate();
@@ -1465,6 +1486,20 @@ public final class ForsighSettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refreshBar();
+    }
+
+    /** True for Waze 5.29.x and newer (including 5.30+). Pure. */
+    static boolean isAtLeast529(String version) {
+        if (version == null || version.isEmpty()) return false;
+        String[] parts = version.trim().split("\\.");
+        if (parts.length < 2) return false;
+        try {
+            int major = Integer.parseInt(parts[0]);
+            int minor = Integer.parseInt(parts[1]);
+            return major > 5 || (major == 5 && minor >= 29);
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
     }
 
     /** Waze's own dark-mode switch can flip while this screen is open; follow it instead of stale colours. */

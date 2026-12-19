@@ -77,6 +77,11 @@ public final class RadarApi {
         return Radars.cardBottom();
     }
 
+    /** Repositions the phone radar card if orientation or window size changed. Main thread. */
+    public static void repositionCard() {
+        Radars.repositionCard();
+    }
+
     /**
      * Average-speed sections starting within {@code radiusM} of a point: {startLat, startLon, endLat,
      * endLon (1e-6 degrees), limit km/h, start heading (compass, -1 unknown)}. Empty with the cameras off.
@@ -118,9 +123,30 @@ public final class RadarApi {
         MapIcons.setLines(group, lines);
     }
 
-    /** True when a known fixed camera lies within {@code radiusM} of the point. */
+    /** True once Radarbot camera data has been loaded into memory. */
+    public static boolean camerasLoaded() {
+        return Radars.camerasLoaded();
+    }
+
+    /** True when a known fixed camera for cars lies within {@code radiusM} of the point. */
     public static boolean hasCameraNear(double lat, double lon, int radiusM) {
-        return !Radars.near(lat, lon, radiusM, 1).isEmpty();
+        return Radars.hasFixedCameraNear(lat, lon, radiusM, Float.NaN);
+    }
+
+    /** True when a fixed camera for cars lies within {@code radiusM}, respecting {@code bearingOrNaN}. */
+    public static boolean hasFixedCameraNear(double lat, double lon, int radiusM, float bearingOrNaN) {
+        return Radars.hasFixedCameraNear(lat, lon, radiusM, bearingOrNaN);
+    }
+
+    /** True when a fixed camera for cars lies near the point along the route (or radially off-route). */
+    public static boolean hasFixedCameraNearRoute(RouteTracker.Route r, double lat, double lon,
+                                                  int routeRadiusM, int radialFallbackM) {
+        return Radars.hasFixedCameraNearRoute(r, lat, lon, routeRadiusM, radialFallbackM);
+    }
+
+    /** True when a fixed camera for cars lies ahead matching {@code routeMeters} within {@code minTolM}. */
+    public static boolean hasFixedCameraAheadAt(int routeMeters, int minTolM) {
+        return Radars.aheadAt(routeMeters, minTolM) != null;
     }
 
     /** Unique key of the nearest known camera within {@code radiusM}, or 0 when none. */
