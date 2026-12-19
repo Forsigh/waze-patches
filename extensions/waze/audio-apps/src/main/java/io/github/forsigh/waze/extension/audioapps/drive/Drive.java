@@ -172,6 +172,12 @@ public final class Drive {
 
         @Override
         public void onActivityPaused(Activity activity) {
+            // Picture-in-Picture pauses the screen but the driver still drives with it: keep going.
+            if (activity.isInPictureInPictureMode()) return;
+            leave(activity);
+        }
+
+        private void leave(Activity activity) {
             if (resumed == activity) {
                 Hud.detach();
                 Routes.dismiss();
@@ -195,6 +201,7 @@ public final class Drive {
 
         @Override
         public void onActivityStopped(Activity a) {
+            leave(a); // the PiP window was closed: what a pause would have stopped stops now
         }
 
         @Override
@@ -474,6 +481,36 @@ public final class Drive {
                     }
                 });
                 if (r == null) Events.clear();
+            }
+        });
+    }
+
+    /** Called when Radarbot's merged camera table finishes loading or rebuilding. */
+    public static void onCamerasUpdated() {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                guard("cameras-updated", new Runnable() {
+                    @Override
+                    public void run() {
+                        Events.onCamerasUpdated();
+                    }
+                });
+            }
+        });
+    }
+
+    /** Called from Waze's banner arbiter when a live police alert is evaluated (free drive or route). */
+    public static void onLivePolice(final int distanceM, final long reportId, final long subType, final int thumbsUp) {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                guard("live-police", new Runnable() {
+                    @Override
+                    public void run() {
+                        Events.onLivePolice(distanceM, reportId, subType, thumbsUp);
+                    }
+                });
             }
         });
     }

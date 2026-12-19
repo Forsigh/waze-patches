@@ -128,16 +128,40 @@ public final class ConfigGate {
             }
             ForsighSettings.storeFlag(mark, false);
             Object config = Class.forName("com.waze.config.ConfigValues").getField(key).get(null);
-            // com.waze.config.f.f(): the value the config falls back to, as declared in ConfigValues.
-            java.lang.reflect.Method fallback = Class.forName("com.waze.config.f").getDeclaredMethod("f");
-            fallback.setAccessible(true);
-            Object value = fallback.invoke(config);
+            Object value = defaultOf(config);
             Log.i(TAG, "row off: " + key + " back to Waze's default " + value);
             return value;
         } catch (Throwable t) {
             Log.w(TAG, "native value for " + key + ": " + t);
             return null;
         }
+    }
+
+    /**
+     * Reads a ConfigValues key's declared default across Waze versions:
+     * 5.29 defines non-primitive {@code f()} on {@code com.waze.config.f};
+     * 5.30 defines package-private {@code a()} on the concrete {@code b}/{@code c}/{@code d} subclass
+     * while {@code e.f()} returns the primitive int config ID.
+     */
+    static Object defaultOf(Object config) throws ReflectiveOperationException {
+        if (config == null) throw new IllegalArgumentException("null config");
+        Class<?> sup = config.getClass().getSuperclass();
+        if (sup != null) {
+            try {
+                java.lang.reflect.Method f = sup.getDeclaredMethod("f");
+                if (!f.getReturnType().isPrimitive()) {
+                    f.setAccessible(true);
+                    return f.invoke(config);
+                }
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        java.lang.reflect.Method a = config.getClass().getDeclaredMethod("a");
+        if (!java.lang.reflect.Modifier.isPublic(a.getModifiers())) {
+            a.setAccessible(true);
+            return a.invoke(config);
+        }
+        throw new NoSuchMethodException("No default getter on " + config.getClass().getName());
     }
 
     /** Last chosen value logged per key, so the getter logs a change once instead of every read. */
