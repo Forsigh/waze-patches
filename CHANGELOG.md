@@ -1,3 +1,7 @@
+## [0.30.80-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.2) (2026-12-19)
+
+- **Waze: Forsigh Patches menu redesign.** Patch categories are grouped into separate cards with coloured icons, counts and clearer spacing. Audio apps stays on top and expanded, and the list follows Waze's light or AMOLED dark theme.
+
 ## [0.30.80-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.1) (2026-12-19)
 
 - **Waze: Hide car info button.** New opt-in row under Android Auto hides the blue Car info button on the car map (issue #59).
