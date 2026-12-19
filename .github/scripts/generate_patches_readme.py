@@ -90,19 +90,28 @@ def patches_table(patches):
         else:
             opts_cell = ""
         desc = (p.get("description") or "").replace("\n", "<br>")
-        # Morphe carries "experimental" on the app target, not on the row, so a row whose target is
-        # flagged experimental is marked here instead of being advertised like the verified ones.
-        targets = next(iter(p.get("compatiblePackages") or [{}]), {}).get("targets") or []
-        marker = "🧪 " if any(t.get("isExperimental") for t in targets) else ""
+        # Morphe carries "experimental" on the app target. A patch that also ships for a stable
+        # target is not experimental, so only rows that need an experimental version get the mark.
+        targets = [
+            t
+            for c in (p.get("compatiblePackages") or [])
+            for t in (c.get("targets") or [])
+        ]
+        experimental_only = bool(targets) and all(t.get("isExperimental") for t in targets)
+        marker = "🧪 " if experimental_only else ""
         rows.append(f"| **{marker}{p['name']}** | {desc} | {opts_cell} |")
     if any(
-        t.get("isExperimental")
+        targets
+        and all(t.get("isExperimental") for t in targets)
         for p in patches
-        for c in (p.get("compatiblePackages") or [])
-        for t in (c.get("targets") or [])
+        for targets in [[
+            t
+            for c in (p.get("compatiblePackages") or [])
+            for t in (c.get("targets") or [])
+        ]]
     ):
         rows.append("")
-        rows.append("🧪 = experimental: verified to apply, not yet proven on the road.")
+        rows.append("🧪 = only works on experimental Waze versions.")
     return "\n".join(rows)
 
 
