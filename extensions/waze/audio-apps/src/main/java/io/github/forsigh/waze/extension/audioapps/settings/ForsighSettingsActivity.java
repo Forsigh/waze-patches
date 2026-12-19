@@ -254,6 +254,14 @@ public final class ForsighSettingsActivity extends Activity {
             }
         }
 
+        boolean googleTraffic = presentIds().contains("google-traffic");
+        if (googleTraffic) {
+            list.addView(section(Tr.t("Map")));
+            list.addView(switchRow(Tr.t("Google Maps traffic"),
+                    Tr.t("Shows Google Maps live traffic on the map, phone and Android Auto. Off brings Waze's own traffic back."),
+                    ForsighSettings.KEY_GOOGLE_TRAFFIC, true, false));
+        }
+
         boolean showResume = feature("resume_drive_prompt");
         boolean showHideRecents = presentIds().contains("hide-recent-destinations");
         if (showResume || showHideRecents) {

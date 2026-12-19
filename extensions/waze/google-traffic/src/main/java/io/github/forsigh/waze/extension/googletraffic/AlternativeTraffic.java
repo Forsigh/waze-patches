@@ -7,6 +7,7 @@ package io.github.forsigh.waze.extension.googletraffic;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -35,8 +36,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class AlternativeTraffic {
     private static final String TAG = "WazeModTraffic";
-    static final String PREF_ENABLED = "alternative_traffic_data";
-    static final String PREF_SHOW_GREEN = "alternative_traffic_show_green";
+    static final String PREF_ENABLED = "cfg_CONFIG_VALUE_MAP_SHOW_TRAFFIC_JAMS";
+    private static final String SETTINGS_PREFS = "forsigh_settings";
+    private static SharedPreferences.OnSharedPreferenceChangeListener trafficPreferenceListener;
     private static final int DETAIL_ZOOM = 17;
     private static final int TILE_LIMIT = 48;
     private static final String MAIN_CAR_SESSION = "com.waze.car_lib.u";
@@ -171,9 +173,18 @@ public final class AlternativeTraffic {
         Context context = appContext;
         if (!(context instanceof Application)) return;
         Application app = (Application) context;
-        enabled = true;
+        SharedPreferences store = app.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE);
+        enabled = store.getBoolean(PREF_ENABLED, true);
         showGreen = false;
-        Log.i(TAG, "Google traffic overlay initialised");
+        Log.i(TAG, "Google traffic overlay initialised enabled=" + enabled);
+        if (trafficPreferenceListener == null) {
+            trafficPreferenceListener = (preferences, key) -> {
+                if (PREF_ENABLED.equals(key)) {
+                    setEnabled(preferences.getBoolean(PREF_ENABLED, true));
+                }
+            };
+            store.registerOnSharedPreferenceChangeListener(trafficPreferenceListener);
+        }
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityStarted(Activity activity) {
                 if (!isMain(activity)) return;
@@ -297,6 +308,7 @@ public final class AlternativeTraffic {
         if (value) {
             for (RendererState state : states()) {
                 state.retryMillis = 15_000;
+                resetViewport(state);
                 if (state.lastEvent != null) acceptViewport(state, state.lastEvent);
             }
             requestAll();
