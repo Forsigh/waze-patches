@@ -571,10 +571,10 @@ public final class ForsighSettingsActivity extends Activity {
         final LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setMinimumHeight(dp(52));
-        head.setPadding(dp(16), dp(13), dp(16), dp(13));
-        TextView label = text(Tr.upper(title), 13, mutedColor(), false);
-        label.setLetterSpacing(0.08f);
+        head.setMinimumHeight(dp(56));
+        head.setPadding(dp(16), dp(14), dp(16), dp(14));
+        TextView label = text(title, 16, textColor(), true);
+        label.setContentDescription(title);
         head.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         if (collapsible) {
@@ -582,7 +582,7 @@ public final class ForsighSettingsActivity extends Activity {
             TextView countView = text(String.valueOf(count), 14, mutedColor(), false);
             countView.setPadding(0, 0, dp(10), 0);
             head.addView(countView);
-            final TextView arrow = text(expanded ? "\u25BE" : "\u25B8", 18, mutedColor(), false);
+            final TextView arrow = text(expanded ? "\u25BE" : "\u25B8", 20, expanded ? accent() : mutedColor(), false);
             arrow.setGravity(Gravity.CENTER);
             head.addView(arrow, new LinearLayout.LayoutParams(dp(20), dp(24)));
             openRows.put(key, rows);
@@ -594,15 +594,18 @@ public final class ForsighSettingsActivity extends Activity {
                     for (java.util.Map.Entry<String, LinearLayout> entry : openRows.entrySet()) {
                         entry.getValue().setVisibility(View.GONE);
                         TextView other = openArrows.get(entry.getKey());
-                        if (other != null) other.setText("\u25B8");
+                        if (other != null) {
+                            other.setText("\u25B8");
+                            other.setTextColor(mutedColor());
+                        }
                     }
                     if (!isOpen) {
                         rows.setVisibility(View.VISIBLE);
                         arrow.setText("\u25BE");
+                        arrow.setTextColor(accent());
                     }
                 }
             });
-            label.setContentDescription(title);
         }
         card.addView(head);
         rows.setVisibility(expanded ? View.VISIBLE : View.GONE);
