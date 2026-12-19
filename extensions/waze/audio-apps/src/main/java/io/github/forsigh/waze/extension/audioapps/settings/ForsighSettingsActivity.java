@@ -5,7 +5,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -151,6 +154,10 @@ public final class ForsighSettingsActivity extends Activity {
         page.setBackgroundColor(panelColor());
 
         page.addView(header());
+        View headerRule = new View(this);
+        headerRule.setBackgroundColor(dividerColor());
+        page.addView(headerRule, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
         scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
         LinearLayout list = new LinearLayout(this);
@@ -572,14 +579,21 @@ public final class ForsighSettingsActivity extends Activity {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setMinimumHeight(dp(56));
-        head.setPadding(dp(14), dp(14), dp(16), dp(14));
+        head.setPadding(dp(14), dp(12), dp(16), dp(12));
         head.setBackground(dockBackground());
 
-        View mark = new View(this);
-        mark.setBackgroundColor(accent());
-        LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(3), dp(20));
-        markParams.rightMargin = dp(11);
-        head.addView(mark, markParams);
+        FrameLayout tile = new FrameLayout(this);
+        GradientDrawable tileBg = new GradientDrawable();
+        tileBg.setColor(sectionTile(key));
+        tileBg.setCornerRadius(dp(10));
+        tile.setBackground(tileBg);
+        FrameLayout iconWrap = new FrameLayout(this);
+        SectionGlyph glyph = new SectionGlyph(this, key, sectionInk(key));
+        iconWrap.addView(glyph, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        tile.addView(iconWrap, new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER));
+        LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(32), dp(32));
+        tileParams.rightMargin = dp(10);
+        head.addView(tile, tileParams);
 
         TextView label = text(title, 16, textColor(), true);
         label.setContentDescription(title);
@@ -614,12 +628,153 @@ public final class ForsighSettingsActivity extends Activity {
                     }
                 }
             });
+        } else {
+            View gap = new View(this);
+            head.addView(gap, new LinearLayout.LayoutParams(dp(30), dp(24)));
         }
         block.addView(head);
-        rows.setPadding(dp(12), dp(4), 0, 0);
+        rows.setPadding(dp(40), dp(4), 0, 0);
         rows.setVisibility(expanded ? View.VISIBLE : View.GONE);
         block.addView(rows);
         return block;
+    }
+
+    private int sectionColor(String key) {
+        if ("audio".equals(key)) return Color.parseColor("#F4511E");
+        if ("alerts".equals(key)) return Color.parseColor("#FB8C00");
+        if ("map".equals(key)) return Color.parseColor("#1E88E5");
+        if ("driving".equals(key)) return Color.parseColor("#43A047");
+        if ("android".equals(key)) return Color.parseColor("#00ACC1");
+        if ("custom".equals(key)) return Color.parseColor("#8E24AA");
+        if ("privacy".equals(key)) return Color.parseColor("#D81B60");
+        if ("tweaks".equals(key)) return Color.parseColor("#F9A825");
+        return Color.parseColor("#546E7A");
+    }
+
+    private int sectionInk(String key) {
+        int color = sectionColor(key);
+        return night ? Brand.blend(Color.WHITE, color, 0.28f) : color;
+    }
+
+    private int sectionTile(String key) {
+        return Brand.blend(sectionColor(key), panelColor(), night ? 0.20f : 0.13f);
+    }
+
+    /** Small code-drawn category glyphs; an extension carries no drawable resources. */
+    private static final class SectionGlyph extends View {
+        private final String key;
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        SectionGlyph(Context context, String key, int color) {
+            super(context);
+            this.key = key;
+            stroke.setColor(color);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(1.7f);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            stroke.setStrokeJoin(Paint.Join.ROUND);
+            fill.setColor(color);
+            fill.setStyle(Paint.Style.FILL);
+        }
+
+        private void line(Canvas canvas, float x1, float y1, float x2, float y2) {
+            canvas.drawLine(x1, y1, x2, y2, stroke);
+        }
+
+        private void dot(Canvas canvas, float x, float y, float r) {
+            canvas.drawCircle(x, y, r, fill);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float scale = Math.min(getWidth(), getHeight()) / 24f;
+            canvas.save();
+            canvas.translate((getWidth() - 24f * scale) / 2f, (getHeight() - 24f * scale) / 2f);
+            canvas.scale(scale, scale);
+            Path path;
+            if ("audio".equals(key)) {
+                dot(canvas, 8.5f, 17.2f, 2.4f);
+                line(canvas, 10.9f, 17.2f, 10.9f, 5.5f);
+                path = new Path();
+                path.moveTo(10.9f, 5.5f);
+                path.cubicTo(14.2f, 5.8f, 16.7f, 7.3f, 17.3f, 10.3f);
+                canvas.drawPath(path, stroke);
+            } else if ("alerts".equals(key)) {
+                path = new Path();
+                path.moveTo(12f, 4.2f);
+                path.lineTo(21f, 19.2f);
+                path.lineTo(3f, 19.2f);
+                path.close();
+                canvas.drawPath(path, stroke);
+                line(canvas, 12f, 9.1f, 12f, 13.8f);
+                dot(canvas, 12f, 16.7f, 1.05f);
+            } else if ("map".equals(key)) {
+                path = new Path();
+                path.moveTo(12f, 20.6f);
+                path.cubicTo(8.2f, 15.2f, 4.5f, 12.4f, 4.5f, 8.8f);
+                path.cubicTo(4.5f, 4.9f, 7.7f, 2.5f, 12f, 2.5f);
+                path.cubicTo(16.3f, 2.5f, 19.5f, 4.9f, 19.5f, 8.8f);
+                path.cubicTo(19.5f, 12.4f, 15.8f, 15.2f, 12f, 20.6f);
+                path.close();
+                canvas.drawPath(path, stroke);
+                dot(canvas, 12f, 8.9f, 2.3f);
+            } else if ("driving".equals(key)) {
+                canvas.drawCircle(12f, 12f, 7.6f, stroke);
+                canvas.drawCircle(12f, 12f, 2.5f, stroke);
+                line(canvas, 4.4f, 12f, 9.5f, 12f);
+                line(canvas, 14.5f, 12f, 19.6f, 12f);
+                line(canvas, 12f, 14.5f, 12f, 19.6f);
+            } else if ("android".equals(key)) {
+                path = new Path();
+                path.moveTo(5f, 15f);
+                path.cubicTo(5f, 9.3f, 8f, 6.2f, 12f, 6.2f);
+                path.cubicTo(16f, 6.2f, 19f, 9.3f, 19f, 15f);
+                path.close();
+                canvas.drawPath(path, stroke);
+                line(canvas, 8.1f, 6.8f, 6.3f, 4.1f);
+                line(canvas, 15.9f, 6.8f, 17.7f, 4.1f);
+                dot(canvas, 9.4f, 11f, 1.15f);
+                dot(canvas, 14.6f, 11f, 1.15f);
+            } else if ("custom".equals(key)) {
+                line(canvas, 3.5f, 6.2f, 20.5f, 6.2f);
+                line(canvas, 3.5f, 12f, 20.5f, 12f);
+                line(canvas, 3.5f, 17.8f, 20.5f, 17.8f);
+                dot(canvas, 9f, 6.2f, 2.1f);
+                dot(canvas, 15f, 12f, 2.1f);
+                dot(canvas, 7.5f, 17.8f, 2.1f);
+            } else if ("privacy".equals(key)) {
+                path = new Path();
+                path.moveTo(12f, 2.8f);
+                path.lineTo(20f, 6.1f);
+                path.lineTo(20f, 11.5f);
+                path.cubicTo(20f, 16.4f, 16.4f, 19.7f, 12f, 21.2f);
+                path.cubicTo(7.6f, 19.7f, 4f, 16.4f, 4f, 11.5f);
+                path.lineTo(4f, 6.1f);
+                path.close();
+                canvas.drawPath(path, stroke);
+                path = new Path();
+                path.moveTo(8.5f, 12f);
+                path.lineTo(11f, 14.6f);
+                path.lineTo(15.8f, 9.3f);
+                canvas.drawPath(path, stroke);
+            } else if ("tweaks".equals(key)) {
+                path = new Path();
+                path.moveTo(13.6f, 2.8f);
+                path.lineTo(6.1f, 13.2f);
+                path.lineTo(10.8f, 13.2f);
+                path.lineTo(9.9f, 21.2f);
+                path.lineTo(18.2f, 10.3f);
+                path.lineTo(13.4f, 10.3f);
+                path.close();
+                canvas.drawPath(path, fill);
+            } else {
+                canvas.drawCircle(12f, 12f, 8.7f, stroke);
+                line(canvas, 12f, 10.7f, 12f, 16.3f);
+                dot(canvas, 12f, 7.6f, 1.15f);
+            }
+            canvas.restore();
+        }
     }
 
     private void renderSections(LinearLayout list) {
