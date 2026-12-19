@@ -22,7 +22,7 @@ This is GPLv3 and not affiliated with Waze. 23 of the 42 patches start switched 
 
 ## 🎯 Which Waze build
 
-Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behind *Experimental app versions*. A patch that only works on one of them gets a 🧪 and is skipped on the other.
+Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behind *Experimental app versions*. A patch that only works on one of them is skipped on the other.
 
 ## 🩹 Patches
 
@@ -47,8 +47,8 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 | **Bigger alert pins** | Makes alert pins bigger on the phone, car and map. | • Pin size |
 | **Brief voice guidance** | Shorter spoken directions. |  |
 | **Cameras & hazards** | Shows every camera and road hazard, with switches for the extra kinds. | • Average-speed zones<br>• Camera chime below the limit<br>• The other camera types<br>• Crosswalk hazards |
-| **Car map zoom** | Zooms the map on the car screen. | • Car map zoom |
-| **Car trip screen text** | Adds arrival time and time left to the car trip bar. |  |
+| **🧪 Car map zoom** | Zooms the map on the car screen. | • Car map zoom |
+| **🧪 Car trip screen text** | Adds arrival time and time left to the car trip bar. |  |
 | **Change Waze icon** | Swap the Waze icon for the Reaper, a recoloured ghost or your own picture. | • Icon<br>• Ghost background<br>• Custom image |
 | **Disable Play Store updates** | Stops the Play Store updating Waze. |  |
 | **Driving assistant** | Extra driving info in one place: cameras, speed limits, weather, police and stops. |  |
@@ -56,20 +56,20 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 | **Extra map info** | Adds switches for the compass and for toll prices on routes. | • Always show compass<br>• Toll price on route |
 | **Forsigh Waze Settings** | Adds the Forsigh Patches menu to Waze's own Settings. |  |
 | **Hide recent destinations** | Adds a switch to hide recent destinations. Waze still stores them. |  |
-| **Instrument cluster support** | Shows the map and alerts on the car's cluster screen. | • Light-commercial-vehicle mode (LCV) |
-| **Keep Waze alive** | Adds a switch to keep Waze running in the background. | • Where<br>• Minutes alive |
+| **🧪 Instrument cluster support** | Shows the map and alerts on the car's cluster screen. | • Light-commercial-vehicle mode (LCV) |
+| **🧪 Keep Waze alive** | Adds a switch to keep Waze running in the background. | • Where<br>• Minutes alive |
 | **Lane guidance** | Shows lane guidance, including straight-ahead hints. |  |
 | **Launch screen background colour** | Changes the background colour behind the Waze logo while it starts. | • Background colour<br>• Custom colour |
 | **Live drive sharing** | Adds the hidden share-your-drive link. |  |
-| **New alert icons** | Uses Waze's newer alert icons. |  |
+| **🧪 New alert icons** | Uses Waze's newer alert icons. |  |
 | **No duplicate car alerts** | Keeps alerts on the map only, without the extra car alert card. |  |
 | **No usage stats** | Stops Waze collecting and uploading usage stats. |  |
-| **Picture-in-picture** | Floats Waze in a small window when you leave the app. Touch doesn't work yet. |  |
+| **🧪 Picture-in-picture** | Floats Waze in a small window when you leave the app. Touch doesn't work yet. |  |
 | **Remove ads** | Removes ads. | • Block beacon popups |
 | **Remove telemetry** | Stops crash reports and analytics leaving the app. Traffic and alerts still work. |  |
 | **Rename app** | Changes the app's name in your launcher. The package stays com.waze. | • App name |
 | **Resume drive prompt** | Adds a switch to hide Waze's offer to resume the last trip. | • When Waze offers to resume the last trip |
-| **Show FPS counter** | Adds a switch to show the map's frame rate at the top of the screen. |  |
+| **🧪 Show FPS counter** | Adds a switch to show the map's frame rate at the top of the screen. |  |
 | **Skip sign-in** | Starts as a guest, straight to the map. |  |
 | **Smoother Android Auto map** | Smooths map movement on Android Auto. |  |
 | **Speed cameras** | Shows fixed speed cameras from Radarbot, on the phone and Android Auto. |  |
@@ -81,6 +81,8 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 | **UI Themes** | Changes Waze's colours, separately for light and dark mode. | • Light theme<br>• Dark theme |
 | **Unlock driver moods** | Unlocks all moods on the device. | • Keep my mood after a restart |
 | **YouTube Music as a Waze audio partner** | Lets Morphe and stock YouTube Music play through Waze's audio player. |  |
+
+🧪 = experimental: it works, but may break, misbehave or change.
 
 </details>
 
