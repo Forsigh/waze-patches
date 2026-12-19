@@ -40,7 +40,6 @@ public final class StopSigns {
     private static final String PREFS_VERSION = "stop_signs_data_version";
     private static final String PREFS_REGION = "stop_signs_region";
     private static final String CUSTOM_PREFIX = "custom:";
-    private static final int QUERY_FACTOR = 4;
 
     /** Keep packs outside Waze's files dir, which Waze cleans during startup on 5.30. */
     private static File packFile(Context context, String name) {
@@ -471,14 +470,15 @@ public final class StopSigns {
         int latMax = (int) Math.ceil(maxLat * 1e6);
         int lonMin = (int) Math.floor(minLon * 1e6);
         int lonMax = (int) Math.ceil(maxLon * 1e6);
-        int queryLimit = Math.max(1000, Math.min(8000, limit * 80));
         Cursor cursor = null;
         try {
+            // Read every sign in the box and keep the nearest ones to its centre. A SQL LIMIT
+            // before that sort would keep an arbitrary slice on a wide (car) map view.
             cursor = db.rawQuery(
                     "SELECT lat_e6, lon_e6 FROM stop_signs WHERE lat_e6 >= ? AND lat_e6 <= ? " +
-                            "AND lon_e6 >= ? AND lon_e6 <= ? LIMIT ?",
+                            "AND lon_e6 >= ? AND lon_e6 <= ?",
                     new String[] {String.valueOf(latMin), String.valueOf(latMax),
-                            String.valueOf(lonMin), String.valueOf(lonMax), String.valueOf(queryLimit)});
+                            String.valueOf(lonMin), String.valueOf(lonMax)});
             while (cursor.moveToNext()) {
                 out.add(new int[] {cursor.getInt(0), cursor.getInt(1)});
             }
