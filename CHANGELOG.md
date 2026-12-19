@@ -1,3 +1,12 @@
+## [0.30.79](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79) (2026-12-19)
+
+Promotes 0.30.79-dev.2 to the stable channel. Waze 5.29.5.0 is the stable target; Waze 5.30.0.0 stays experimental.
+
+- **Waze: 5.30.0.0 support (experimental).** The bundle patches Waze 5.30.0.0 and 5.29.5.0. 5.30.0.0 is marked experimental in Morphe Manager; 5.29.5.0 stays stable. Waze 5.29.0.0 and 5.28.4.900 are dropped. All 42 rows apply cleanly on both.
+- **Waze: Stop signs on the map.** Opt-in under Forsigh Patches > Alerts with no bundled pack; fetching a city or country and importing an offline SQLite pack both work on 5.30, and its rows, database status, fetch dialog and result messages follow the selected language.
+- **Waze: Driving assistant and translations.** Driving assistant is ported to 5.30, including the fuel search hook and the map and car screens; missing translations for Hide recent destinations and dialog buttons are filled in.
+- **Waze: Car alerts as notifications were removed**, since they only worked on 5.28.4.900.
+
 ## [0.30.79-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79-dev.2) (2026-12-18)
 
 - **Waze: Stop signs on the map now speaks every panel language.** Its rows, database status, fetch dialog and result messages follow the selected language; all 34 non-English languages are complete.

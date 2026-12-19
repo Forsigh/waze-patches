@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-18T17:56:42",
-  "description": "Pre-release 0.30.79-dev.2: adds Waze 5.30.0.0 as experimental support next to stable 5.29.5.0. Drops 5.29.0.0 and 5.28.4.900. Stop signs on the map is opt-in and no pack is bundled. Stop signs and the remaining new rows are translated in all 35 panel languages.",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.79-dev.2/patches-0.30.79-dev.2.mpp",
+  "created_at": "2026-12-19T21:07:23",
+  "description": "Stable 0.30.79: Waze 5.30.0.0 support (experimental) next to stable 5.29.5.0, translated Stop signs on the map with city or country fetch and offline SQLite import, and the Driving assistant port. Needs Morphe Manager 2.11.0+.",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.79/patches-0.30.79.mpp",
   "signature_download_url": "",
-  "version": "0.30.79-dev.2",
-  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79-dev.2"
+  "version": "0.30.79",
+  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.79"
 }
