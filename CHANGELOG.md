@@ -1,3 +1,7 @@
+## [0.30.80-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.3) (2026-12-20)
+
+- **Waze: Radarbot camera signs are back on wide city and metro maps.** The zoom limit for map signs is restored to the earlier range, so cameras no longer disappear when the map is zoomed out; stop signs keep their closer range.
+
 ## [0.30.80-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.2) (2026-12-19)
 
 - **Waze: Forsigh Patches menu redesign.** Patch categories are grouped into separate cards with coloured icons, counts and clearer spacing. Audio apps stays on top and expanded, and the list follows Waze's light or AMOLED dark theme.
