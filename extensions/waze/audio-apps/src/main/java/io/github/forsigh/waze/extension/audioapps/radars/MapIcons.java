@@ -54,10 +54,10 @@ public final class MapIcons {
     /** At most this many icons, nearest to the middle of the screen first. */
     private static final int CAP = 200;
     /**
-     * A screen whose diagonal is longer than this is zoomed too far out: no icons there, as Waze
-     * hides its own alerts at that scale.
+     * A screen whose diagonal is longer than this is zoomed too far out for camera signs. 60 km
+     * keeps city and metro overviews covered; the spacing below keeps wide views sparse.
      */
-    private static final double MAX_DIAG_M = 15_000;
+    private static final double MAX_DIAG_M = 60_000;
     /** The icons cover the visible area grown by this share of its size on every side. */
     private static final double MARGIN = 0.5;
     /**
@@ -81,8 +81,8 @@ public final class MapIcons {
     private static final String PREFIX = "radarmod|";
     /** Tag prefix of OpenStreetMap stop-sign markers. */
     private static final String STOP_PREFIX = "stopsign|";
-    /** Stop signs follow the camera visibility range, which includes the wider car map view. */
-    private static final double MAX_STOP_DIAG_M = MAX_DIAG_M;
+    /** Stop signs stay limited to the closer city view, even though camera signs go wider. */
+    private static final double MAX_STOP_DIAG_M = 15_000;
     /** Room kept for stop signs even when camera icons fill the icon cap. */
     private static final int STOP_CAP = 60;
 
