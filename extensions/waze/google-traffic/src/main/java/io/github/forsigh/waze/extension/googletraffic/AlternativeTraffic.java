@@ -175,7 +175,7 @@ public final class AlternativeTraffic {
         Application app = (Application) context;
         SharedPreferences store = app.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE);
         enabled = store.getBoolean(PREF_ENABLED, true);
-        showGreen = false;
+        showGreen = true;
         Log.i(TAG, "Google traffic overlay initialised enabled=" + enabled);
         if (trafficPreferenceListener == null) {
             trafficPreferenceListener = (preferences, key) -> {

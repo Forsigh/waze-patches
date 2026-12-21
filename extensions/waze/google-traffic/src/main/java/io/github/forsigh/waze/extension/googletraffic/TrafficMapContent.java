@@ -19,9 +19,9 @@ public final class TrafficMapContent {
     static final int DASHED_CLOSURE = 8;
     private static final int TRAFFIC_ID_BASE = 0x40000000;
     private static final int ID_MASK = 0x3fffffff;
-    private static final int MAX_RENDER_LINES = 512;
-    private static final int MAX_RENDER_VERTICES = 4096;
-    private static final int MAX_GREEN_LINES = 64;
+    private static final int MAX_RENDER_LINES = 2048;
+    private static final int MAX_RENDER_VERTICES = 16384;
+    private static final int MAX_GREEN_LINES = MAX_RENDER_LINES;
     private static final int[] STYLE_PRIORITY = {DASHED_CLOSURE, LIGHT_RED, AMBER, GREEN};
     private static final byte[] ALL_ZOOMS = allZooms();
 
@@ -35,10 +35,9 @@ public final class TrafficMapContent {
         int vertexCount = 0;
         for (int priority : STYLE_PRIORITY) {
             List<TrafficTileDecoder.Line> candidates = priority == GREEN ? green : linesOfStyle(lines, priority);
-            int lineLimit = priority == AMBER ? MAX_RENDER_LINES - greenLimit : MAX_RENDER_LINES;
             int greenCount = 0;
             for (TrafficTileDecoder.Line line : candidates) {
-                if (ids.size() >= lineLimit || (priority == GREEN && greenCount >= greenLimit)) break;
+                if (ids.size() >= MAX_RENDER_LINES || (priority == GREEN && greenCount >= greenLimit)) break;
                 int count = line.coordinates.length / 2;
                 if (count > MAX_RENDER_VERTICES - vertexCount) continue;
                 int hash = (31 * Arrays.hashCode(line.coordinates) + priority) & ID_MASK;
