@@ -749,20 +749,101 @@ final class Fuel {
     }
 
     /**
-     * Removes {@code picked} and all sibling stations in the same refuel leg (or within 20 km),
-     * so choosing one station clears neighboring alternatives without hiding future legs. Pure.
+     * Removes {@code picked} and all sibling stations in the same refuel leg. When {@code picked.leg < 0}
+     * (unassigned leg), falls back to removing neighboring stations within 20 km. Pure.
      */
     static List<Station> removeLegStations(List<Station> stations, Station picked) {
         List<Station> out = new ArrayList<>();
         if (stations == null) return out;
         for (Station s : stations) {
             if (s == null || s == picked) continue;
-            if (picked != null && (s.leg == picked.leg || Stops.dist(s.lat, s.lon, picked.lat, picked.lon) < 20_000)) {
-                continue;
+            if (picked != null) {
+                if (picked.leg >= 0) {
+                    if (s.leg == picked.leg) continue;
+                } else if (Stops.dist(s.lat, s.lon, picked.lat, picked.lon) < 20_000) {
+                    continue;
+                }
             }
             out.add(s);
         }
         return out;
+    }
+
+    /**
+     * Estimates how many refuel stops are needed on a route of {@code routeRemainingM} given the
+     * current range left and full-tank range (0 when the destination is comfortably reachable). Pure.
+     */
+    static int estimateStopsNeeded(double routeRemainingM, int firstRangeKm, int maxRangeKm) {
+        if (routeRemainingM <= 0) return 0;
+        double reach = reachM(Math.max(10, firstRangeKm));
+        if (routeRemainingM <= reach) return 0;
+        List<double[]> ws = legWindows(0, routeRemainingM, firstRangeKm, maxRangeKm);
+        return ws.size();
+    }
+
+    /**
+     * Refines detour distance and duration for up to 4 candidates using OSRM overview=false calls,
+     * budgeted to keep UI responsive (stops enriching after 3.5 s). Recomputes cost and role badges
+     * if refined detours change the winners. IO thread only.
+     */
+    static void refineDetours(RouteTracker.Route r, List<Station> candidates, double litres, double l100, long deadlineMs) {
+        if (r == null || candidates == null || candidates.isEmpty()) return;
+        double len = r.length();
+        boolean changed = false;
+        int checked = 0;
+        for (Station st : candidates) {
+            if (checked >= 4 || android.os.SystemClock.elapsedRealtime() >= deadlineMs) break;
+            if (st == null || st.along < 0) continue;
+            double pre = Math.max(0, st.along - 5_000);
+            double post = Math.min(len, st.along + 5_000);
+            if (post - pre < 1_000) continue;
+            double[] p1 = RouteTracker.pointAt(r, pre);
+            double[] p2 = RouteTracker.pointAt(r, post);
+            int[] det = StopLegs.fetchDetourSecMeters(p1[0], p1[1], st.lat, st.lon, p2[0], p2[1]);
+            checked++;
+            if (det != null) {
+                st.detourM = det[1];
+                st.detourMin = Math.max(0, (int) Math.round(det[0] / 60.0));
+                st.cost = st.price * litres + (st.detourM / 1000.0) * (l100 / 100.0) * st.price;
+                changed = true;
+            }
+        }
+        if (changed) assignRoles(candidates);
+    }
+
+    private static void assignRoles(List<Station> cands) {
+        if (cands == null || cands.isEmpty()) return;
+        Station cheapest = null, shortest = null, balanced = null;
+        double bestBalance = Double.MAX_VALUE;
+        for (Station st : cands) {
+            st.role = 0;
+            st.badge = "";
+            if (cheapest == null || st.cost < cheapest.cost - 0.05
+                    || (Math.abs(st.cost - cheapest.cost) <= 0.05 && st.detourM < cheapest.detourM)) {
+                cheapest = st;
+            }
+            if (shortest == null || st.detourM < shortest.detourM - 100
+                    || (Math.abs(st.detourM - shortest.detourM) <= 100 && st.along > shortest.along)) {
+                shortest = st;
+            }
+            double score = st.cost + st.detourMin * 0.30;
+            if (score < bestBalance) {
+                bestBalance = score;
+                balanced = st;
+            }
+        }
+        if (cheapest != null) {
+            cheapest.badge = T.t("Cheapest");
+            cheapest.role = 1;
+        }
+        if (shortest != null && shortest.role == 0) {
+            shortest.badge = shortest.detourMin == 0 ? T.t("On the route") : T.t("Shortest detour");
+            shortest.role = 2;
+        }
+        if (balanced != null && balanced.role == 0) {
+            balanced.badge = T.t("Balanced");
+            balanced.role = 3;
+        }
     }
 
     /**
@@ -789,6 +870,31 @@ final class Fuel {
         return out;
     }
 
+    /** Maximum refined detour duration kept when reasonable alternatives exist on a leg. */
+    static final int MAX_DETOUR_MIN = 20;
+
+    /**
+     * Drops candidate stations whose refined detour exceeds {@link #MAX_DETOUR_MIN} minutes whenever
+     * at least one shorter candidate exists; otherwise keeps up to 2 shortest-detour stations. Pure.
+     */
+    static List<Station> pruneExcessiveDetours(List<Station> cands) {
+        if (cands == null) return new ArrayList<>();
+        if (cands.size() <= 1) return new ArrayList<>(cands);
+        List<Station> kept = new ArrayList<>();
+        for (Station st : cands) {
+            if (st != null && st.detourMin <= MAX_DETOUR_MIN) kept.add(st);
+        }
+        if (!kept.isEmpty()) return kept;
+        List<Station> sorted = new ArrayList<>(cands);
+        java.util.Collections.sort(sorted, new java.util.Comparator<Station>() {
+            @Override
+            public int compare(Station a, Station b) {
+                return Integer.compare(a.detourMin, b.detourMin);
+            }
+        });
+        return new ArrayList<>(sorted.subList(0, Math.min(2, sorted.size())));
+    }
+
     /**
      * Collects candidate stations across all refuel legs of a route (using {@code firstRangeKm} for the
      * first leg and {@code maxRangeKm} for subsequent legs). IO thread.
@@ -801,12 +907,16 @@ final class Fuel {
         int rKm = Math.max(10, firstRangeKm);
         int maxKm = Math.max(10, maxRangeKm);
         double len = r.length();
+        long detourDeadlineMs = android.os.SystemClock.elapsedRealtime() + 3_500L;
         for (int leg = 0; leg < 6; leg++) {
             double[] w = window(cur, len, rKm);
             boolean arrives = w[2] > 0;
             if (arrives && leg > 0) break;
             List<Station> cands = candidatesBetween(r, w[0], w[1], type, litres, l100);
-            if (cands != null) {
+            if (cands != null && !cands.isEmpty()) {
+                refineDetours(r, cands, litres, l100, detourDeadlineMs);
+                cands = pruneExcessiveDetours(cands);
+                assignRoles(cands);
                 for (Station st : cands) {
                     String k = st.cc + st.id + "|" + Math.round(st.lat * 1e4) + "," + Math.round(st.lon * 1e4);
                     if (seen.add(k)) {

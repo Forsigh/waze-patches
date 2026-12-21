@@ -18,6 +18,7 @@ private const val SOUND = "Lio/github/forsigh/waze/extension/audioapps/drive/Sou
 private const val ROUTES = "Lio/github/forsigh/waze/extension/audioapps/drive/Routes;"
 private const val DRIVE_NAV = "Lio/github/forsigh/waze/extension/audioapps/drive/DriveNav;"
 private const val STOPS = "Lio/github/forsigh/waze/extension/audioapps/drive/Stops;"
+private const val STOPS_UI = "Lio/github/forsigh/waze/extension/audioapps/drive/StopsEtaUi;"
 private const val FUEL_SEARCH = "Lio/github/forsigh/waze/extension/audioapps/drive/FuelSearch;"
 private const val DRIVE_CONFIG = "Lio/github/forsigh/waze/extension/audioapps/drive/DriveConfig;"
 private val SCREENS = listOf(
@@ -374,15 +375,52 @@ private fun BytecodePatchContext.hookNativeUi() {
     } ?: throw PatchException("drivingAssistantPatch: no onNavigationStateChangedJNI(ZI)")
     stateCb.addInstructions(0, "invoke-static {p1, p2}, $STOPS->onNavigationState(ZI)V")
 
-    // 4. Add queued stops bar inside Waze's bottom ETA drawer (AddAStopWidget.j).
-    //    Insert at entry: the loop at the end of j() overwrites p0 with an Iterator and branches to return-void.
+    // 4. Native-feel multi-stop & fuel banner integration inside Waze's bottom ETA drawer.
+    //    All hooks are inserted at index 0 BEFORE Waze methods overwrite p0.
     val addStopWidget = mutableClassDefBy("Lcom/waze/main_screen/bottom_bars/scrollable_eta/scrollable_widgets/AddAStopWidget;")
     val refreshWidget = addStopWidget.methods.singleOrNull { m ->
         m.name == "j" && m.parameterTypes.isEmpty() && m.returnType == "V" && m.implementation != null
     } ?: throw PatchException("drivingAssistantPatch: AddAStopWidget.j() not found")
     refreshWidget.addInstructions(
         0,
-        "invoke-static/range {p0 .. p0}, $STOPS->decorateAddStopWidget(Landroid/widget/LinearLayout;)V",
+        "invoke-static/range {p0 .. p0}, $STOPS_UI->onAddStopWidgetRefreshed(Landroid/widget/LinearLayout;)V",
+    )
+
+    // 4b. Hook scrollable_widgets/o (ETA route details widget) to render stop cards, remove button,
+    //     fuel suggestion banner and native quick-action footer directly inside Waze's ETA drawer.
+    val routeDetails = mutableClassDefBy("Lcom/waze/main_screen/bottom_bars/scrollable_eta/scrollable_widgets/o;")
+    val hasAddStopField = routeDetails.instanceFields.any { f ->
+        f.name == "s" && f.type == "Lcom/waze/main_screen/bottom_bars/scrollable_eta/scrollable_widgets/AddAStopWidget;"
+    }
+    val hasAndThenField = routeDetails.instanceFields.any { f ->
+        f.name == "t" && f.type == "Landroidx/cardview/widget/CardView;"
+    }
+    if (!hasAddStopField || !hasAndThenField) {
+        throw PatchException("drivingAssistantPatch: scrollable_widgets/o fields s/t do not match expected layout")
+    }
+    val bindDetails = routeDetails.methods.singleOrNull { m ->
+        m.name == "f" && m.returnType == "V" && m.implementation != null &&
+            m.parameterTypes.singleOrNull() == "Lcom/waze/navigate/cj;"
+    } ?: throw PatchException("drivingAssistantPatch: scrollable_widgets/o.f(cj) not found")
+    bindDetails.addInstructions(
+        0,
+        "invoke-static/range {p0 .. p1}, $STOPS_UI->onRouteDetailsBound(Landroid/view/ViewGroup;Ljava/lang/Object;)V",
+    )
+    val bindSecondStop = routeDetails.methods.singleOrNull { m ->
+        m.name == "k" && m.returnType == "Lg/ab;" && m.implementation != null &&
+            m.parameterTypes.joinToString("") ==
+            "Lcom/waze/main_screen/bottom_bars/scrollable_eta/scrollable_widgets/o;Lcom/waze/navigate/cj;Ljava/lang/String;"
+    } ?: throw PatchException("drivingAssistantPatch: scrollable_widgets/o.k(o, cj, String) not found")
+    bindSecondStop.addInstructions(
+        0,
+        "invoke-static {p0, p2}, $STOPS_UI->onSecondStopBound(Landroid/view/ViewGroup;Ljava/lang/String;)V",
+    )
+    val resetDetails = routeDetails.methods.singleOrNull { m ->
+        m.name == "g" && m.parameterTypes.isEmpty() && m.returnType == "V" && m.implementation != null
+    } ?: throw PatchException("drivingAssistantPatch: scrollable_widgets/o.g() not found")
+    resetDetails.addInstructions(
+        0,
+        "invoke-static/range {p0 .. p0}, $STOPS_UI->onRouteDetailsReset(Landroid/view/ViewGroup;)V",
     )
 
     // 5. Every category search (search screen chip, ETA drawer, side menu, car) builds a
