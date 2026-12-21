@@ -128,6 +128,11 @@ public final class RadarApi {
         return Radars.camerasLoaded();
     }
 
+    /** True when every Radarbot country feed covering the latest GPS fix is loaded in memory. */
+    public static boolean currentCountryLoaded() {
+        return Radars.currentCountryLoaded();
+    }
+
     /** True when a known fixed camera for cars lies within {@code radiusM} of the point. */
     public static boolean hasCameraNear(double lat, double lon, int radiusM) {
         return Radars.hasFixedCameraNear(lat, lon, radiusM, Float.NaN);

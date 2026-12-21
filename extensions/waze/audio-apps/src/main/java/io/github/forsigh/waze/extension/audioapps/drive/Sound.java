@@ -188,11 +188,11 @@ public final class Sound {
                     .getField("CONFIG_VALUE_SOUND_ROUTE_TO_SPEAKER_ANDROID").get(null);
             if (cfg == null) return false;
             try {
-                Object val = cfg.getClass().getMethod("c").invoke(cfg);
+                Object val = cfg.getClass().getMethod("b").invoke(cfg);
                 if (val instanceof Boolean) return (Boolean) val;
             } catch (NoSuchMethodException ignored) {
             }
-            Object val = cfg.getClass().getMethod("a").invoke(cfg);
+            Object val = cfg.getClass().getMethod("c").invoke(cfg);
             return val instanceof Boolean && (Boolean) val;
         } catch (Throwable ignored) {
             return false;
@@ -242,6 +242,10 @@ public final class Sound {
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .setBufferSizeInBytes(pcm.length * 2)
                     .build();
+            if (track.getState() == AudioTrack.STATE_UNINITIALIZED) {
+                Log.w(Drive.TAG, "tone track uninitialized");
+                return;
+            }
             if (routeToSpeaker(am, car)) {
                 for (AudioDeviceInfo dev : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
                     if (dev.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
@@ -251,7 +255,7 @@ public final class Sound {
                 }
             }
             int written = track.write(pcm, 0, pcm.length);
-            if (written > 0) {
+            if (written > 0 && track.getState() == AudioTrack.STATE_INITIALIZED) {
                 track.play();
                 long waitMs = (pcm.length * 1000L / SAMPLE_RATE) + 60L;
                 Thread.sleep(waitMs);
