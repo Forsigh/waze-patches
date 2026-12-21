@@ -1,3 +1,8 @@
+## [0.30.80-dev.4](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.4) (2026-12-21)
+
+- **Waze: Google Maps traffic now covers the whole map.** Free-flowing traffic shows in green again, and the overlay no longer stops after a small part of the map.
+- **Waze: Google Maps traffic paints wide over the road.** Traffic lines now use Waze's wide road style, so they sit on the road instead of looking thin.
+
 ## [0.30.80-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.3) (2026-12-20)
 
 - **Waze: Radarbot camera signs are back on wide city and metro maps.** The zoom limit for map signs is restored to the earlier range, so cameras no longer disappear when the map is zoomed out; stop signs keep their closer range.
