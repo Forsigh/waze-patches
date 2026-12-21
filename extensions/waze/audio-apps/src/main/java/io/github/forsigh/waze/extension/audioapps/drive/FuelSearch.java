@@ -1011,7 +1011,8 @@ public final class FuelSearch {
         rlp.topMargin = DriveUi.dp(a, 10);
         row.setLayoutParams(rlp);
 
-        boolean hasMoreLegs = selected != null && nextRemainingLeg(remaining, selected.leg) >= 0;
+        List<Fuel.Station> afterPick = selected == null ? remaining : Fuel.removeLegStations(remaining, selected);
+        boolean hasMoreLegs = selected != null && nextRemainingLeg(afterPick, selected.leg) >= 0;
         String primaryLabel;
         if (hasMoreLegs) {
             int nextStep = pickedStations.size() + 1;

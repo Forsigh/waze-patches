@@ -269,6 +269,22 @@ public final class StopsEtaUi {
         });
     }
 
+    /** True when Waze's scrollable ETA drawer is expanded over the area where floating HUD pills sit. */
+    public static boolean isDrawerExpanded() {
+        try {
+            ViewGroup host = hostRef == null ? null : hostRef.get();
+            if (host == null || !host.isAttachedToWindow() || !host.isShown()) return false;
+            View target = findByName(host, "contentContainer");
+            if (target == null || !target.isShown()) target = host;
+            android.graphics.Rect vis = new android.graphics.Rect();
+            if (!target.getGlobalVisibleRect(vis) || vis.height() <= 0) return false;
+            int screenH = host.getResources().getDisplayMetrics().heightPixels;
+            return screenH > 0 && vis.top < (int) (screenH * 0.72f);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     // endregion
 
     private static ViewGroup findHostWidget(View v) {
@@ -408,6 +424,8 @@ public final class StopsEtaUi {
                     cumSec += Stops.DEFAULT_FUEL_STOP_MIN * 60L;
                 }
             }
+            boolean compact = !queue.isEmpty() && (current != null || queue.size() >= 2);
+            int gapDp = compact ? 4 : 5;
             for (int i = 0; i < queue.size(); i++) {
                 Stops.Stop s = queue.get(i);
                 int legIdx = i + offset;
@@ -416,8 +434,8 @@ public final class StopsEtaUi {
                 long pauseSec = s.kind == Stops.KIND_FUEL ? Stops.DEFAULT_FUEL_STOP_MIN * 60L : 0L;
                 int displayNum = offset + i + 1;
                 container.addView(
-                        buildQueuedStopCard(c, host, theme, displayNum, i, queue.size(), current != null, s, legSec, cumSec),
-                        cardLp(c, 5));
+                        buildQueuedStopCard(c, host, theme, displayNum, i, queue.size(), current != null, s, legSec, cumSec, compact),
+                        cardLp(c, gapDp));
                 cumSec += pauseSec;
             }
 
@@ -435,15 +453,15 @@ public final class StopsEtaUi {
                     ? lastDestEtaSec + stop1FuelPause
                     : (cumSec > 0 ? cumSec : Math.max(0, lastDestEtaSec));
             int finalNum = allStops.size() + 1;
-            container.addView(buildDestinationCard(c, theme, finalNum, destName, totalDisplaySec), cardLp(c, 5));
+            container.addView(buildDestinationCard(c, theme, finalNum, destName, totalDisplaySec, compact), cardLp(c, gapDp));
 
             // Discreet fuel recommendation if trip still needs fuel and no fuel stop added yet
             if (showFuelBanner) {
-                container.addView(buildFuelBanner(c, host, theme), cardLp(c, 5));
+                container.addView(buildFuelBanner(c, host, theme), cardLp(c, gapDp));
             }
 
             // Unified native-styled footer: "+ Add a stop" + Gas / Food / Parking + order/clear chips
-            container.addView(buildActionFooter(c, host, theme, queue.size(), current != null), cardLp(c, 5));
+            container.addView(buildActionFooter(c, host, theme, queue.size(), current != null, compact), cardLp(c, gapDp));
             container.setVisibility(View.VISIBLE);
         } catch (Throwable t) {
             Drive.log("stops ui: sync failed " + t);
@@ -606,13 +624,14 @@ public final class StopsEtaUi {
 
     private static View buildQueuedStopCard(Context c, ViewGroup host, ThemeTokens theme,
                                             int displayNum, final int queueIndex, int queueSize,
-                                            boolean hasCurrent, Stops.Stop s, double legSec, long cumSec) {
+                                            boolean hasCurrent, Stops.Stop s, double legSec, long cumSec,
+                                            boolean compact) {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackground(cardBg(c, theme));
         int pH = theme.cardMarginPx;
-        int pV = DriveUi.dp(c, 12);
+        int pV = DriveUi.dp(c, compact ? 8 : 12);
         card.setPadding(DriveUi.dp(c, 14), pV, DriveUi.dp(c, 10), pV);
 
         int badgeColor = s.kind == Stops.KIND_FUEL ? 0xFF2E7D32 : theme.textSecondary;
@@ -708,12 +727,12 @@ public final class StopsEtaUi {
     }
 
     private static View buildDestinationCard(Context c, ThemeTokens theme, int displayNum,
-                                             String destName, long totalSec) {
+                                             String destName, long totalSec, boolean compact) {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackground(cardBg(c, theme));
-        int pV = DriveUi.dp(c, 12);
+        int pV = DriveUi.dp(c, compact ? 8 : 12);
         card.setPadding(DriveUi.dp(c, 14), pV, theme.cardMarginPx, pV);
 
         card.addView(numberBadge(c, String.valueOf(displayNum), theme.accent, theme.accent, true));
@@ -839,25 +858,26 @@ public final class StopsEtaUi {
     }
 
     private static View buildActionFooter(Context c, final ViewGroup host, ThemeTokens theme,
-                                          int queueSize, boolean hasCurrent) {
+                                          int queueSize, boolean hasCurrent, boolean compact) {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(cardBg(c, theme));
-        int pad = DriveUi.dp(c, 12);
+        int pad = DriveUi.dp(c, compact ? 8 : 12);
         card.setPadding(pad, pad, pad, pad);
 
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
+        int btnH = DriveUi.dp(c, compact ? 38 : 44);
         TextView addBtn = new TextView(c);
         addBtn.setText("+ " + T.t("Add a stop"));
-        addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, compact ? 14.5f : 15.5f);
         addBtn.setTypeface(Typeface.DEFAULT_BOLD);
         addBtn.setTextColor(theme.accent);
         addBtn.setGravity(Gravity.CENTER);
         GradientDrawable abg = new GradientDrawable();
-        abg.setCornerRadius(DriveUi.dp(c, 22));
+        abg.setCornerRadius(btnH / 2f);
         abg.setColor(theme.bgSurface);
         if (theme.needsBorder()) abg.setStroke(DriveUi.dp(c, 1), theme.stroke);
         addBtn.setBackground(abg);
@@ -867,10 +887,10 @@ public final class StopsEtaUi {
                 triggerNativeAddStop(host);
             }
         });
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, DriveUi.dp(c, 44), 1f);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, btnH, 1f);
         row.addView(addBtn, alp);
 
-        row.addView(quickCircleBtn(c, theme, "⛽", new View.OnClickListener() {
+        row.addView(quickCircleBtn(c, theme, "⛽", compact, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (DriveConfig.on(DriveConfig.FUEL_ON)) {
@@ -882,13 +902,13 @@ public final class StopsEtaUi {
                 }
             }
         }));
-        row.addView(quickCircleBtn(c, theme, "🍴", new View.OnClickListener() {
+        row.addView(quickCircleBtn(c, theme, "🍴", compact, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 triggerNativeQuickCategory(host, 2, "food");
             }
         }));
-        row.addView(quickCircleBtn(c, theme, "🅿️", new View.OnClickListener() {
+        row.addView(quickCircleBtn(c, theme, "🅿️", compact, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 triggerNativeQuickCategory(host, 3, "parking");
@@ -897,15 +917,16 @@ public final class StopsEtaUi {
         card.addView(row);
 
         if (queueSize >= 2 || (hasCurrent && queueSize >= 1)) {
+            int chipH = DriveUi.dp(c, compact ? 28 : 32);
             LinearLayout subRow = new LinearLayout(c);
             subRow.setOrientation(LinearLayout.HORIZONTAL);
             subRow.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            slp.topMargin = DriveUi.dp(c, 8);
+            slp.topMargin = DriveUi.dp(c, compact ? 6 : 8);
 
             if (queueSize >= 2) {
-                TextView opt = footerChip(c, theme, "⇅ " + T.t("Shortest order"), theme.accent);
+                TextView opt = footerChip(c, theme, "⇅ " + T.t("Shortest order"), theme.accent, chipH);
                 opt.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -915,9 +936,9 @@ public final class StopsEtaUi {
                 subRow.addView(opt);
             }
             if (queueSize >= 1) {
-                TextView clear = footerChip(c, theme, T.t("Clear extra stops"), theme.textSecondary);
+                TextView clear = footerChip(c, theme, T.t("Clear extra stops"), theme.textSecondary, chipH);
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, DriveUi.dp(c, 32));
+                        ViewGroup.LayoutParams.WRAP_CONTENT, chipH);
                 if (queueSize >= 2) clp.leftMargin = DriveUi.dp(c, 8);
                 clear.setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -932,17 +953,17 @@ public final class StopsEtaUi {
         return card;
     }
 
-    private static View quickCircleBtn(Context c, ThemeTokens theme, String emoji, View.OnClickListener click) {
+    private static View quickCircleBtn(Context c, ThemeTokens theme, String emoji, boolean compact, View.OnClickListener click) {
         TextView tv = new TextView(c);
         tv.setText(emoji);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, compact ? 15.5f : 17);
         tv.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
         bg.setColor(theme.bgSurface);
         if (theme.needsBorder()) bg.setStroke(DriveUi.dp(c, 1), theme.stroke);
         tv.setBackground(bg);
-        int size = DriveUi.dp(c, 44);
+        int size = DriveUi.dp(c, compact ? 38 : 44);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
         lp.leftMargin = DriveUi.dp(c, 8);
         tv.setLayoutParams(lp);
@@ -950,7 +971,7 @@ public final class StopsEtaUi {
         return tv;
     }
 
-    private static TextView footerChip(Context c, ThemeTokens theme, String label, int textColor) {
+    private static TextView footerChip(Context c, ThemeTokens theme, String label, int textColor, int heightPx) {
         TextView tv = new TextView(c);
         tv.setText(label);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
@@ -958,14 +979,14 @@ public final class StopsEtaUi {
         tv.setTextColor(textColor);
         tv.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(DriveUi.dp(c, 16));
+        bg.setCornerRadius(heightPx / 2f);
         bg.setColor(theme.bgSurface);
         if (theme.needsBorder()) bg.setStroke(DriveUi.dp(c, 1), theme.stroke);
         tv.setBackground(bg);
         int h = DriveUi.dp(c, 12);
         tv.setPadding(h, 0, h, 0);
         tv.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, DriveUi.dp(c, 32)));
+                ViewGroup.LayoutParams.WRAP_CONTENT, heightPx));
         return tv;
     }
 
