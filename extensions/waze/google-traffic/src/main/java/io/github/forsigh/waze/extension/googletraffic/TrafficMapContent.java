@@ -43,8 +43,9 @@ public final class TrafficMapContent {
                 if (count > MAX_RENDER_VERTICES - vertexCount) continue;
                 int hash = (31 * Arrays.hashCode(line.coordinates) + priority) & ID_MASK;
                 while (!ids.add(TRAFFIC_ID_BASE | hash)) hash = (hash + 1) & ID_MASK;
-                int rendererStyle = priority == DASHED_CLOSURE ? priority : priority + 1;
-                writeLine(result, line.coordinates, TRAFFIC_ID_BASE | hash, rendererStyle);
+                // The PRIMARY variants draw the wide traffic stroke over the road; the SECONDARY
+                // variants are road-width strokes and look like thin lines on the map.
+                writeLine(result, line.coordinates, TRAFFIC_ID_BASE | hash, priority);
                 vertexCount += count;
                 if (priority == GREEN) greenCount++;
             }
