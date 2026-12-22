@@ -398,19 +398,30 @@ private fun BytecodePatchContext.hookNativeUi() {
     if (!hasAddStopField || !hasAndThenField) {
         throw PatchException("drivingAssistantPatch: scrollable_widgets/o fields s/t do not match expected layout")
     }
+    // The route-details payload is com.waze.navigate.cj on 5.30 and ck on 5.29; anchor its methods by shape.
+    val routeDetailsClass = "Lcom/waze/main_screen/bottom_bars/scrollable_eta/scrollable_widgets/o;"
     val bindDetails = routeDetails.methods.singleOrNull { m ->
         m.name == "f" && m.returnType == "V" && m.implementation != null &&
-            m.parameterTypes.singleOrNull() == "Lcom/waze/navigate/cj;"
-    } ?: throw PatchException("drivingAssistantPatch: scrollable_widgets/o.f(cj) not found")
+            m.parameterTypes.size == 1 && m.parameterTypes.first().startsWith("Lcom/waze/navigate/")
+    } ?: throw PatchException("drivingAssistantPatch: scrollable_widgets/o.f(navResult) not found")
+    val navResultType = bindDetails.parameterTypes.first().toString()
+    val navFields = mutableClassDefBy(navResultType).instanceFields.map { it.name to it.type }.toSet()
+    val expectedNavFields = setOf(
+        "a" to "I", "b" to "I", "f" to "Z",
+        "g" to "Ljava/lang/String;", "h" to "Ljava/lang/String;",
+    )
+    if (!navFields.containsAll(expectedNavFields)) {
+        throw PatchException("drivingAssistantPatch: nav result fields moved on $navResultType")
+    }
     bindDetails.addInstructions(
         0,
         "invoke-static/range {p0 .. p1}, $STOPS_UI->onRouteDetailsBound(Landroid/view/ViewGroup;Ljava/lang/Object;)V",
     )
+    val secondStopArgs = listOf(routeDetailsClass, navResultType, "Ljava/lang/String;").joinToString("")
     val bindSecondStop = routeDetails.methods.singleOrNull { m ->
         m.name == "k" && m.returnType == "Lg/ab;" && m.implementation != null &&
-            m.parameterTypes.joinToString("") ==
-            "Lcom/waze/main_screen/bottom_bars/scrollable_eta/scrollable_widgets/o;Lcom/waze/navigate/cj;Ljava/lang/String;"
-    } ?: throw PatchException("drivingAssistantPatch: scrollable_widgets/o.k(o, cj, String) not found")
+            m.parameterTypes.joinToString("") == secondStopArgs
+    } ?: throw PatchException("drivingAssistantPatch: scrollable_widgets/o.k(o, navResult, String) not found")
     bindSecondStop.addInstructions(
         0,
         "invoke-static {p0, p2}, $STOPS_UI->onSecondStopBound(Landroid/view/ViewGroup;Ljava/lang/String;)V",
