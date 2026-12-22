@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -35,12 +36,13 @@ import io.github.forsigh.waze.extension.audioapps.settings.PipUi;
 /**
  * Non-intrusive fuel-stop planner integrated with Waze's ETA drawer and map.
  *
- * <p>Never interrupts route start or Waze's Gas category search with blocking {@code AlertDialog}s:
+ * <p>Never interrupts route start with a blocking {@code AlertDialog}:
  * <ul>
  *   <li>Long/fuel-requiring routes show a discreet card inside the ETA drawer ({@link StopsEtaUi}).</li>
- *   <li>Opening Waze's Gas category search during a drive shows a small non-blocking bottom pill
- *   offering to jump into the route fuel planner while Waze's own results remain untouched.</li>
- *   <li>{@link #openPlanner} shows a single Waze-themed bottom sheet with quick range &amp; priority
+ *   <li>Waze's Gas category during a drive opens the planner. Waze's own results stay when the driver
+ *   asks for them in the planner, or when no country on the way has live prices: a small bottom pill
+ *   then leads to the planner.</li>
+ *   <li>{@link #openPlanner} shows a single Waze-themed bottom sheet with the range left, priority
  *   chips, live map pins, station preview card, and multi-leg refuel chaining.</li>
  * </ul>
  */
@@ -52,10 +54,16 @@ public final class FuelSearch {
 
     private static final int TRIES = 6;
     private static final long TRY_MS = 300;
+    /** Waze's result list is replaced as soon as it is there: looked for more often. */
+    private static final int DIRECT_TRIES = 60;
+    private static final long DIRECT_TRY_MS = 30;
+    private static final long NATIVE_ASKED_MS = 5_000;
     static final int CHEAPEST = 1, FASTEST = 2, BALANCED = 3;
-    private static final int[] RANGE_PRESETS_KM = {100, 200, 350, 500};
+    private static final long RANGE_SETTLE_MS = 600;
 
     private static int gen;
+    /** When the driver asked for Waze's own results in the planner ({@link Drive#now}). */
+    private static long nativeAskedAt = -1_000_000_000L;
     private static int searchGen;
     private static WeakReference<Activity> pillShownIn;
     private static WeakReference<Activity> pillDismissedIn;
@@ -130,6 +138,16 @@ public final class FuelSearch {
         return left > 0 ? left : (fallback > 0 ? fallback : 700);
     }
 
+    /**
+     * The range left one step up or down, in the unit shown: by 50, by 10 up to 100, never under 10
+     * nor, going up, over a full tank. Pure.
+     */
+    static int stepRange(int value, boolean up, int fullTank) {
+        int step = value < 100 || value == 100 && !up ? 10 : 50;
+        if (up) return Math.max(value, Math.min(fullTank, (value / step + 1) * step));
+        return Math.max(10, (value - 1) / step * step);
+    }
+
     static int savedMode() {
         int m = DriveConfig.num(DriveConfig.FUEL_PICK);
         return m >= CHEAPEST && m <= BALANCED ? m : BALANCED;
@@ -190,11 +208,57 @@ public final class FuelSearch {
                 public void run() {
                     if (!Stops.navigating() || Drive.route == null) return;
                     final int myGen = ++gen;
-                    tryShowSearchPill(TRIES, myGen);
+                    if (opensPlanner(Drive.now(), nativeAskedAt, countriesAhead(Drive.route))) {
+                        tryReplaceSearch(DIRECT_TRIES, myGen);
+                    } else {
+                        tryShowSearchPill(TRIES, myGen);
+                    }
                 }
             });
         } catch (Throwable t) {
             Drive.log("fuel search: hook failed " + t);
+        }
+    }
+
+    /** Whether the Gas category leads straight to the planner. Pure. */
+    static boolean opensPlanner(long now, long nativeAskedAt, List<String> countries) {
+        if (now - nativeAskedAt < NATIVE_ASKED_MS) return false;
+        for (String cc : countries) if (Fuel.COUNTRIES.contains(cc)) return true;
+        return false;
+    }
+
+    private static List<String> countriesAhead(RouteTracker.Route r) {
+        List<String> out = new ArrayList<>();
+        RouteTracker.Fit at = Drive.onRoute;
+        double from = at == null ? 0 : at.along;
+        for (int i = 0; i <= 20; i++) {
+            double[] p = RouteTracker.pointAt(r, from + (r.length() - from) * i / 20);
+            for (String cc : RadarApi.countryAt(p[0], p[1])) if (!out.contains(cc)) out.add(cc);
+        }
+        return out;
+    }
+
+    /** Waze's own results, without the planner taking their place. */
+    private static void openNativeSearch() {
+        nativeAskedAt = Drive.now();
+        closePlanner();
+        StopsEtaUi.openNativeCategorySearch(GAS);
+    }
+
+    private static void tryReplaceSearch(final int left, final int myGen) {
+        if (myGen != gen || Drive.route == null || !Stops.navigating()) return;
+        Activity a = Drive.screen();
+        if (a != null && a.getClass().getName().endsWith(SEARCH_SCREEN) && !a.isFinishing() && !a.isDestroyed()) {
+            leaveSearch(a);
+            a.overridePendingTransition(0, 0);
+            openPlannerOnMain(10);
+        } else if (left > 0) {
+            Drive.MAIN.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    tryReplaceSearch(left - 1, myGen);
+                }
+            }, DIRECT_TRY_MS);
         }
     }
 
@@ -269,7 +333,7 @@ public final class FuelSearch {
             @Override
             public void onClick(View v) {
                 dismissSearchPill();
-                if (!a.isFinishing() && !a.isDestroyed()) a.finish();
+                if (!a.isFinishing() && !a.isDestroyed()) leaveSearch(a);
                 openPlannerOnMain(10);
             }
         });
@@ -311,9 +375,7 @@ public final class FuelSearch {
     static void closeSearch(final int more) {
         Activity a = RadarApi.foreground();
         if (a != null && a.getClass().getName().endsWith(SEARCH_SCREEN) && !a.isFinishing()) {
-            // what Waze answers itself: the search page under it closes too
-            a.setResult(3, new android.content.Intent().putExtra("RESULT_STARTED_NAVIGATION", true));
-            a.finish();
+            leaveSearch(a);
         }
         if (more <= 0) return;
         Drive.MAIN.postDelayed(new Runnable() {
@@ -322,6 +384,12 @@ public final class FuelSearch {
                 closeSearch(more - 1);
             }
         }, 400);
+    }
+
+    /** Closes Waze's result list with what Waze answers itself: the search page under it closes too, the map is back. */
+    private static void leaveSearch(Activity a) {
+        a.setResult(3, new android.content.Intent().putExtra("RESULT_STARTED_NAVIGATION", true));
+        a.finish();
     }
 
     private static void dismissSearchPill() {
@@ -411,7 +479,7 @@ public final class FuelSearch {
         totalLegs = Math.max(1, Fuel.estimateStopsNeeded(Math.max(0, r.length() - searchAlong), rangeKm, maxRangeKm()));
         Drive.log("fuel planner: range=" + rangeKm + " km, mode=" + mode + ", early=" + DriveConfig.on(DriveConfig.FUEL_EARLY)
                 + ", along=" + Math.round(searchAlong / 1000) + " km");
-        plan(a, null, true);
+        plan(a, null, mapStations.isEmpty()); // otherwise the sheet keeps its height under the driver's finger
     }
 
     private static int maxRangeKm() {
@@ -749,10 +817,6 @@ public final class FuelSearch {
             }
         });
 
-        int pH = DriveUi.dp(a, 16);
-        int baseBottom = DriveUi.dp(a, 14);
-        sheet.setPadding(pH, DriveUi.dp(a, 8), pH, baseBottom + bottomInset(decor));
-        applyPaddingBottomInsetListener(sheet, baseBottom);
 
         // Drag handle pill
         View handle = new View(a);
@@ -783,8 +847,7 @@ public final class FuelSearch {
         wazeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                closePlanner();
-                StopsEtaUi.openNativeCategorySearch(GAS);
+                openNativeSearch();
             }
         });
         header.addView(wazeBtn);
@@ -811,7 +874,6 @@ public final class FuelSearch {
         header.addView(close, clp);
         sheet.addView(header);
 
-        // Quick range chips
         sheet.addView(buildRangeRow(a, theme));
 
         // Priority segmented chips
@@ -847,8 +909,7 @@ public final class FuelSearch {
             wazeSearch.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    closePlanner();
-                    StopsEtaUi.openNativeCategorySearch(GAS);
+                    openNativeSearch();
                 }
             });
             sheet.addView(wazeSearch);
@@ -869,8 +930,17 @@ public final class FuelSearch {
 
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM);
-        root.addView(sheet, flp);
+                Gravity.BOTTOM | Gravity.LEFT);
+        sheet.setLayoutParams(flp);
+        placeSheet(sheet, decor.getRootWindowInsets());
+        sheet.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                placeSheet(v, insets); // rotation
+                return insets;
+            }
+        });
+        root.addView(sheet);
         fuelSheet = sheet;
         if (PipUi.isInPip()) {
             sheet.setVisibility(View.GONE);
@@ -907,57 +977,78 @@ public final class FuelSearch {
         }
     }
 
+    /** The fuel left, one value: − and + step it, a tap on it types it. */
     private static View buildRangeRow(final Activity a, StopsEtaUi.ThemeTokens theme) {
-        HorizontalScrollView scroll = new HorizontalScrollView(a);
-        scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = DriveUi.dp(a, 10);
-        scroll.setLayoutParams(slp);
-
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(DriveUi.dp(a, 44));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = DriveUi.dp(a, 6);
+        row.setLayoutParams(rlp);
+
+        TextView title = new TextView(a);
+        title.setText(T.t("Range left"));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        title.setTextColor(theme.textPrimary);
+        row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         boolean imperial = RadarApi.imperial();
-        boolean matchedPreset = false;
-        for (final int km : RANGE_PRESETS_KM) {
-            if (km == activeRangeKm) matchedPreset = true;
-            String label = imperial ? Math.round(km / 1.609344) + " mi" : km + " km";
-            TextView chip = smallPill(a, theme, label, km == activeRangeKm ? Color.WHITE : theme.textPrimary, km == activeRangeKm);
-            chip.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (activeRangeKm == km && !isLoading) return;
-                    activeRangeKm = km;
-                    DriveConfig.set(DriveConfig.RANGE_LEFT, km);
-                    startSearch(a, activeRangeKm, activeMode);
-                }
-            });
-            row.addView(chip, pillMarginLp(a, row.getChildCount() > 0));
-        }
-        if (!matchedPreset) {
-            String label = imperial ? Math.round(activeRangeKm / 1.609344) + " mi" : activeRangeKm + " km";
-            TextView customChip = smallPill(a, theme, label, Color.WHITE, true);
-            customChip.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    promptCustomRange(a);
-                }
-            });
-            row.addView(customChip, pillMarginLp(a, true));
-        }
-        TextView edit = smallPill(a, theme, "✎", theme.textSecondary, false);
-        edit.setOnClickListener(new View.OnClickListener() {
+        row.addView(stepButton(a, theme, "−", false), new LinearLayout.LayoutParams(DriveUi.dp(a, 40), DriveUi.dp(a, 40)));
+        TextView value = new TextView(a);
+        value.setText(imperial ? Math.round(activeRangeKm / 1.609344) + " mi" : activeRangeKm + " km");
+        value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        value.setTypeface(Typeface.DEFAULT_BOLD);
+        value.setTextColor(theme.accent);
+        value.setGravity(Gravity.CENTER);
+        value.setMinWidth(DriveUi.dp(a, 84));
+        value.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 promptCustomRange(a);
             }
         });
-        row.addView(edit, pillMarginLp(a, true));
+        row.addView(value, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, DriveUi.dp(a, 40)));
+        row.addView(stepButton(a, theme, "+", true), new LinearLayout.LayoutParams(DriveUi.dp(a, 40), DriveUi.dp(a, 40)));
+        return row;
+    }
 
-        scroll.addView(row);
-        return scroll;
+    private static TextView stepButton(final Activity a, StopsEtaUi.ThemeTokens theme, String sign, final boolean up) {
+        TextView tv = new TextView(a);
+        tv.setText(sign);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        tv.setTextColor(theme.textPrimary);
+        tv.setGravity(Gravity.CENTER);
+        tv.setIncludeFontPadding(false);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(theme.bgSurface);
+        if (theme.needsBorder()) bg.setStroke(DriveUi.dp(a, 1), theme.stroke);
+        tv.setBackground(bg);
+        tv.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                double unit = RadarApi.imperial() ? 1.609344 : 1;
+                int shown = stepRange((int) Math.round(activeRangeKm / unit), up, (int) Math.round(maxRangeKm() / unit));
+                setRange(a, (int) Math.round(shown * unit), RANGE_SETTLE_MS);
+            }
+        });
+        return tv;
+    }
+
+    /** Keeps the range left and plans again after {@code delayMs} without another change. */
+    private static void setRange(final Activity a, final int km, long delayMs) {
+        if (km == activeRangeKm) return;
+        activeRangeKm = km;
+        DriveConfig.set(DriveConfig.RANGE_LEFT, km);
+        renderSheet(a);
+        Drive.MAIN.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (sheetOpen && activeRangeKm == km) startSearch(a, activeRangeKm, activeMode);
+            }
+        }, delayMs);
     }
 
     private static View buildModeRow(final Activity a, StopsEtaUi.ThemeTokens theme) {
@@ -1013,32 +1104,25 @@ public final class FuelSearch {
         return last;
     }
 
-    /** The "refuel earlier" switch and what it brings on this trip. "Fastest" means fewest stops: it turns the switch off. */
+    /** The "refuel earlier" option, a switch, and what it brings on this trip. "Fastest" means fewest stops: it turns the switch off. */
     private static View buildEarlyRow(final Activity a, StopsEtaUi.ThemeTokens theme) {
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(DriveUi.dp(a, 44));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.topMargin = DriveUi.dp(a, 8);
+        rlp.topMargin = DriveUi.dp(a, 6);
         row.setLayoutParams(rlp);
 
         final boolean on = DriveConfig.on(DriveConfig.FUEL_EARLY) && activeMode != FASTEST;
-        TextView pill = smallPill(a, theme, (on ? "✓ " : "") + T.t("Refuel earlier if cheaper"),
-                on ? Color.WHITE : theme.textPrimary, on);
-        pill.setSelected(on);
-        pill.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                DriveConfig.set(DriveConfig.FUEL_EARLY, !on);
-                if (!on && activeMode == FASTEST) {
-                    activeMode = BALANCED;
-                    DriveConfig.set(DriveConfig.FUEL_PICK, BALANCED);
-                }
-                plan(a, lastPicked(), true);
-            }
-        });
-        row.addView(pill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, DriveUi.dp(a, 32)));
+        LinearLayout texts = new LinearLayout(a);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(a);
+        title.setText(T.t("Refuel earlier if cheaper"));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        title.setTextColor(theme.textPrimary);
+        texts.addView(title);
 
         // after a station is picked, only a saving still to come is worth a word
         if (on && !isLoading && !replanning && !emptyResult && !mapStations.isEmpty()
@@ -1049,11 +1133,41 @@ public final class FuelSearch {
                     + (extraStops > 0 ? " · " + T.f("+%1$d stop", extraStops) : ""));
             result.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             result.setTextColor(theme.textSecondary);
-            result.setMaxLines(2);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.leftMargin = DriveUi.dp(a, 10);
-            row.addView(result, lp);
+            texts.addView(result);
         }
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // the settings panel's switch, a little smaller
+        FrameLayout toggle = new FrameLayout(a);
+        GradientDrawable track = new GradientDrawable();
+        track.setCornerRadius(DriveUi.dp(a, 13));
+        track.setColor(on ? theme.accent : (theme.night ? 0xFF5F6368 : 0xFFBDC1C6));
+        toggle.setBackground(track);
+        View thumb = new View(a);
+        GradientDrawable knob = new GradientDrawable();
+        knob.setShape(GradientDrawable.OVAL);
+        knob.setColor(Color.WHITE);
+        thumb.setBackground(knob);
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(DriveUi.dp(a, 18), DriveUi.dp(a, 18),
+                Gravity.CENTER_VERTICAL | (on ? Gravity.END : Gravity.START));
+        tlp.leftMargin = tlp.rightMargin = DriveUi.dp(a, 4);
+        toggle.addView(thumb, tlp);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(DriveUi.dp(a, 44), DriveUi.dp(a, 26));
+        glp.leftMargin = DriveUi.dp(a, 12);
+        row.addView(toggle, glp);
+
+        row.setSelected(on);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                DriveConfig.set(DriveConfig.FUEL_EARLY, !on);
+                if (!on && activeMode == FASTEST) {
+                    activeMode = BALANCED;
+                    DriveConfig.set(DriveConfig.FUEL_PICK, BALANCED);
+                }
+                plan(a, lastPicked(), true);
+            }
+        });
         return row;
     }
 
@@ -1215,7 +1329,7 @@ public final class FuelSearch {
             input.setText(String.valueOf(imperial ? Math.round(activeRangeKm / 1.609344) : activeRangeKm));
             input.setSelectAllOnFocus(true);
             AlertDialog dlg = new AlertDialog.Builder(a, DriveUi.dialogTheme(a))
-                    .setTitle(T.t("Fuel within reach"))
+                    .setTitle(T.t("Range left"))
                     .setMessage(T.f("How far can the car still go before the tank is empty (%1$s)?", imperial ? "mi" : "km"))
                     .setView(DriveUi.wrapInput(a, input))
                     .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
@@ -1223,10 +1337,7 @@ public final class FuelSearch {
                         public void onClick(DialogInterface d, int which) {
                             int v = (int) Fuel.parseNumber(input.getText().toString());
                             if (RadarApi.imperial()) v = (int) Math.round(v * 1.609344);
-                            v = sanitizeRangeKm(v, savedRangeKm());
-                            activeRangeKm = v;
-                            DriveConfig.set(DriveConfig.RANGE_LEFT, v);
-                            startSearch(a, activeRangeKm, activeMode);
+                            setRange(a, sanitizeRangeKm(v, savedRangeKm()), 0);
                         }
                     })
                     .setNegativeButton(android.R.string.cancel, null)
@@ -1313,19 +1424,29 @@ public final class FuelSearch {
         });
     }
 
-    private static void applyPaddingBottomInsetListener(final View target, final int baseBottomPx) {
-        target.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
-            @Override
-            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
-                int b = Build.VERSION.SDK_INT >= 30
-                        ? insets.getInsets(WindowInsets.Type.systemBars()).bottom
-                        : insets.getSystemWindowInsetBottom();
-                if (v.getPaddingBottom() != baseBottomPx + b) {
-                    v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), baseBottomPx + b);
-                }
-                return insets;
-            }
-        });
+    /** Keeps the sheet clear of the system bars; in landscape it takes the left half, the map stays visible. */
+    private static void placeSheet(View sheet, WindowInsets insets) {
+        Context c = sheet.getContext();
+        boolean landscape = c.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        int left = 0, right = 0, bottom = 0;
+        if (insets != null && Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            left = bars.left;
+            right = bars.right;
+            bottom = insets.getInsets(WindowInsets.Type.systemBars()).bottom;
+        } else if (insets != null) {
+            left = insets.getSystemWindowInsetLeft();
+            right = insets.getSystemWindowInsetRight();
+            bottom = insets.getSystemWindowInsetBottom();
+        }
+        int side = DriveUi.dp(c, 16);
+        sheet.setPadding(side + left, DriveUi.dp(c, 8), side + (landscape ? 0 : right), DriveUi.dp(c, 14) + bottom);
+        ViewGroup.LayoutParams lp = sheet.getLayoutParams();
+        int width = landscape ? c.getResources().getDisplayMetrics().widthPixels / 2 : ViewGroup.LayoutParams.MATCH_PARENT;
+        if (lp.width != width) {
+            lp.width = width;
+            sheet.setLayoutParams(lp);
+        }
     }
 
     // endregion

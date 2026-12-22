@@ -1043,10 +1043,10 @@
         {
           "key": "minutes",
           "title": "Minutes alive",
-          "description": "Phone background timeout and the Android Auto shutdown delay. Waze's own cap is 10.",
+          "description": "How long Waze stays open in the background on the phone with no route running (10 in stock Waze). Android Auto waits as long for a reconnect, 10 at most.",
           "required": false,
           "type": "int (Kotlin reflection is not available)",
-          "default": 10,
+          "default": 30,
           "values": null
         }
       ]

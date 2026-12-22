@@ -75,6 +75,11 @@ public final class ConfigGate {
         }
     }
 
+    /** Whether Waze's service is to be in the foreground: Waze's own answer, or always while the keep alive row is on. */
+    public static boolean foreground(boolean wanted) {
+        return wanted || longOrNull("CONFIG_VALUE_POWER_BACKGROUND_TIMEOUT_MS") != null;
+    }
+
     public static String stringOrNull(String key) {
         String[] row = row(key);
         if (row == null || !isOn(key)) {

@@ -1307,6 +1307,7 @@ public final class Stops {
         Drive.MAIN.post(new Runnable() {
             @Override
             public void run() {
+                LongTrip.stopsChanged();
                 StopsEtaUi.refresh();
             }
         });

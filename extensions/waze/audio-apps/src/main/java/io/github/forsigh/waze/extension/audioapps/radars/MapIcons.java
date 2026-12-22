@@ -205,6 +205,7 @@ public final class MapIcons {
         if (broken || map == null || change == null) return;
         try {
             double[] area = area(change);
+            DriverLayer.onView(map, change);
             if (area == null) return;
             synchronized (areas) {
                 areas.put(map, area);
@@ -235,6 +236,22 @@ public final class MapIcons {
         Object newArea = mNewArea.invoke(change);
         double[] box = box(mViewport.invoke(newArea));
         return box != null ? box : box(mFullscreen.invoke(newArea));
+    }
+
+    /**
+     * The places at the screen's four corners, as {@link DriverLayer.View#of} takes them: the whole surface,
+     * also under panels and bars. Null when the map has none yet.
+     */
+    static double[] screenCorners(Object change) throws Exception {
+        Object polygon = mFullscreen.invoke(mNewArea.invoke(change));
+        if (box(polygon) == null) return null;
+        double[] corners = new double[8];
+        for (int i = 0; i < 4; i++) {
+            Object p = mCorners[i].invoke(polygon);
+            corners[2 * i] = (Integer) mLat.invoke(p) / 1e6;
+            corners[2 * i + 1] = (Integer) mLon.invoke(p) / 1e6;
+        }
+        return corners;
     }
 
     private static double[] box(Object polygon) throws Exception {
