@@ -25,9 +25,9 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.80-dev.5](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.5)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;44 patches total
+> **[v0.30.80-dev.5](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.5)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;48 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;44 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;48 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -42,6 +42,7 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 | **Allow high refresh rate** | Runs above 60 Hz, up to your screen's limit. | • Target refresh rate (Hz) |
 | **Any audio app as a Waze audio partner** | Add almost any music app to Waze's audio player from inside Waze. |  |
 | **Auto zoom** | Keeps your auto-zoom choice from being reset. | • Auto-zoom mode |
+| **Average speed zone bar** | Shows live average speed, limit and a progress bar inside average-speed zones, on the phone map and in Android Auto's bottom pill. Switch in Forsigh Patches -> Driving (starts off, live). | • Speed tolerance (%)<br>• Minimum tolerance (km/h)<br>• Android Auto bottom pill bar |
 | **Bigger alert pins** | Makes alert pins bigger on the phone, car and map. | • Pin size |
 | **Brief voice guidance** | Shorter spoken directions. |  |
 | **Cameras & hazards** | Shows every camera and road hazard, with switches for the extra kinds. | • Average-speed zones<br>• Camera chime below the limit<br>• The other camera types<br>• Crosswalk hazards |
@@ -62,6 +63,8 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 | **Launch screen background colour** | Changes the background colour behind the Waze logo while it starts. | • Background colour<br>• Custom colour |
 | **Live drive sharing** | Adds the hidden share-your-drive link. |  |
 | **🧪 New alert icons** | Uses Waze's newer alert icons. |  |
+| **No AI reporting** | Turns off Waze's Talk to report voice reporting, its tips, onboarding and activation dialog on phone and car; manual reports still work. Switch in Forsigh Patches (starts off, restart to apply). |  |
+| **No Google Assistant** | Turns off Waze's Google Assistant link and opt-in prompts and hides the Assistant mic on the map; classic voice search still works. Switch in Forsigh Patches (starts off, restart to apply). |  |
 | **No duplicate car alerts** | Keeps alerts on the map only, without the extra car alert card. |  |
 | **No usage stats** | Stops Waze collecting and uploading usage stats. |  |
 | **🧪 Picture-in-picture** | Floats Waze in a small window when you leave the app. Touch doesn't work yet. |  |
@@ -73,6 +76,7 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 | **Skip sign-in** | Starts as a guest, straight to the map. |  |
 | **Smoother Android Auto map** | Smooths map movement on Android Auto. |  |
 | **Speed cameras** | Shows fixed speed cameras from Radarbot, on the phone and Android Auto. |  |
+| **Speed cameras everywhere** | Turns on Waze's danger-zone layer and extra camera alert flags and runs our Speed cameras feed for exact camera pins and alerts where Waze only sends zones. Switch in Forsigh Patches (starts off; check local law). |  |
 | **Speed limits** | Keeps the limit sign on screen, warns when the limit drops and lets you report it. | • Sign always shown<br>• Limit-drop warnings<br>• Report the speed limit<br>• Sign style |
 | **Speedometer & limit sign** | Changes the size of the speedometer and limit sign, and keeps them visible. | • Always show speedometer<br>• Speedometer size<br>• Speed limit sign size |
 | **Stop signs on the map** | Shows OpenStreetMap stop signs on the map, offline. |  |
@@ -104,7 +108,7 @@ Most of these patches started from someone else's work:
 - **Unlock driver moods** and the resource refresh come from [aaayd/waze-custom-patches](https://github.com/aaayd/waze-custom-patches) (GPLv3).
 - **Disable Play Store updates** was adapted from [MorpheApp/morphe-patches](https://github.com/MorpheApp/morphe-patches) (GPLv3).
 - The in-app settings panel, audio apps, alert distances, speed cameras, map camera icons, Driving assistant, readably sized Picture-in-picture, road-feedback radar alerts, police controls and streamed stop-sign fetch come from pull requests by [@Raitofod](https://github.com/Raitofod) ([#30](https://github.com/Forsigh/waze-patches/pull/30), [#38](https://github.com/Forsigh/waze-patches/pull/38), [#39](https://github.com/Forsigh/waze-patches/pull/39), [#41](https://github.com/Forsigh/waze-patches/pull/41), [#50](https://github.com/Forsigh/waze-patches/pull/50), [#60](https://github.com/Forsigh/waze-patches/pull/60)). I moved them onto the in-app panel instead of their separate Mod settings page.
-- The speed-limit sign style, report speed limit, phone side of Keep Waze alive, and extra keys in Remove ads, police alerts and Alert distances come from [bearinmindcat/morphe-patches](https://github.com/bearinmindcat/morphe-patches) (GPLv3).
+- The speed-limit sign style, report speed limit, phone side of Keep Waze alive, and extra keys in Remove ads, police alerts and Alert distances come from [bearinmindcat/morphe-patches](https://github.com/bearinmindcat/morphe-patches) (GPLv3). The hook ideas, key names and AA pill seam behind **No Google Assistant**, **No AI reporting**, **Average speed zone bar** and **Speed cameras everywhere** were also cross-checked against their v2.10.6 (GPLv3); those four rows are our own code, switches and layout, and all four appear in **Forsigh Patches**.
 - The Google Maps traffic overlay comes from [ShindouAris/morphe-patches](https://github.com/ShindouAris/morphe-patches) (GPLv3).
 
 More detail in [CREDITS.md](CREDITS.md).

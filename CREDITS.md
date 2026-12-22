@@ -45,9 +45,24 @@ authors' credits live here and in the per-file headers. Thank you to all of them
 - Build a pack from any Geofabrik extract with `python tools/osm_stop_signs.py <extract.osm.pbf> <out.db> <unused.java> <version> <region>`.
 
 ## bearinmindcat: morphe-patches
-- Repository: https://github.com/bearinmindcat/morphe-patches (GPLv3), release v2.5.5, commit de89b20
-- Used by: **Speed-limit sign style**, **Report speed limit**, the phone side of **Keep Waze alive**, and the extra keys folded into **Remove ads**, **Enable police & enforcement alerts** and **Alert distances**.
-- Changed here: their versions are adjustable in-app; ours apply the same keys through Morphe-side options instead.
+- Repository: https://github.com/bearinmindcat/morphe-patches (GPLv3), release v2.5.5, commit de89b20;
+  key/seam research also cross-checked against release v2.10.6, commit 100da313fb53c52bd0b089736cabf6923df72e5f
+- Used by: **Speed-limit sign style**, **Report speed limit**, the phone side of **Keep Waze alive**,
+  the extra keys folded into **Remove ads**, **Enable police & enforcement alerts** and **Alert distances**,
+  and (seam ideas and cross-checked key names only, our own code) **No Google Assistant**, **No AI reporting**,
+  **Average speed zone bar** and **Speed cameras everywhere**.
+- Ported from them (in v2.5.5 items): the hook points and key sets named above.
+- Ideas cross-checked at v2.10.6 without copying code: Google Assistant master flag pinning, the core
+  conversational-reporting key list, native zone-update/insight/speedometer hook seams and wrapping Waze's
+  Android Auto car-pill holder through its public `(Bitmap)` constructor, and the 6% / 6 km/h tolerance defaults.
+- Changed here: their versions are adjustable in-app; ours apply the same keys through Morphe-side options or
+  our own Forsigh Patches switches and `ConfigGate`/`ConfigOps` emitter. **No Google Assistant** also pins
+  `GOOGLE_ASSISTANT_OPT_IN_FLOW_ENABLED` and `GOOGLE_ASSISTANT_MIC_ON_MAP` (our additions); **No AI reporting**
+  adds `_AGENT_NEW_UI_ENABLED` and `_AAOS_ENABLED`; **Average speed zone bar** re-anchors zone callbacks on
+  `AverageSpeedCameraNativeManager` (their `NavigationInfoNativeManager` class is absent on 5.29.5.0/5.30.0.0),
+  renders with our own `Hud` and our own AA pill bitmap/layout, and uses its own `avg_zone_bar_on` switch;
+  **Speed cameras everywhere** deliberately does not touch `enf`'s keys and pairs its own unowned keys with
+  our Radarbot external-camera bridge.
 
 ## ShindouAris: morphe-patches (Google Maps traffic overlay)
 - Repository: https://github.com/ShindouAris/morphe-patches (GPLv3), dev branch v1.18.0-dev.4, commit 4f2513c; traffic code from commit 597a034, Waze Mod upstream sync commit 3fb2764

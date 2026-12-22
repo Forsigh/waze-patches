@@ -297,7 +297,39 @@ public final class Radars {
     // region setting
 
     public static boolean enabled(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, false);
+        // On when either the Speed cameras switch OR the Speed cameras everywhere row asks for external supply.
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, false) || externalEverywhere();
+    }
+
+    /** True while Forsigh Patches -> Speed cameras everywhere is switched on (its own cfg_ flag, default off). */
+    private static boolean externalEverywhere() {
+        try {
+            return io.github.forsigh.waze.extension.audioapps.settings.ConfigGate.isOn(
+                    "CONFIG_VALUE_DANGER_ZONE_ENABLED");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Called by the panel when Speed cameras everywhere changes: starts or stops the external feed without touching radars_on. */
+    public static void externalSupplyChanged(final Context context) {
+        try {
+            MapIcons.invalidate();
+            if (context == null) return;
+            if (enabled(context)) start(context);
+            main().post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        refreshListening();
+                    } catch (Throwable ex) {
+                        Log.w(TAG, "everywhere listen", ex);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "externalSupplyChanged", t);
+        }
     }
 
     public static void setEnabled(Context context, boolean on) {

@@ -227,6 +227,12 @@ public final class ForsighSettingsActivity extends Activity {
                     ForsighSettings.KEY_NO_CAR_ALERT_CARD, false, false));
         }
 
+        if (presentIds().contains("average-speed-zone-bar")) {
+            addRow("driving", switchRow(Tr.t("Average speed zone bar"),
+                    Tr.t("Live average speed, limit and progress inside average-speed zones, phone and Android Auto."),
+                    "avg_zone_bar_on", false, false));
+        }
+
         // The driving assistant has its own screen (declared by its patch): one clean door here.
         if (presentIds().contains("driving-assistant")) {
             addRow("driving", linkRow(io.github.forsigh.waze.extension.audioapps.drive.T.t("Driving assistant"),
@@ -487,7 +493,7 @@ public final class ForsighSettingsActivity extends Activity {
         if ("youtube-music-as-a-waze-audio-partner".equals(id)) return "audio";
         if ("alert-distances".equals(id) || "bigger-alert-pins".equals(id)
                 || "cameras-hazards".equals(id) || "enable-police-enforcement-alerts".equals(id)
-                || "new-alert-icons".equals(id)) return "alerts";
+                || "new-alert-icons".equals(id) || "speed-cameras-everywhere".equals(id)) return "alerts";
         if ("auto-zoom".equals(id) || "extra-map-info".equals(id)
                 || "extra-map-info-tolls".equals(id)) return "map";
         if ("brief-voice-guidance".equals(id) || "lane-guidance".equals(id)
@@ -501,6 +507,7 @@ public final class ForsighSettingsActivity extends Activity {
                 || "rename-app".equals(id) || "speedometer-limit-sign".equals(id)
                 || "ui-themes".equals(id) || "unlock-driver-moods".equals(id)) return "custom";
         if ("disable-play-store-updates".equals(id) || "no-usage-stats".equals(id)
+                || "no-google-assistant".equals(id) || "no-ai-reporting".equals(id)
                 || "remove-ads".equals(id) || "remove-telemetry".equals(id)
                 || "skip-sign-in".equals(id)) return "privacy";
         return "tweaks";
@@ -815,6 +822,8 @@ public final class ForsighSettingsActivity extends Activity {
             new String[]{"launch-screen-background-colour", "Launch screen background colour"},
             new String[]{"live-drive-sharing", "Live drive sharing"},
             new String[]{"new-alert-icons", "New alert icons"},
+            new String[]{"no-ai-reporting", "No AI reporting"},
+            new String[]{"no-google-assistant", "No Google Assistant"},
             new String[]{"no-usage-stats", "No usage stats"},
             new String[]{"picture-in-picture", "Picture-in-picture"},
             new String[]{"remove-ads", "Remove ads"},
@@ -827,6 +836,7 @@ public final class ForsighSettingsActivity extends Activity {
             new String[]{"speedometer-limit-sign", "Speedometer & limit sign"},
             new String[]{"traffic-meter", "Traffic meter"},
             new String[]{"ui-themes", "UI Themes"},
+            new String[]{"speed-cameras-everywhere", "Speed cameras everywhere"},
             new String[]{"unlock-driver-moods", "Unlock driver moods"},
             new String[]{"youtube-music-as-a-waze-audio-partner", "YouTube Music as a Waze audio partner"}
     };
@@ -856,6 +866,9 @@ public final class ForsighSettingsActivity extends Activity {
         WHAT.put("lane-guidance", "Shows which lane to take, keep-straight hints included.");
         WHAT.put("live-drive-sharing", "Adds the link that shares your drive live.");
         WHAT.put("no-usage-stats", "No usage statistics, crash or performance reports built or sent.");
+        WHAT.put("no-ai-reporting", "Turns off Talk to report voice reporting, its tips and activation dialog on phone and car. Manual reports and telemetry settings are unaffected.");
+        WHAT.put("no-google-assistant", "Turns off Waze's Google Assistant link, hides its mic on the map and stops opt-in prompts. Waze's own voice search still works.");
+        WHAT.put("speed-cameras-everywhere", "Turns on Waze's danger-zone layer and extra camera flags, and runs our Speed cameras feed for exact camera pins and alerts where Waze only sends zones. Check local law.");
         WHAT.put("remove-ads", "No ad pins, search ads, sponsored start screen or ad targeting.");
         WHAT.put("show-fps-counter", "The map's frame rate, phone and Android Auto, in a small box at the top of the map.");
         WHAT.put("smoother-android-auto-map", "Smoother Android Auto map, using the car's GPS and compass.");
@@ -1282,6 +1295,13 @@ public final class ForsighSettingsActivity extends Activity {
                 describe(row, title, on[0]);
                 for (String key : keys) {
                     ForsighSettings.setEnabled(ForsighSettingsActivity.this, "cfg_" + key, on[0]);
+                }
+                if ("speed-cameras-everywhere".equals(id)) {
+                    try {
+                        io.github.forsigh.waze.extension.audioapps.radars.Radars.externalSupplyChanged(
+                                ForsighSettingsActivity.this);
+                    } catch (Throwable ignored) {
+                    }
                 }
                 // Only a row that is read once per start parks a restart. Everything else is live, and
                 // a restart prompt for a switch that already took effect is just noise.
