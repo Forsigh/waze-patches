@@ -70,7 +70,9 @@ private fun BytecodePatchContext.writeTimeoutBeforeNativeStart() {
 
     var sites = 0
     mutableClassDefBy("Lcom/waze/NativeManager;").methods.forEach { method ->
-        val at = method.implementation?.instructions?.indexOfFirst { call(it)?.name == "appStartNTV" } ?: -1
+        val at = method.implementation?.instructions?.indexOfFirst {
+            call(it)?.name.equals("appStartNTV", ignoreCase = true) // AppStartNTV on 5.29
+        } ?: -1
         if (at < 0) return@forEach
         method.addInstructions(at, "invoke-static {}, $CONFIG_MANAGER->$START_HELPER()V")
         sites++
