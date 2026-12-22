@@ -98,6 +98,20 @@ public final class RadarApi {
         MapIcons.setLabels(group, labels);
     }
 
+    /** Drivers who move on Waze's maps. */
+    public interface Drivers {
+        /**
+         * Where they are at {@code now}: {Double latitude, Double longitude, Double heading, Integer argbColor,
+         * String name}. Asked for every frame, on the map's drawing thread.
+         */
+        List<Object[]> at(long now);
+    }
+
+    /** Draws an arrow like this driver's for each of them, the name above, and moves it smoothly; null ends it. */
+    public static void mapDrivers(Drivers drivers) {
+        DriverLayer.set(drivers);
+    }
+
     public interface LabelTap {
         void onTap(String key);
     }

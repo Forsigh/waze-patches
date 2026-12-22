@@ -19,6 +19,8 @@ import java.security.SecureRandom;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -53,13 +55,14 @@ import javax.crypto.spec.SecretKeySpec;
 final class Convoy {
     static final String[] BROKERS = {"broker.hivemq.com", "broker.emqx.io", "test.mosquitto.org"};
     static final int PORT = 1883;
-    static final long SEND_MS = 4000;
+    /** Two seconds apart, a little less so that a position a few ms early is not skipped. */
+    static final long SEND_MS = 1800;
     static final long STILL_SEND_MS = 30_000;
     static final long FRIEND_TTL_MS = 120_000;
     /** A link that held this long was a good one: its broker is tried again soon after a cut. */
     static final long STEADY_MS = 60_000;
     /** Messages that may wait on one link; more, and its broker no longer reads. */
-    private static final int QUEUE = 8;
+    private static final int QUEUE = 16;
     private static final int KEEPALIVE_S = 50;
     /** Letters or digits a code needs, the "WZ" of the generated ones not counted. */
     private static final int MIN_CODE = 12;
@@ -67,13 +70,63 @@ final class Convoy {
     private static final int MIN_DISTINCT = 6;
     private static final int ROUNDS = 200_000;
 
+    /** The members' colors: far from this driver's cyan, from each other and from the map's bright traffic. */
+    private static final int[] COLORS = {0xFFF57C00, 0xFFD81B60, 0xFF2E7D32, 0xFF8E24AA};
+    /** A member further than this from their last place, in degrees of latitude, is put there at once. */
+    private static final double JUMP = 0.01;
+
     static final class Friend {
         String name;
+        int color;
         double lat, lon;
         int kmh;
+        int heading; // compass degrees
         long sentAt; // the sender's clock, seconds
         long seenAt;
+        private double fromLat, fromLon, fromHeading;
+        private long glideMs;
+        private long wait = 2000; // between two places, on average
+
+        /** A new place: the member glides to it from where they are drawn. */
+        void moveTo(double la, double lo, int degrees, long now) {
+            double[] at = at(now);
+            boolean near = seenAt != 0 && Math.abs(la - at[0]) + Math.abs(lo - at[1]) < JUMP;
+            if (near) wait += (Math.min(4000, now - seenAt) - wait) / 4;
+            // longer than the wait for the next place, so a late one finds the member still moving
+            glideMs = near ? wait * 3 / 2 : 0;
+            fromLat = at[0];
+            fromLon = at[1];
+            fromHeading = at[2];
+            lat = la;
+            lon = lo;
+            heading = degrees;
+            seenAt = now;
+        }
+
+        /** Where they are drawn at {@code now}: latitude, longitude, heading. */
+        double[] at(long now) {
+            if (now - seenAt >= glideMs) return new double[] {lat, lon, heading};
+            double part = Math.max(0, now - seenAt) / (double) glideMs;
+            double turn = ((heading - fromHeading) % 360 + 540) % 360 - 180; // the short way round
+            return new double[] {fromLat + part * (lat - fromLat), fromLon + part * (lon - fromLon),
+                    (fromHeading + part * turn + 360) % 360};
+        }
     }
+
+    /** The members as the map draws them; asked for every frame. */
+    private static final RadarApi.Drivers MEMBERS = new RadarApi.Drivers() {
+        @Override
+        public List<Object[]> at(long now) {
+            List<Object[]> all = new ArrayList<>();
+            synchronized (FRIENDS) {
+                for (Friend f : FRIENDS.values()) {
+                    double[] at = f.at(now);
+                    all.add(new Object[] {at[0], at[1], at[2], f.color, f.name});
+                }
+            }
+            return all;
+        }
+    };
 
     /**
      * One attempt on one broker and, once {@link #up}, the link. It has a thread that connects then reads,
@@ -107,8 +160,6 @@ final class Convoy {
     private static volatile boolean wanted;
     private static volatile boolean active = true;
     private static long sentAt;
-    private static long labelsAt;
-    private static String lastLabelsSig = "";
 
     private Convoy() {
     }
@@ -124,8 +175,7 @@ final class Convoy {
         synchronized (FRIENDS) {
             FRIENDS.clear();
         }
-        lastLabelsSig = "";
-        RadarApi.mapLabels("convoy", null);
+        RadarApi.mapDrivers(null);
         Hud.clear("convoy");
         retryNow();
     }
@@ -135,6 +185,7 @@ final class Convoy {
         active = isActive;
         if (!isActive) {
             disconnect();
+            RadarApi.mapDrivers(null);
         } else {
             retryNow();
         }
@@ -159,6 +210,7 @@ final class Convoy {
             o.put("la", Math.round(f.getLatitude() * 1e6) / 1e6);
             o.put("lo", Math.round(f.getLongitude() * 1e6) / 1e6);
             o.put("s", Math.round(sp * 3.6f));
+            o.put("b", Math.round(bearing));
             o.put("t", System.currentTimeMillis() / 1000);
             Secrets mine = links.get(0).secrets;
             byte[] packet = publishPacket(mine.topic, seal(o.toString().getBytes(StandardCharsets.UTF_8), mine.key));
@@ -176,9 +228,6 @@ final class Convoy {
             l.pingAt = now;
             send(l, new byte[] {(byte) 0xC0, 0});
         }
-        if (now - labelsAt < 3000) return;
-        labelsAt = now;
-        List<Object[]> labels = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         Location me = Drive.fix;
         synchronized (FRIENDS) {
@@ -188,7 +237,6 @@ final class Convoy {
                     it.remove();
                     continue;
                 }
-                labels.add(new Object[] {(int) Math.round(fr.lat * 1e6), (int) Math.round(fr.lon * 1e6), 0xFF1565C0, fr.name});
                 if (me != null) {
                     float[] d = new float[1];
                     Location.distanceBetween(me.getLatitude(), me.getLongitude(), fr.lat, fr.lon, d);
@@ -196,11 +244,7 @@ final class Convoy {
                 }
             }
         }
-        String sig = labelsSignature(labels);
-        if (!sig.equals(lastLabelsSig)) {
-            lastLabelsSig = sig;
-            RadarApi.mapLabels("convoy", labels);
-        }
+        RadarApi.mapDrivers(members() == 0 ? null : MEMBERS);
         if (line.length() > 0) Hud.set("convoy", T.t("Convoy") + ": " + line, Hud.BLUE, 10, 6000);
         else Hud.clear("convoy");
     }
@@ -211,20 +255,30 @@ final class Convoy {
                 && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (la != 0 || lo != 0);
     }
 
-    /** Stable fingerprint of convoy map labels so map icons only rebuild when a friend moves. Pure. */
-    static String labelsSignature(List<Object[]> labels) {
-        if (labels == null || labels.isEmpty()) return "";
-        StringBuilder sb = new StringBuilder();
-        for (Object[] l : labels) {
-            sb.append(l[0]).append(',').append(l[1]).append(',').append(l[3]).append(';');
+    /** The color fewest of the present members have, the first of them on a tie. Pure. */
+    static int color(Collection<Integer> used) {
+        int best = COLORS[0];
+        for (int c : COLORS) {
+            if (Collections.frequency(used, c) < Collections.frequency(used, best)) best = c;
         }
-        return sb.toString();
+        return best;
+    }
+
+    /** What a member's message says, its place already checked. */
+    static void read(Friend f, JSONObject o, long now) {
+        f.name = cut(o.optString("n", "?"));
+        f.kmh = o.optInt("s");
+        f.moveTo(o.optDouble("la"), o.optDouble("lo"), Math.floorMod(o.optInt("b"), 360), now);
     }
 
     private static String name() {
         String n = DriveConfig.text(DriveConfig.CONVOY_NAME).trim();
         if (n.isEmpty()) n = "Waze " + ME.substring(0, 4);
-        return n.length() > 20 ? n.substring(0, 20) : n;
+        return cut(n);
+    }
+
+    private static String cut(String name) {
+        return name.length() > 20 ? name.substring(0, 20) : name;
     }
 
     // region crypto
@@ -492,14 +546,13 @@ final class Convoy {
                 if (f != null && sent <= f.sentAt) return; // the same one by another broker, or a late one
                 if (f == null) {
                     f = new Friend();
+                    List<Integer> used = new ArrayList<>();
+                    for (Friend other : FRIENDS.values()) used.add(other.color);
+                    f.color = color(used);
                     FRIENDS.put(id, f);
                 }
-                f.name = o.optString("n", "?");
-                f.lat = la;
-                f.lon = lo;
-                f.kmh = o.optInt("s");
+                read(f, o, Drive.now());
                 f.sentAt = sent;
-                f.seenAt = Drive.now();
             }
             if (fresh) {
                 final String name = f.name;
