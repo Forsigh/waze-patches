@@ -1,3 +1,12 @@
+## [0.30.80-dev.6](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.6) (2026-12-22)
+
+- **Waze: one-tap fuel planner on the map and E85.** The fuel planner opens straight over the map with one range control, a "Refuel earlier if cheaper" switch and a landscape half-panel, and E85 joins the fuel types (PR #65 by Raitofod).
+- **Waze: background camera alerts and a steadier Keep Waze alive.** Camera alerts and beeps keep running in the background while navigating and time out after navigation ends; Keep Waze alive defaults to 30 minutes on the phone and holds the process more reliably (PR #65).
+- **Waze: safer convoys and directional member arrows.** Convoy codes move to 60-bit PBKDF2-protected codes across several brokers, so everyone in a convoy must use a build with this update; convoy members draw as coloured directional arrows and refuelling within 30 minutes of the 2-hour mark counts as the long-trip break (PR #65).
+- **Waze: No Google Assistant and No AI reporting.** Two new rows add switches under Forsigh Patches > Privacy for Google Assistant surfaces and Waze's AI reporting prompts; both start off and apply after restarting Waze (ideas cross-checked against bearinmindcat's bundle).
+- **Waze: Average speed zone bar on phone and Android Auto.** New `Average speed zone bar` row adds a live zone bar to Waze's banner area and a car pill with a 6 km/h margin, with a switch under Forsigh Patches > Driving and patch options for tolerance.
+- **Waze: Speed cameras everywhere.** New opt-in row under Forsigh Patches > Alerts turns on Waze's extra camera and danger-zone flags and our external Radarbot camera feed together.
+
 ## [0.30.80-dev.5](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.5) (2026-12-22)
 
 - **Waze: multi-stop and fuel planning move into the ETA drawer.** Stops and fuel suggestions sit inside Waze's own drawer, and long trips plan refuels on real detours with an optional earlier-and-cheaper choice (PR #63 by Raitofod).

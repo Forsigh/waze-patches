@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-22T19:51:00",
-  "description": "Pre-release 0.30.80-dev.5: Multi-stop and fuel planning in Waze's ETA drawer, Radarbot map signs without Radarbot or GPS, Waze 5.30 camera, PiP and sound fixes, plus the dev.4 Google Maps traffic and Radarbot fixes.",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.80-dev.5/patches-0.30.80-dev.5.mpp",
+  "created_at": "2026-12-22T22:11:22",
+  "description": "Pre-release 0.30.80-dev.6: Waze fuel planner on the map with E85 and cheaper refuels, background camera alerts, safer convoys, Keep Waze alive fixes, and new Google Assistant, AI reporting, zone bar and everywhere-camera patches.",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.80-dev.6/patches-0.30.80-dev.6.mpp",
   "signature_download_url": "",
-  "version": "0.30.80-dev.5",
-  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.5"
+  "version": "0.30.80-dev.6",
+  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.6"
 }
