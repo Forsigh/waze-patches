@@ -18,11 +18,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 
 import javax.crypto.Cipher;
 import javax.crypto.Mac;
@@ -33,15 +36,17 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Convoy: friends driving together see each other on Waze's map, live. No account and no key: every
- * member types the same convoy code; positions go through a free public MQTT broker, encrypted end to
+ * member types the same convoy code; positions go through free public MQTT brokers, encrypted end to
  * end (AES-GCM). Positions are sent every {@link #SEND_MS} ms while moving, only while the feature is
- * on and Waze is in use.
+ * on and Waze is in use. They go to all of {@link #BROKERS} at once: an ad blocker or a network may
+ * block some of them, and two members meet as soon as one broker is open to both.
  *
  * <p>What protects them is the code alone. The topic and the key both come out of one slow derivation
  * of it ({@link #derive}), so a guess costs {@link #ROUNDS} hash rounds. A generated code has 60 random
- * bits, out of reach of guessing; one typed by hand is only as strong as the words chosen. The broker,
- * and anyone who subscribes to every topic, still sees the topic, when messages pass and how many
- * members send them; the broker and the network also see IP addresses (the link itself is not TLS).
+ * bits, out of reach of guessing; one typed by hand is only as strong as the words chosen. The three
+ * brokers, and anyone who subscribes to every topic on one of them, still see the topic, when messages
+ * pass and how many members send them; the brokers and the network also see IP addresses (the links
+ * themselves are not TLS).
  * Whoever has the code reads every name and position, recorded ones included: a new code is the only
  * way to put someone out. A recorded message can be sent again for five minutes.
  */
@@ -51,8 +56,10 @@ final class Convoy {
     static final long SEND_MS = 4000;
     static final long STILL_SEND_MS = 30_000;
     static final long FRIEND_TTL_MS = 120_000;
-    /** On a fallback broker, how often the ones before it are tried again. */
-    static final long HOME_MS = 60_000;
+    /** A link that held this long was a good one: its broker is tried again soon after a cut. */
+    static final long STEADY_MS = 60_000;
+    /** Messages that may wait on one link; more, and its broker no longer reads. */
+    private static final int QUEUE = 8;
     private static final int KEEPALIVE_S = 50;
     /** Letters or digits a code needs, the "WZ" of the generated ones not counted. */
     private static final int MIN_CODE = 12;
@@ -64,28 +71,44 @@ final class Convoy {
         String name;
         double lat, lon;
         int kmh;
+        long sentAt; // the sender's clock, seconds
         long seenAt;
+    }
+
+    /**
+     * One attempt on one broker and, once {@link #up}, the link. It has a thread that connects then reads,
+     * and one that writes, so a broker that stalls holds up nobody else. It lives while it is in
+     * {@link #LINKS}; taking it out closes its socket, which stops both threads wherever they are.
+     */
+    private static final class Link {
+        final int index;
+        final Socket socket = new Socket();
+        final BlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(QUEUE);
+        Secrets secrets;
+        Thread writer;
+        boolean up; // set under the class lock, after the fields around it
+        long upAt;
+        long pingAt;
+
+        Link(int index) {
+            this.index = index;
+        }
     }
 
     private static final Map<String, Friend> FRIENDS = new HashMap<>();
     private static final SecureRandom RNG = new SecureRandom();
     private static final String ME = Long.toHexString(RNG.nextLong());
-    private static volatile Socket socket;
-    private static volatile OutputStream out;
-    private static volatile Thread reader;
+    /** By broker, with the two arrays below; guarded by the class. */
+    private static final Link[] LINKS = new Link[BROKERS.length];
+    private static final int[] FAILURES = new int[BROKERS.length];
+    private static final long[] RETRY_AT = new long[BROKERS.length];
+    private static final Object DERIVING = new Object();
     private static volatile Secrets secrets;
     private static volatile boolean wanted;
     private static volatile boolean active = true;
-    private static volatile int gen;
-    private static volatile boolean connecting;
     private static long sentAt;
-    private static volatile long pingAt;
     private static long labelsAt;
     private static String lastLabelsSig = "";
-    private static volatile int brokerIndex; // the broker of the current link
-    private static volatile long homeAt;
-    private static volatile long retryAt;
-    private static volatile int failures;
 
     private Convoy() {
     }
@@ -104,8 +127,7 @@ final class Convoy {
         lastLabelsSig = "";
         RadarApi.mapLabels("convoy", null);
         Hud.clear("convoy");
-        retryAt = 0;
-        failures = 0;
+        retryNow();
     }
 
     static void onActive(boolean isActive) {
@@ -114,7 +136,7 @@ final class Convoy {
         if (!isActive) {
             disconnect();
         } else {
-            retryAt = 0;
+            retryNow();
         }
     }
 
@@ -124,14 +146,9 @@ final class Convoy {
         if (!usable(code)) return;
         wanted = true;
         long now = Drive.now();
-        if (out == null) {
-            if (!connecting && now >= retryAt) connect(code);
-            return;
-        }
-        if (brokerIndex > 0 && !connecting && now >= homeAt) {
-            homeAt = now + HOME_MS;
-            connect(code);
-        }
+        connect(code, now);
+        List<Link> links = up();
+        if (links.isEmpty()) return;
         long every = sp > 2 ? SEND_MS : STILL_SEND_MS;
         if (now - sentAt < every) return;
         sentAt = now;
@@ -143,14 +160,9 @@ final class Convoy {
             o.put("lo", Math.round(f.getLongitude() * 1e6) / 1e6);
             o.put("s", Math.round(sp * 3.6f));
             o.put("t", System.currentTimeMillis() / 1000);
-            final Secrets mine = secrets;
-            final byte[] payload = seal(o.toString().getBytes(StandardCharsets.UTF_8), mine.key);
-            Drive.io(new Runnable() {
-                @Override
-                public void run() {
-                    publish(mine.topic, payload);
-                }
-            });
+            Secrets mine = links.get(0).secrets;
+            byte[] packet = publishPacket(mine.topic, seal(o.toString().getBytes(StandardCharsets.UTF_8), mine.key));
+            for (Link l : links) send(l, packet);
         } catch (Throwable t) {
             Log.w(Drive.TAG, "convoy: " + t);
         }
@@ -159,14 +171,10 @@ final class Convoy {
     static void tick() {
         if (!wanted || !active) return;
         long now = Drive.now();
-        if (out != null && now - pingAt > KEEPALIVE_S * 1000L - 5000) {
-            pingAt = now;
-            Drive.io(new Runnable() {
-                @Override
-                public void run() {
-                    write(new byte[] {(byte) 0xC0, 0});
-                }
-            });
+        for (Link l : up()) {
+            if (now - l.pingAt <= KEEPALIVE_S * 1000L - 5000) continue;
+            l.pingAt = now;
+            send(l, new byte[] {(byte) 0xC0, 0});
         }
         if (now - labelsAt < 3000) return;
         labelsAt = now;
@@ -277,7 +285,7 @@ final class Convoy {
         return mac.doFinal(label.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** {@link #derive}, done once per code: a reconnection finds the last result. Connect thread only. */
+    /** {@link #derive}, done once per code: the other links find the last result. Under DERIVING only. */
     static Secrets secretsFor(String code) throws Exception {
         Secrets s = secrets;
         if (s == null || !s.code.equals(normalize(code))) {
@@ -312,140 +320,165 @@ final class Convoy {
 
     // region MQTT 3.1.1 (QoS 0 only)
 
-    /**
-     * Looks for a broker, always from the first of the list: members only see each other on the same one.
-     * Already on a fallback, only the brokers before it are tried and the link stays up meanwhile. On its
-     * own thread: the derivation and dead brokers would hold up the other downloads of {@link Drive#io}.
-     */
-    private static void connect(final String code) {
-        if (connecting) return;
-        connecting = true;
-        final int myGen = gen;
-        final int end = out != null ? brokerIndex : BROKERS.length;
-        Thread t = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    if (stale(myGen)) return;
-                    Secrets mine = secretsFor(code);
-                    for (int i = 0; i < end; i++) {
-                        if (stale(myGen) || join(i, mine, myGen)) return;
-                    }
-                } catch (Throwable e) {
-                    Drive.log("convoy: failed: " + e.getClass().getSimpleName());
-                } finally {
-                    backOff(myGen);
-                    connecting = false;
-                }
-            }
-        }, "ForsighConvoy-connect");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    /** True when the code changed or the convoy went off since {@code myGen}: that work is dropped. */
-    private static boolean stale(int myGen) {
-        return !wanted || !active || gen != myGen;
-    }
-
-    /** No broker answered: the next attempt waits longer each time. */
-    private static void backOff(int myGen) {
+    /** Starts an attempt on every broker that has no link and whose waiting time is over. */
+    private static void connect(final String code, long now) {
         synchronized (Convoy.class) {
-            if (out != null || stale(myGen)) return;
-            failures++;
-            retryAt = Drive.now() + Math.min(120_000, 5000L << Math.min(5, failures - 1));
+            for (int i = 0; i < LINKS.length; i++) {
+                if (LINKS[i] != null || now < RETRY_AT[i]) continue;
+                final Link l = new Link(i);
+                LINKS[i] = l;
+                Thread t = new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        String end = "closed";
+                        try {
+                            join(l, code);
+                        } catch (Throwable e) {
+                            end = e.getClass().getSimpleName();
+                        }
+                        drop(l, end);
+                    }
+                }, "ForsighConvoy");
+                t.setDaemon(true);
+                t.start();
+            }
         }
     }
 
-    /** Joins the convoy on one broker, in place of the current link if there is one. */
-    private static boolean join(int index, Secrets mine, int myGen) {
-        String host = BROKERS[index];
-        Socket s = new Socket();
-        try {
-            s.connect(new InetSocketAddress(host, PORT), 8000);
-            s.setSoTimeout(8000);
-            OutputStream o = s.getOutputStream();
-            o.write(connectPacket("fwz" + ME));
-            o.flush();
-            DataInputStream in = new DataInputStream(s.getInputStream());
-            int type = in.readUnsignedByte();
-            int len = readLength(in);
-            if (len < 0 || len > 65_536) throw new IOException("bad length " + len);
-            byte[] body = new byte[len];
-            in.readFully(body);
-            if (type != 0x20 || len < 2 || body[1] != 0) throw new IOException("refused " + (len >= 2 ? body[1] : -1));
-            if (stale(myGen)) {
-                closeQuietly(s);
-                return false;
-            }
-            o.write(subscribePacket(mine.topic));
-            o.flush();
-            s.setSoTimeout((KEEPALIVE_S + 30) * 1000);
-            Socket oldSocket;
-            OutputStream oldOut;
-            synchronized (Convoy.class) {
-                if (stale(myGen)) {
-                    closeQuietly(s);
-                    return false;
-                }
-                oldSocket = socket;
-                oldOut = out;
-                socket = s;
-                out = o;
-                brokerIndex = index;
-                homeAt = Drive.now() + HOME_MS;
-                failures = 0;
-                retryAt = 0;
-            }
-            pingAt = Drive.now();
-            closeAsync(oldSocket, oldOut);
-            Drive.log("convoy: connected (" + host + ")");
-            startReader(in, s);
-            return true;
-        } catch (Throwable t) {
-            closeQuietly(s);
-            Drive.log("convoy: " + host + " failed: " + t.getClass().getSimpleName());
-            return false;
+    /** Connects, then reads until the link ends (by an exception, whatever the reason). */
+    private static void join(Link l, String code) throws Exception {
+        synchronized (DERIVING) {
+            if (!alive(l)) return; // the code changed while another one was being derived
+            l.secrets = secretsFor(code);
+        }
+        Socket s = l.socket;
+        s.connect(new InetSocketAddress(BROKERS[l.index], PORT), 8000);
+        s.setSoTimeout(8000);
+        OutputStream o = s.getOutputStream();
+        o.write(connectPacket("fwz" + ME));
+        o.flush();
+        DataInputStream in = new DataInputStream(s.getInputStream());
+        int type = in.readUnsignedByte();
+        byte[] body = readBody(in);
+        if (type != 0x20 || body.length < 2 || body[1] != 0) throw new IOException("refused");
+        o.write(subscribePacket(l.secrets.topic));
+        o.flush();
+        s.setSoTimeout((KEEPALIVE_S + 30) * 1000);
+        synchronized (Convoy.class) {
+            if (!alive(l)) return;
+            startWriter(l, o);
+            l.upAt = l.pingAt = Drive.now();
+            l.up = true;
+        }
+        Drive.log("convoy: connected (" + BROKERS[l.index] + ")");
+        while (true) {
+            type = in.readUnsignedByte();
+            body = readBody(in);
+            if ((type & 0xF0) == 0x30) onPublish(l, type, body);
         }
     }
 
-    private static void startReader(final DataInputStream in, final Socket mySocket) {
+    private static byte[] readBody(DataInputStream in) throws IOException {
+        int len = readLength(in);
+        if (len > 65_536) throw new IOException("bad length " + len);
+        byte[] body = new byte[len];
+        in.readFully(body);
+        return body;
+    }
+
+    private static void startWriter(final Link l, final OutputStream o) {
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    while (wanted && active && socket == mySocket) {
-                        int type = in.readUnsignedByte();
-                        int len = readLength(in);
-                        if (len < 0 || len > 65_536) break;
-                        byte[] body = new byte[len];
-                        in.readFully(body);
-                        if ((type & 0xF0) == 0x30) onPublish(type, body);
+                    while (true) {
+                        o.write(l.queue.take());
+                        o.flush();
                     }
                 } catch (Throwable e) {
-                    if (wanted && active && socket == mySocket) {
-                        Drive.log("convoy: link lost (" + e.getClass().getSimpleName() + ")");
-                    }
+                    drop(l, e.getClass().getSimpleName());
                 }
-                disconnectIf(mySocket);
             }
-        }, "ForsighConvoy");
+        }, "ForsighConvoy-out");
         t.setDaemon(true);
-        reader = t;
+        l.writer = t;
         t.start();
     }
 
-    private static void onPublish(int type, byte[] body) {
+    /** Hands a packet to the link's writer; never waits. */
+    private static void send(Link l, byte[] packet) {
+        if (!l.queue.offer(packet)) drop(l, "stalled");
+    }
+
+    /** False once the code changed, the convoy went off, Waze was left or the link failed. */
+    private static boolean alive(Link l) {
+        synchronized (Convoy.class) {
+            return LINKS[l.index] == l;
+        }
+    }
+
+    /** The links that work now. */
+    private static List<Link> up() {
+        List<Link> links = new ArrayList<>();
+        synchronized (Convoy.class) {
+            for (Link l : LINKS) {
+                if (l != null && l.up) links.add(l);
+            }
+        }
+        return links;
+    }
+
+    /** The link failed: its broker is tried again later, each time a little later. */
+    private static void drop(Link l, String why) {
+        long wait;
+        synchronized (Convoy.class) {
+            if (!alive(l)) return; // closed on purpose, or dropped by its other thread
+            long now = Drive.now();
+            if (l.up && now - l.upAt > STEADY_MS) FAILURES[l.index] = 0;
+            wait = Math.min(120_000, 5000L << Math.min(5, FAILURES[l.index]++));
+            RETRY_AT[l.index] = now + wait;
+            close(l);
+        }
+        Drive.log("convoy: " + BROKERS[l.index] + (l.up ? " lost: " : " failed: ") + why + ", again in " + wait / 1000 + " s");
+    }
+
+    private static void disconnect() {
+        synchronized (Convoy.class) {
+            for (Link l : LINKS) {
+                if (l != null) close(l);
+            }
+        }
+    }
+
+    /** Closing never waits, so it may run on the UI thread. */
+    private static void close(Link l) {
+        LINKS[l.index] = null;
+        if (l.writer != null) l.writer.interrupt();
+        try {
+            l.socket.close();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void retryNow() {
+        synchronized (Convoy.class) {
+            Arrays.fill(RETRY_AT, 0);
+            Arrays.fill(FAILURES, 0);
+        }
+    }
+
+    private static void onPublish(Link l, int type, byte[] body) {
         try {
             int tl = ((body[0] & 0xFF) << 8) | (body[1] & 0xFF);
             int pos = 2 + tl;
             if (((type >> 1) & 3) > 0) pos += 2; // packet id (not used at QoS 0)
             byte[] sealed = new byte[body.length - pos];
             System.arraycopy(body, pos, sealed, 0, sealed.length);
-            JSONObject o = new JSONObject(new String(open(sealed, secrets.key), StandardCharsets.UTF_8));
+            JSONObject o = new JSONObject(new String(open(sealed, l.secrets.key), StandardCharsets.UTF_8));
             String id = o.optString("i");
             if (id.isEmpty() || ME.equals(id)) return;
-            long age = System.currentTimeMillis() / 1000 - o.optLong("t");
+            long sent = o.optLong("t");
+            long age = System.currentTimeMillis() / 1000 - sent;
             if (Math.abs(age) > 300) return; // a replay or a wrong clock
             double la = o.optDouble("la");
             double lo = o.optDouble("lo");
@@ -453,8 +486,10 @@ final class Convoy {
             boolean fresh;
             Friend f;
             synchronized (FRIENDS) {
+                if (!alive(l)) return;
                 f = FRIENDS.get(id);
                 fresh = f == null;
+                if (f != null && sent <= f.sentAt) return; // the same one by another broker, or a late one
                 if (f == null) {
                     f = new Friend();
                     FRIENDS.put(id, f);
@@ -463,6 +498,7 @@ final class Convoy {
                 f.lat = la;
                 f.lon = lo;
                 f.kmh = o.optInt("s");
+                f.sentAt = sent;
                 f.seenAt = Drive.now();
             }
             if (fresh) {
@@ -480,86 +516,14 @@ final class Convoy {
         }
     }
 
-    private static void publish(String t, byte[] payload) {
-        if (t == null) return;
-        try {
-            byte[] tb = t.getBytes(StandardCharsets.UTF_8);
-            ByteArrayOutputStream body = new ByteArrayOutputStream();
-            body.write(tb.length >> 8);
-            body.write(tb.length & 0xFF);
-            body.write(tb);
-            body.write(payload);
-            write(packet(0x30, body.toByteArray()));
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void write(byte[] packet) {
-        OutputStream o = out;
-        if (o == null) return;
-        try {
-            synchronized (Convoy.class) {
-                o.write(packet);
-                o.flush();
-            }
-        } catch (Throwable t) {
-            disconnect();
-        }
-    }
-
-    private static void disconnect() {
-        final Socket s;
-        final OutputStream o;
-        synchronized (Convoy.class) {
-            gen++;
-            o = out;
-            out = null;
-            s = socket;
-            socket = null;
-        }
-        closeAsync(s, o);
-    }
-
-    private static void disconnectIf(Socket expected) {
-        final Socket s;
-        final OutputStream o;
-        synchronized (Convoy.class) {
-            if (socket != expected) {
-                closeQuietly(expected);
-                return;
-            }
-            o = out;
-            out = null;
-            s = socket;
-            socket = null;
-        }
-        closeAsync(s, o);
-    }
-
-    private static void closeAsync(final Socket s, final OutputStream o) {
-        if (s == null && o == null) return;
-        Drive.io(new Runnable() {
-            @Override
-            public void run() {
-                if (o != null) {
-                    try {
-                        o.write(new byte[] {(byte) 0xE0, 0});
-                        o.flush();
-                    } catch (Throwable ignored) {
-                    }
-                }
-                closeQuietly(s);
-            }
-        });
-    }
-
-    private static void closeQuietly(Socket s) {
-        if (s != null) {
-            try {
-                s.close();
-            } catch (Throwable ignored) {
-            }
-        }
+    private static byte[] publishPacket(String t, byte[] payload) throws IOException {
+        byte[] tb = t.getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        body.write(tb.length >> 8);
+        body.write(tb.length & 0xFF);
+        body.write(tb);
+        body.write(payload);
+        return packet(0x30, body.toByteArray());
     }
 
     static byte[] connectPacket(String clientId) throws IOException {
@@ -640,6 +604,6 @@ final class Convoy {
     }
 
     static boolean connected() {
-        return out != null;
+        return !up().isEmpty();
     }
 }
