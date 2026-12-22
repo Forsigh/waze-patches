@@ -1,3 +1,9 @@
+## [0.30.80-dev.5](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.5) (2026-12-22)
+
+- **Waze: multi-stop and fuel planning move into the ETA drawer.** Stops and fuel suggestions sit inside Waze's own drawer, and long trips plan refuels on real detours with an optional earlier-and-cheaper choice (PR #63 by Raitofod).
+- **Waze: Radarbot map signs load without the Radarbot app or a GPS lock.** Addresses issue #62 (PR #63).
+- **Waze: 5.30 camera alerts, Picture-in-picture and alert sounds are fixed.** Includes camera card conflicts, PiP sizing, radar banner spacing and `MODE_STATIC` AudioTrack playback.
+
 ## [0.30.80-dev.4](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.4) (2026-12-21)
 
 - **Waze: Google Maps traffic now covers the whole map.** Free-flowing traffic shows in green again, and the overlay no longer stops after a small part of the map.
