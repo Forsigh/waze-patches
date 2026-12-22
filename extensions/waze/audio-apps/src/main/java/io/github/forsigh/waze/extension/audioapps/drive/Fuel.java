@@ -76,8 +76,7 @@ final class Fuel {
     private static final HashMap<String, List<Station>> NATIONAL = new HashMap<>();
     private static final HashMap<String, Long> NATIONAL_AT = new HashMap<>();
     private static final HashMap<String, Object> NATIONAL_LOCKS = new HashMap<>();
-    private static volatile double medianPrice;
-    private static volatile int medianType; // the fuel medianPrice is for
+    private static volatile double[] median = {0, -1}; // price per litre, fuel type it is for
     static volatile String lastCc = "";
 
     private Fuel() {
@@ -89,7 +88,8 @@ final class Fuel {
     static double pricePerLitre() {
         int manual = DriveConfig.num(DriveConfig.FUEL_PRICE);
         if (manual > 0) return manual / 1000.0;
-        return medianType == DriveConfig.num(DriveConfig.FUEL_TYPE) ? medianPrice : 0;
+        double[] m = median;
+        return m[1] == DriveConfig.num(DriveConfig.FUEL_TYPE) ? m[0] : 0;
     }
 
     /** ISO currency of the prices in use ("" when unknown). */
@@ -161,8 +161,7 @@ final class Fuel {
                     if (!COUNTRIES.contains(cc)) continue;
                     List<Station> list = near(cc, f.getLatitude(), f.getLongitude(), 10_000, type);
                     if (list != null && !list.isEmpty()) {
-                        medianPrice = median(list);
-                        medianType = type;
+                        median = new double[] {median(list), type};
                         lastCc = cc;
                         return;
                     }

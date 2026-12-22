@@ -24,7 +24,7 @@ final class LongTrip {
     /** A stop farther than this from Waze's route has no place on it. */
     private static final double OFF_ROAD_M = 5000;
     /** A refuel that leaves the stops with the car this close to it is done, farther it was removed. */
-    private static final double AT_STOP_M = 1000;
+    private static final double AT_STOP_M = 500;
 
     /** One break, or one refuel that can be one ({@link #BOTH}, with its stop). */
     static final class Break {
@@ -62,6 +62,8 @@ final class LongTrip {
     /** The trip so far: Waze's last route, its end, the car's place on it, metres driven on earlier routes. */
     private static RouteTracker.Route lastRoute;
     private static double[] lastEnd;
+    /** Where the whole trip ends: Waze's route goes there once the last stop is reached or removed. */
+    private static double[] tripDest;
     private static double lastAlong = -1;
     private static double drivenBefore;
     private static double tripAvgKmh;
@@ -102,6 +104,7 @@ final class LongTrip {
             newTrip();
             lastRoute = null;
             lastEnd = null;
+            tripDest = null;
             lastAlong = -1;
             tripAvgKmh = 0;
             return;
@@ -110,7 +113,8 @@ final class LongTrip {
         double[] end = {r.lat[n], r.lon[n]};
         RouteTracker.Route prev = lastRoute;
         boolean sameDest = prev != null && lastEnd != null
-                && (Stops.dist(lastEnd[0], lastEnd[1], end[0], end[1]) < 1000 || Stops.chaining()); // next leg, same trip
+                && (Stops.dist(lastEnd[0], lastEnd[1], end[0], end[1]) < 1000 || Stops.chaining() // next leg, same trip
+                || tripDest != null && Stops.dist(tripDest[0], tripDest[1], end[0], end[1]) < 1000);
         if (sameDest) {
             // a reroute to the same destination: the breaks keep counting from the trip's start
             RouteTracker.Fit from = RouteTracker.locateReadOnly(prev, r.lat[0], r.lon[0], Double.NaN, 300);
@@ -121,6 +125,7 @@ final class LongTrip {
         tripAvgKmh = effectiveAvgKmh(sameDest, tripAvgKmh, Weather.averageKmh(r));
         lastRoute = r;
         lastEnd = end;
+        tripDest = Stops.destination();
         lastAlong = -1;
         if (!DriveConfig.on(DriveConfig.LONG_TRIP)) {
             noPlan();

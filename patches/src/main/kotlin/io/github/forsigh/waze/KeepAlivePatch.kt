@@ -1,11 +1,82 @@
 package io.github.forsigh.waze
 
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.BytecodePatchContext
+import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.intOption
 import app.morphe.patcher.patch.stringOption
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
 
 private const val AUTO_MAX_MINUTES = 10
+private const val PHONE_TIMEOUT = "CONFIG_VALUE_POWER_BACKGROUND_TIMEOUT_MS"
+private const val CONFIG_MANAGER = "Lcom/waze/ConfigManager;"
+private const val START_HELPER = "uaKeepAliveAtStart"
+
+/**
+ * Writes the phone timeout just before Waze's native start reads it. The config sync comes after that
+ * read, and the usual setter posts its write to the native thread, after it too: this block runs on
+ * that thread and writes at once, as the posted task does.
+ */
+private fun BytecodePatchContext.writeTimeoutBeforeNativeStart() {
+    val declared = classDefByOrNull("Lcom/waze/config/ConfigValues;")?.fields?.any { it.name == PHONE_TIMEOUT }
+    if (declared != true) return // configOverridesPatch reports the missing key
+    fun call(it: Any?) = (it as? ReferenceInstruction)?.reference as? MethodReference
+
+    val manager = mutableClassDefBy(CONFIG_MANAGER)
+    // The key's number is asked for just before Waze's own call; the method's name changes with the build.
+    val number = manager.methods.firstNotNullOfOrNull { method ->
+        val code = method.implementation?.instructions?.toList().orEmpty()
+        val write = code.indexOfFirst { call(it)?.name == "setConfigValueLongNTV" }
+        if (write < 0) null else code.take(write).mapNotNull { call(it) }.lastOrNull {
+            it.returnType == "I" && it.parameterTypes.isEmpty() && it.definingClass.startsWith("Lcom/waze/config/")
+        }
+    } ?: throw PatchException("keepAlivePatch: Waze's native write of a long config value not found")
+
+    val helper = MutableMethod(
+        ImmutableMethod(
+            CONFIG_MANAGER, START_HELPER, emptyList(), "V",
+            AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
+            emptySet(), emptySet(),
+            ImmutableMethodImplementation(5, emptyList(), emptyList(), emptyList()),
+        ),
+    )
+    helper.addInstructions(
+        0,
+        """
+            const-string v4, "$PHONE_TIMEOUT"
+            invoke-static {v4}, Lio/github/forsigh/waze/extension/audioapps/settings/ConfigGate;->nativeLong(Ljava/lang/String;)Ljava/lang/Long;
+            move-result-object v4
+            if-eqz v4, :done
+            ${configSymbols().loadInstance("v0")}
+            if-eqz v0, :done
+            sget-object v1, Lcom/waze/config/ConfigValues;->$PHONE_TIMEOUT:Lcom/waze/config/c;
+            invoke-virtual {v1}, $number
+            move-result v1
+            invoke-virtual {v4}, Ljava/lang/Long;->longValue()J
+            move-result-wide v2
+            invoke-virtual {v0, v1, v2, v3}, $CONFIG_MANAGER->setConfigValueLongNTV(IJ)V
+            :done
+            return-void
+        """,
+    )
+    manager.methods.add(helper)
+
+    var sites = 0
+    mutableClassDefBy("Lcom/waze/NativeManager;").methods.forEach { method ->
+        val at = method.implementation?.instructions?.indexOfFirst { call(it)?.name == "appStartNTV" } ?: -1
+        if (at < 0) return@forEach
+        method.addInstructions(at, "invoke-static {}, $CONFIG_MANAGER->$START_HELPER()V")
+        sites++
+    }
+    if (sites != 1) throw PatchException("keepAlivePatch: $sites calls of Waze's native start, expected 1")
+}
 
 /**
  * Keep Waze alive (opt-in, default off).
@@ -14,8 +85,8 @@ private const val AUTO_MAX_MINUTES = 10
  *
  *  - phone: `CONFIG_VALUE_POWER_BACKGROUND_TIMEOUT_MS` is Waze's own background timeout when no
  *    route is running, 10 minutes in stock Waze; it still closes when you close it. Only the native
- *    layer reads it (`power.cc`), once at start and without any cap. The forced value is written at
- *    the config sync, after that read, so a change only counts from the next start but one.
+ *    layer reads it (`power.cc`), once at start and without any cap, before the config sync: see
+ *    [writeTimeoutBeforeNativeStart].
  *  - Android Auto projection: `CONFIG_VALUE_AAP_SHUTDOWN_DEFERRING_ENABLED` (the `deferShutdown`
  *    gate in `com.waze.car_lib.bo`) plus `CONFIG_VALUE_AAP_SHUTDOWN_DELAY_ON_MAIN_SERVICE_DESTROY_MS`,
  *    the window `com.waze.car_lib.bh.f()` waits before shutting the service down. A reconnect
@@ -68,7 +139,8 @@ val keepAlivePatch = bytecodePatch(
         requireChoice("keepAlivePatch", "where", w, setOf("everywhere", "phone", "auto", "car"))
 
         if (w == "everywhere" || w == "phone") {
-            recordLong("ka", "CONFIG_VALUE_POWER_BACKGROUND_TIMEOUT_MS" to m * 60_000L)
+            recordLong("ka", PHONE_TIMEOUT to m * 60_000L)
+            writeTimeoutBeforeNativeStart()
         }
         if (w == "everywhere" || w == "auto") {
             recordBoolean("ka", true, "CONFIG_VALUE_AAP_SHUTDOWN_DEFERRING_ENABLED")

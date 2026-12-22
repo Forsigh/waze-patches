@@ -12,10 +12,11 @@ import io.github.forsigh.waze.extension.audioapps.drive.Drive;
  * Says whether Waze is really navigating, so the camera alerts ({@link Radars}) and the driving
  * assistant ({@link Drive}) go on when Waze leaves the screen, as Waze's own voice does.
  *
- * <p>Two things are needed: Waze's own navigation state, and its route. A route alone may be a preview;
- * the state alone may be out of date, and the mod already drops a route the car has left. An end counts
- * after a short wait, since a reroute and the next leg of a trip with stops look like one for a moment.
- * Should the end never come, an hour without the car moving nor a new route from Waze counts as one.
+ * <p>Two things are needed: Waze's own navigation state, and a route received since it is on. A route
+ * alone may be a preview. The mod drops a route the car has left; Waze still navigates then (a detour
+ * without network), so that is no end. An end counts after a short wait, since a reroute and the next
+ * leg of a trip with stops look like one for a moment. Should the end never come, three hours without
+ * the car moving nor a new route from Waze count as one.
  * Whatever stopped it, Waze's next word (navigation on, a route) starts it again.
  */
 public final class NavWatch {
@@ -24,13 +25,15 @@ public final class NavWatch {
     private static final int NEW_ROUTE_RECEIVED = 8, NEW_ROUTE_REQUESTED = 9;
     static final long END_GRACE_MS = 15_000;
     static final long REROUTE_GRACE_MS = 120_000;
-    /** Longer than a meal on the way: Waze still navigates then, and says itself when it stops. */
-    static final long IDLE_MS = 60 * 60_000L;
-    /** Faster than a walk (m/s): the car moves. */
-    private static final float MOVING_MS = 2f;
+    /** Longer than a long stop on the way: Waze still navigates then, and says itself when it stops. */
+    static final long IDLE_MS = 180 * 60_000L;
+    /** More than the noise of a parked car's position (m/s): a traffic jam moves too. */
+    private static final float MOVING_MS = 1f;
 
     // main thread, but for the volatile answer
     private static boolean on;
+    /** A route came since the navigation is on. */
+    private static boolean routed;
     private static int endReason;
     private static long offAt;
     private static long aliveAt;
@@ -71,6 +74,7 @@ public final class NavWatch {
                     offAt = on ? end : Math.min(offAt, end); // a real end during a reroute counts sooner
                     endReason = reason;
                 }
+                if (on != nav) routed = false;
                 on = nav;
                 CHECK.run();
             }
@@ -90,6 +94,8 @@ public final class NavWatch {
 
     /** Each fix a hub gets. Main thread. */
     public static void onSpeed(float speedMs) {
+        // the handler's clock stops while the phone sleeps: a fix is the time to look
+        if (navigating && !on && SystemClock.elapsedRealtime() >= offAt) CHECK.run();
         if (speedMs < MOVING_MS) return;
         aliveAt = SystemClock.elapsedRealtime();
         if (on && !navigating) CHECK.run(); // moving again after the long stop
@@ -102,7 +108,8 @@ public final class NavWatch {
             long now = SystemClock.elapsedRealtime();
             long grace = on ? 0 : offAt - now;
             long idle = now - aliveAt;
-            boolean route = RouteTracker.active();
+            if (RouteTracker.active()) routed = true;
+            boolean route = RouteTracker.active() || on && routed;
             boolean was = navigating;
             navigating = inProgress(on, grace, route, idle);
             handler.removeCallbacks(this);

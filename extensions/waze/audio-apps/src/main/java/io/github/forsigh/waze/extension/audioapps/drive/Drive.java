@@ -264,7 +264,8 @@ public final class Drive {
         Context context = app();
         if (context == null) return;
         boolean active = NavWatch.keepListening(topActivity != null, carUp, started && NavWatch.navigating());
-        Convoy.onActive(active);
+        // ghost mode promises that no position is sent in the background
+        Convoy.onActive(active && (topActivity != null || carUp || !DriveConfig.on(DriveConfig.GHOST)));
         boolean want = active && DriveConfig.anyLive();
         if (want) listen(context);
         else unlisten(context);
@@ -361,9 +362,11 @@ public final class Drive {
         speedMs = sp;
         bearing = b;
         moving = mv;
+        boolean tunnelOver = estimated;
         estimated = false;
         NavWatch.onSpeed(sp);
         dispatch(f, prev, sp, b, mv, false);
+        if (tunnelOver && background) Tunnel.stop(); // the gyroscope kept for the estimate
     }
 
     /** A dead-reckoned position from {@link Tunnel}: the features keep running, no new real fix. */
