@@ -304,26 +304,13 @@ public final class Radars {
         // commit(), not apply(): turning the cameras on must be readable by the start below.
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON, on).commit();
         MapIcons.invalidate();
-        if (on) {
-            start(context); // off at launch: nothing ran yet
-            final Context app = context.getApplicationContext();
-            if (CarCard.active()) {
-                main().post(new Runnable() {
-                    @Override
-                    public void run() {
-                        listen(app); // the car screen has no activity to resume
-                    }
-                });
+        if (on) start(context); // off at launch: nothing ran yet
+        main().post(new Runnable() {
+            @Override
+            public void run() {
+                refreshListening(); // the car screen and the background have no activity to resume
             }
-        } else {
-            main().post(new Runnable() {
-                @Override
-                public void run() {
-                    hide();
-                    unlisten();
-                }
-            });
-        }
+        });
     }
 
     /** Camera icons on Waze's map, for the cameras Waze does not show itself (on by default). */
@@ -455,17 +442,16 @@ public final class Radars {
 
     /** Car session up: the feed and its location run without Waze's phone screen. */
     public static void startForCar(Context context) {
+        carUp = true;
         if (context == null || !enabled(context)) return;
         start(context);
-        listen(context.getApplicationContext());
+        refreshListening();
     }
 
-    /** Car session gone: location stops unless Waze's phone screen still needs it. */
+    /** Car session gone: location stops unless Waze's phone screen or a navigation still needs it. */
     public static void carEnded() {
-        if (resumed == null) {
-            hide();
-            unlisten();
-        }
+        carUp = false;
+        refreshListening();
     }
 
     // region data loading
@@ -1268,11 +1254,38 @@ public final class Radars {
     private static long overspeedBeepAt;
 
     private static LocationListener listener;
+    /** The car session is there (from its creation: {@link CarCard#active} comes a moment later). */
+    private static boolean carUp;
+    /** Alerts go on by sound alone: a navigation is in progress and no Waze screen, phone or car, is up. */
+    private static boolean background;
+    private static boolean backgroundLogged;
 
     /**
-     * GPS fixes only while a Waze screen is up and cameras are on: off screen there is no card, and
-     * Waze itself stops its GPS about a minute after going to the background.
+     * GPS fixes while the cameras are on and a Waze screen is up, or a navigation goes on without one
+     * ({@link NavWatch}). In free driving off screen there is no card, and Waze itself stops its GPS
+     * about a minute after going to the background. Main thread.
      */
+    static void refreshListening() {
+        synchronized (LOCK) {
+            if (!started) return;
+        }
+        Context context = Contexts.app();
+        if (context == null) return;
+        boolean screen = resumed != null && !ownScreen(resumed);
+        boolean on = enabled(context) && NavWatch.keepListening(screen, carUp, NavWatch.navigating());
+        background = on && !screen && !carUp;
+        if (backgroundLogged && !background) {
+            backgroundLogged = false;
+            DebugLog.log(TAG, "background: over, " + (on ? "Waze is back" : "location off"));
+        }
+        if (on) {
+            listen(context);
+        } else {
+            hide();
+            unlisten();
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private static void listen(Context context) {
         if (listener != null) return;
@@ -1479,6 +1492,10 @@ public final class Radars {
         last = fix;
         Context context = Contexts.app();
         if (context == null || !enabled(context)) return;
+        if (background && !backgroundLogged) { // said with the first fix: Waze's own screens follow each other faster
+            backgroundLogged = true;
+            DebugLog.log(TAG, "background: camera alerts go on, navigation in progress");
+        }
         // country watch: at most every 30 s, whichever way the driver moves
         long now = System.currentTimeMillis();
         // Stability gate: garbage or stale GPS freezes the current decision instead of
@@ -1520,6 +1537,7 @@ public final class Radars {
             lastBearing = bearing;
         }
         float speed = speedOf(fix, prev);
+        NavWatch.onSpeed(speed);
         if (active == null) {
             try {
                 warnNow = DriveConfig.radarWarnM(Math.round(speed * 3.6f));
@@ -1920,9 +1938,14 @@ public final class Radars {
         @Override
         public void onActivityResumed(Activity activity) {
             resumed = activity;
-            Context context = activity.getApplicationContext();
-            if (!ownScreen(activity) && enabled(context)) {
-                listen(context);
+            refreshListening();
+            // back from the background with a camera ahead: its card at once, not at the next fix
+            if (card == null && shownCam != null && shownCam == active && !CarCard.active()) {
+                try {
+                    ensureCard();
+                } catch (Throwable t) {
+                    Log.w(TAG, "radars: no card on return", t);
+                }
             }
         }
 
@@ -1940,13 +1963,9 @@ public final class Radars {
 
         private void leave(Activity activity) {
             if (resumed == activity) {
-                if (CarCard.active()) {
-                    removeCard(); // the car screen still shows the camera
-                } else {
-                    hide();
-                    unlisten();
-                }
+                removeCard(); // the car screen, or the sound in the background, goes on with the camera
                 resumed = null;
+                refreshListening();
             }
         }
 
@@ -1969,7 +1988,7 @@ public final class Radars {
 
     /**
      * Our own screens (the panel, its pickers, the alert-distances sheet): no card over them, and no
-     * location while one is in front.
+     * location while one is in front, but for a navigation in progress.
      */
     private static boolean ownScreen(Activity activity) {
         return activity.getClass().getName().startsWith("io.github.forsigh.");
@@ -2037,7 +2056,7 @@ public final class Radars {
      */
     private static Card ensureCard() {
         Activity activity = resumed;
-        if (activity == null) {
+        if (activity == null && !background) {
             activity = resumed = foreground(); // started after Waze's screen was already up
         }
         if (activity == null || activity.isFinishing() || activity.isDestroyed() || ownScreen(activity)) return null;
@@ -2144,7 +2163,7 @@ public final class Radars {
         shownDist = distance;
         shownKmh = Math.round(speedMs * 3.6f);
         shownWarn = warn;
-        if (c == null && !car) return;
+        if (c == null && !car && !background) return;
         if (fresh) {
             // Verbose on purpose: invisible to normal logcat reads, kept for field diagnostics.
             Log.v(TAG, "card: type=" + cam[3] + " (" + title(cam) + ") dist=" + distance
