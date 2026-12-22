@@ -15,8 +15,8 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import javax.crypto.Cipher;
+import javax.crypto.Mac;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
@@ -33,9 +34,16 @@ import javax.crypto.spec.SecretKeySpec;
 /**
  * Convoy: friends driving together see each other on Waze's map, live. No account and no key: every
  * member types the same convoy code; positions go through a free public MQTT broker, encrypted end to
- * end (AES-GCM, key derived from the code with PBKDF2), on a topic named by a hash of the code. The
- * broker sees neither the code, the names nor the positions. Positions are sent every
- * {@link #SEND_MS} ms while moving, only while the feature is on and Waze is in use.
+ * end (AES-GCM). Positions are sent every {@link #SEND_MS} ms while moving, only while the feature is
+ * on and Waze is in use.
+ *
+ * <p>What protects them is the code alone. The topic and the key both come out of one slow derivation
+ * of it ({@link #derive}), so a guess costs {@link #ROUNDS} hash rounds. A generated code has 60 random
+ * bits, out of reach of guessing; one typed by hand is only as strong as the words chosen. The broker,
+ * and anyone who subscribes to every topic, still sees the topic, when messages pass and how many
+ * members send them; the broker and the network also see IP addresses (the link itself is not TLS).
+ * Whoever has the code reads every name and position, recorded ones included: a new code is the only
+ * way to put someone out. A recorded message can be sent again for five minutes.
  */
 final class Convoy {
     static final String[] BROKERS = {"broker.hivemq.com", "broker.emqx.io", "test.mosquitto.org"};
@@ -44,6 +52,9 @@ final class Convoy {
     static final long STILL_SEND_MS = 30_000;
     static final long FRIEND_TTL_MS = 120_000;
     private static final int KEEPALIVE_S = 50;
+    /** Letters or digits a code needs, the "WZ" of the generated ones not counted. */
+    private static final int MIN_CODE = 12;
+    private static final int ROUNDS = 200_000;
 
     static final class Friend {
         String name;
@@ -58,8 +69,7 @@ final class Convoy {
     private static volatile Socket socket;
     private static volatile OutputStream out;
     private static volatile Thread reader;
-    private static volatile String topic;
-    private static volatile SecretKeySpec key;
+    private static volatile Secrets secrets;
     private static volatile boolean wanted;
     private static volatile boolean active = true;
     private static volatile int gen;
@@ -76,7 +86,7 @@ final class Convoy {
     }
 
     static void configChanged() {
-        boolean on = DriveConfig.on(DriveConfig.CONVOY) && DriveConfig.text(DriveConfig.CONVOY_CODE).trim().length() >= 4;
+        boolean on = DriveConfig.on(DriveConfig.CONVOY) && usable(DriveConfig.text(DriveConfig.CONVOY_CODE));
         wanted = on;
         disconnect();
         synchronized (FRIENDS) {
@@ -101,8 +111,8 @@ final class Convoy {
 
     static void onFix(Location f, float sp, float bearing) {
         if (!active || !DriveConfig.on(DriveConfig.CONVOY)) return;
-        String code = DriveConfig.text(DriveConfig.CONVOY_CODE).trim();
-        if (code.length() < 4) return;
+        String code = DriveConfig.text(DriveConfig.CONVOY_CODE);
+        if (!usable(code)) return;
         wanted = true;
         long now = Drive.now();
         if (out == null) {
@@ -120,12 +130,12 @@ final class Convoy {
             o.put("lo", Math.round(f.getLongitude() * 1e6) / 1e6);
             o.put("s", Math.round(sp * 3.6f));
             o.put("t", System.currentTimeMillis() / 1000);
-            final byte[] payload = seal(o.toString().getBytes(StandardCharsets.UTF_8));
-            final String t = topic;
+            final Secrets mine = secrets;
+            final byte[] payload = seal(o.toString().getBytes(StandardCharsets.UTF_8), mine.key);
             Drive.io(new Runnable() {
                 @Override
                 public void run() {
-                    publish(t, payload);
+                    publish(mine.topic, payload);
                 }
             });
         } catch (Throwable t) {
@@ -198,24 +208,71 @@ final class Convoy {
 
     // region crypto
 
-    /** Topic and key from the code (both deterministic, so every member lands on the same ones). */
-    static String[] derive(String code) throws Exception {
-        String norm = code.trim().toLowerCase(Locale.ROOT);
-        MessageDigest sha = MessageDigest.getInstance("SHA-256");
-        byte[] h = sha.digest(("forsigh-convoy-topic|" + norm).getBytes(StandardCharsets.UTF_8));
+    /** What a code gives: where the members meet and what they encrypt with. */
+    static final class Secrets {
+        final String code;
+        final String topic;
+        final SecretKeySpec key;
+
+        Secrets(String code, String topic, SecretKeySpec key) {
+            this.code = code;
+            this.topic = topic;
+            this.key = key;
+        }
+    }
+
+    /** The code as every member must get it, however typed: capital letters and digits only. Pure. */
+    static String normalize(String code) {
+        String s = Normalizer.normalize(code.toUpperCase(Locale.ROOT), Normalizer.Form.NFKC);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); ) {
+            int c = s.codePointAt(i);
+            if (Character.isLetterOrDigit(c)) sb.appendCodePoint(c);
+            i += Character.charCount(c);
+        }
+        return sb.toString();
+    }
+
+    /** True when the code is long enough to share positions with. Pure. */
+    static boolean usable(String code) {
+        String s = normalize(code);
+        if (s.startsWith("WZ")) s = s.substring(2); // a generated code cut short stays short
+        return s.codePointCount(0, s.length()) >= MIN_CODE;
+    }
+
+    /**
+     * Topic and key from the code (both deterministic, so every member lands on the same ones). Slow on
+     * purpose, never on the UI thread. The topic is public: it is a separate HMAC of the derived master,
+     * so it gives neither the key nor a quick way to test codes.
+     */
+    static Secrets derive(String code) throws Exception {
+        String norm = normalize(code);
+        SecretKeyFactory f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+        byte[] master = f.generateSecret(new PBEKeySpec(norm.toCharArray(),
+                "forsigh-convoy-v2".getBytes(StandardCharsets.UTF_8), ROUNDS, 256)).getEncoded();
+        byte[] h = hmac(master, "topic");
         StringBuilder hex = new StringBuilder();
         for (int i = 0; i < 12; i++) hex.append(String.format(Locale.ROOT, "%02x", h[i]));
-        return new String[] {"fwz/c/" + hex, norm};
+        return new Secrets(norm, "fwz/c2/" + hex, new SecretKeySpec(hmac(master, "key"), "AES"));
     }
 
-    private static SecretKeySpec keyFor(String norm) throws Exception {
-        SecretKeyFactory f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
-        byte[] k = f.generateSecret(new PBEKeySpec(norm.toCharArray(),
-                "forsigh-convoy".getBytes(StandardCharsets.UTF_8), 20_000, 256)).getEncoded();
-        return new SecretKeySpec(k, "AES");
+    private static byte[] hmac(byte[] master, String label) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(master, "HmacSHA256"));
+        return mac.doFinal(label.getBytes(StandardCharsets.UTF_8));
     }
 
-    static byte[] seal(byte[] plain) throws Exception {
+    /** {@link #derive}, done once per code: a reconnection finds the last result. */
+    static Secrets secretsFor(String code) throws Exception {
+        Secrets s = secrets;
+        if (s == null || !s.code.equals(normalize(code))) {
+            s = derive(code);
+            secrets = s;
+        }
+        return s;
+    }
+
+    static byte[] seal(byte[] plain, SecretKeySpec key) throws Exception {
         byte[] iv = new byte[12];
         RNG.nextBytes(iv);
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
@@ -227,7 +284,7 @@ final class Convoy {
         return outBytes;
     }
 
-    static byte[] open(byte[] sealed) throws Exception {
+    static byte[] open(byte[] sealed, SecretKeySpec key) throws Exception {
         if (sealed.length < 29) throw new IOException("short");
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, sealed, 0, 12));
@@ -250,9 +307,7 @@ final class Convoy {
                     if (out != null || !wanted || !active || gen != myGen) return;
                     Socket s = null;
                     try {
-                        String[] d = derive(code);
-                        key = keyFor(d[1]);
-                        topic = d[0];
+                        Secrets mine = secretsFor(code);
                         s = new Socket();
                         s.connect(new InetSocketAddress(host, PORT), 8000);
                         s.setSoTimeout(8000);
@@ -266,7 +321,7 @@ final class Convoy {
                         byte[] body = new byte[len];
                         in.readFully(body);
                         if (type != 0x20 || len < 2 || body[1] != 0) throw new IOException("refused " + (len >= 2 ? body[1] : -1));
-                        o.write(subscribePacket(topic));
+                        o.write(subscribePacket(mine.topic));
                         o.flush();
                         s.setSoTimeout((KEEPALIVE_S + 30) * 1000);
                         synchronized (Convoy.class) {
@@ -329,7 +384,7 @@ final class Convoy {
             if (((type >> 1) & 3) > 0) pos += 2; // packet id (not used at QoS 0)
             byte[] sealed = new byte[body.length - pos];
             System.arraycopy(body, pos, sealed, 0, sealed.length);
-            JSONObject o = new JSONObject(new String(open(sealed), StandardCharsets.UTF_8));
+            JSONObject o = new JSONObject(new String(open(sealed, secrets.key), StandardCharsets.UTF_8));
             String id = o.optString("i");
             if (id.isEmpty() || ME.equals(id)) return;
             long age = System.currentTimeMillis() / 1000 - o.optLong("t");
@@ -499,12 +554,20 @@ final class Convoy {
 
     // endregion
 
-    /** Generates a short, easy-to-read 6-character convoy code (e.g. "WZ-4K8P"). */
+    /** Generates an easy-to-read convoy code of 12 random characters, 60 bits (e.g. "WZ-4K8P-7QXM-R2TB"). */
     static String generateCode() {
         final String chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        StringBuilder sb = new StringBuilder("WZ-");
-        for (int i = 0; i < 4; i++) sb.append(chars.charAt(RNG.nextInt(chars.length())));
+        StringBuilder sb = new StringBuilder("WZ");
+        for (int i = 0; i < 12; i++) {
+            if (i % 4 == 0) sb.append('-');
+            sb.append(chars.charAt(RNG.nextInt(chars.length())));
+        }
         return sb.toString();
+    }
+
+    /** The saved code, or a new one when there is none or it is too short. */
+    static String codeToShare(String saved) {
+        return usable(saved) ? saved : generateCode();
     }
 
     /** Members seen lately (the settings screen). */

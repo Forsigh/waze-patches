@@ -281,9 +281,12 @@ public final class DriveSettingsActivity extends DriveScreen {
                             shareConvoyCode();
                         }
                     });
-            textRow(T.t("Convoy code"), DriveConfig.CONVOY_CODE, T.t("At least 4 characters, the same for everyone"), null);
+            textRow(T.t("Convoy code"), DriveConfig.CONVOY_CODE, T.t("At least 12 characters, the same for everyone"), null);
             textRow(T.t("Your name in the convoy"), DriveConfig.CONVOY_NAME, T.t("Shown to the others"), null);
-            if (DriveConfig.on(DriveConfig.CONVOY)) {
+            String code = DriveConfig.text(DriveConfig.CONVOY_CODE);
+            if (!code.isEmpty() && !Convoy.usable(code)) {
+                note(T.t("This code is too short to be safe. Create a new one to use the convoy."));
+            } else if (DriveConfig.on(DriveConfig.CONVOY)) {
                 note(Convoy.connected() ? T.f("Connected · %1$d other members seen", Convoy.members()) : T.t("Not connected yet"));
             }
         }
@@ -343,11 +346,9 @@ public final class DriveSettingsActivity extends DriveScreen {
     }
 
     private void shareConvoyCode() {
-        String code = DriveConfig.text(DriveConfig.CONVOY_CODE).trim();
-        if (code.length() < 4) {
-            code = Convoy.generateCode();
-            DriveConfig.set(DriveConfig.CONVOY_CODE, code);
-        }
+        String saved = DriveConfig.text(DriveConfig.CONVOY_CODE);
+        String code = Convoy.codeToShare(saved);
+        if (!code.equals(saved)) DriveConfig.set(DriveConfig.CONVOY_CODE, code);
         if (!DriveConfig.on(DriveConfig.CONVOY)) {
             DriveConfig.set(DriveConfig.CONVOY, true);
         }
