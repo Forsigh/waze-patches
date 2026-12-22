@@ -287,7 +287,8 @@ public final class Hud {
         /** Shows, moves or removes the badge for [line] on [a]'s map. Main thread. */
         static void update(Activity a, Line line) {
             View speedo = null;
-            if (a != null && line != null && !RadarApi.carActive()
+            // the open ETA drawer covers the speedometer: the badge would float over the stops
+            if (a != null && line != null && !RadarApi.carActive() && !StopsEtaUi.isDrawerExpanded()
                     && !io.github.forsigh.waze.extension.audioapps.settings.PipUi.isInPip()
                     && a.getWindow() != null) {
                 int id = a.getResources().getIdentifier("Speedometer", "id", a.getPackageName());

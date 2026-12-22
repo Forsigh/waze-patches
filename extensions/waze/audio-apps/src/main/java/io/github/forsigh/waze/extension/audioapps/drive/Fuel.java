@@ -18,10 +18,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Fuel prices and the stations along the route, the detour counted.
@@ -32,11 +30,14 @@ import java.util.Set;
  * is used for the costs (route comparison, long trip) and no station is suggested.
  *
  * <p>A station's cost = price × litres to fill + detour fuel, where the detour is twice its distance
- * from the route times {@link #ROAD_FACTOR}. The stations are searched on demand ({@link FuelSearch});
+ * from the route times {@link #ROAD_FACTOR} until the router gives the real one ({@link FuelCorridor}).
+ * The stations are searched on demand ({@link FuelSearch}) and the refuels chosen by {@link FuelPlan};
  * the price around the car is kept fresh for the route costs.
  */
 final class Fuel {
     static final double ROAD_FACTOR = 1.4;
+    /** Value of a detour minute, in currency (18 per hour). */
+    static final double MINUTE_COST = 0.30;
     private static final long NATIONAL_TTL_MS = 3 * 3600_000L;
     private static final long PRICE_MAX_AGE_MS = 8L * 24 * 3600_000L;
     static final List<String> COUNTRIES = java.util.Arrays.asList("fr", "at", "pt", "it", "es", "gb");
@@ -53,13 +54,29 @@ final class Fuel {
         String badge = "";
         int role; // 1 = cheapest, 2 = fastest, 3 = balanced, 0 = other
         int leg;  // refuel leg index (0, 1, 2...)
+        boolean planned; // the station the plan of the trip stops at on its leg
+
+        Station copy() {
+            Station c = new Station();
+            c.id = id;
+            c.lat = lat;
+            c.lon = lon;
+            c.price = price;
+            c.name = name;
+            c.cc = cc;
+            c.along = along;
+            c.detourM = detourM;
+            c.detourMin = detourMin;
+            c.cost = cost;
+            return c;
+        }
     }
 
     private static final HashMap<String, List<Station>> NATIONAL = new HashMap<>();
     private static final HashMap<String, Long> NATIONAL_AT = new HashMap<>();
     private static final HashMap<String, Object> NATIONAL_LOCKS = new HashMap<>();
     private static volatile double medianPrice;
-    private static volatile String lastCc = "";
+    static volatile String lastCc = "";
 
     private Fuel() {
     }
@@ -151,11 +168,11 @@ final class Fuel {
         });
     }
 
-    private static boolean isFastCountry(String cc) {
+    static boolean isFastCountry(String cc) {
         return "fr".equals(cc) || "at".equals(cc);
     }
 
-    private static boolean isNationalCached(String cc, int type) {
+    static boolean isNationalCached(String cc, int type) {
         synchronized (NATIONAL) {
             Long at = NATIONAL_AT.get(cc + type);
             return at != null && Drive.now() - at < NATIONAL_TTL_MS && NATIONAL.containsKey(cc + type);
@@ -208,7 +225,7 @@ final class Fuel {
         return out;
     }
 
-    private static int segmentAt(RouteTracker.Route r, double along) {
+    static int segmentAt(RouteTracker.Route r, double along) {
         int lo = 0, hi = r.size() - 1;
         while (hi - lo > 1) {
             int mid = (lo + hi) >>> 1;
@@ -299,20 +316,49 @@ final class Fuel {
         }
     }
 
+    private static final String FRANCE = "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/";
+
+    private static String franceField(int type) {
+        return type == DriveConfig.FUEL_DIESEL ? "gazole" : type == DriveConfig.FUEL_E10 ? "e10"
+                : type == DriveConfig.FUEL_E5 ? "sp95" : type == DriveConfig.FUEL_98 ? "sp98" : "gplc";
+    }
+
     /** France: the instant flow of the Ministry of the Economy (Opendatasoft API, no key). */
     private static List<Station> france(double lat, double lon, int radiusM, int type) throws Exception {
-        String field = type == DriveConfig.FUEL_DIESEL ? "gazole" : type == DriveConfig.FUEL_E10 ? "e10"
-                : type == DriveConfig.FUEL_E5 ? "sp95" : type == DriveConfig.FUEL_98 ? "sp98" : "gplc";
+        String field = franceField(type);
         String where = String.format(Locale.ROOT, "within_distance(geom, geom'POINT(%.5f %.5f)', %dm) and %s_prix is not null",
                 lon, lat, radiusM, field);
-        String url = "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records"
+        String url = FRANCE + "records"
                 + "?limit=100&select=" + URLEncoder.encode("id,adresse,ville,geom," + field + "_prix," + field + "_maj", "UTF-8")
                 + "&where=" + URLEncoder.encode(where, "UTF-8")
                 // nearest first: a city holds more than the 100 rows one answer returns
                 + "&order_by=" + URLEncoder.encode(String.format(Locale.ROOT, "distance(geom, geom'POINT(%.5f %.5f)')", lon, lat), "UTF-8");
         String body = Net.get(url, 2_000_000);
         if (body == null) return null;
-        JSONArray rows = new JSONObject(body).optJSONArray("results");
+        return franceStations(new JSONObject(body).optJSONArray("results"), field);
+    }
+
+    /** Every French station within {@code radiusM} of any of the points {lat, lon, ...}, in one request; null on failure. */
+    static List<Station> franceAround(List<double[]> points, int radiusM, int type) {
+        try {
+            String field = franceField(type);
+            StringBuilder where = new StringBuilder("(");
+            for (double[] p : points) {
+                if (where.length() > 1) where.append(" or ");
+                where.append(String.format(Locale.ROOT, "within_distance(geom, geom'POINT(%.4f %.4f)', %dm)", p[1], p[0], radiusM));
+            }
+            where.append(") and ").append(field).append("_prix is not null");
+            String body = Net.get(FRANCE + "exports/json"
+                    + "?select=" + URLEncoder.encode("id,adresse,ville,geom," + field + "_prix," + field + "_maj", "UTF-8")
+                    + "&where=" + URLEncoder.encode(where.toString(), "UTF-8"), 4_000_000);
+            return body == null ? null : franceStations(new JSONArray(body), field);
+        } catch (Throwable t) {
+            Drive.log("fuel fr: " + t);
+            return null;
+        }
+    }
+
+    private static List<Station> franceStations(JSONArray rows, String field) throws Exception {
         List<Station> out = new ArrayList<>();
         long now = System.currentTimeMillis();
         java.text.SimpleDateFormat iso = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT);
@@ -607,98 +653,6 @@ final class Fuel {
         return new double[] {from, to, arrives ? 1 : 0};
     }
 
-    /**
-     * The stations between {@code fromM} and {@code toM} of the route, up to 4 km off it (IO thread):
-     * up to 4 distinct options, the cheapest (fill-up plus detour fuel) first, then the shortest
-     * detour and the best price/time compromise; at equal value the one further along wins.
-     */
-    static List<Station> candidatesBetween(RouteTracker.Route r, double fromM, double toM, int type, double litres, double l100) {
-        List<Station> pool = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        double len = r.length();
-        double from = Math.max(0, Math.min(len, Math.max(Math.min(1_000, len), fromM)));
-        double to = Math.max(from, Math.min(len, Math.min(Math.max(from, len - 1_000), toM)));
-        for (double s = from; s <= to + 1; s += 12_000) {
-            double clamped = Math.min(s, to);
-            double[] p = RouteTracker.pointAt(r, clamped);
-            boolean fastHitAtPoint = false;
-            for (String cc : orderCountriesFastFirst(RadarApi.countryAt(p[0], p[1]))) {
-                if (!COUNTRIES.contains(cc)) continue;
-                // Avoid downloading a 15 MB foreign national feed when a fast point API already covered this spot
-                if (fastHitAtPoint && !isFastCountry(cc) && !isNationalCached(cc, type)) continue;
-                List<Station> near = near(cc, p[0], p[1], 10_000, type);
-                if (near == null || near.isEmpty()) continue;
-                lastCc = cc;
-                int addedHere = 0;
-                for (Station st : near) {
-                    String key = cc + st.id + "|" + Math.round(st.lat * 1e4) + "," + Math.round(st.lon * 1e4);
-                    if (seen.contains(key)) continue;
-                    int seg = segmentAt(r, clamped);
-                    RouteTracker.Fit fit = RouteTracker.ahead(r, seg, st.lat, st.lon, 15_000, 15_000, -1);
-                    if (fit == null || fit.lateral > 4_000 || fit.along < from - 1_000 || fit.along > to + 2_000) continue;
-                    seen.add(key);
-                    st.along = fit.along;
-                    st.detourM = 2 * fit.lateral * ROAD_FACTOR;
-                    st.detourMin = st.detourM <= 350 ? 0 : Math.max(1, (int) Math.round(st.detourM / 750.0));
-                    st.cost = st.price * litres + st.detourM / 1000.0 * l100 / 100.0 * st.price;
-                    pool.add(st);
-                    addedHere++;
-                }
-                if (addedHere > 0 && isFastCountry(cc)) fastHitAtPoint = true;
-            }
-            if (clamped >= to) break;
-        }
-        if (pool.isEmpty()) return pool;
-        pool = filterDominantCurrency(pool);
-
-        Station cheapest = null, shortest = null, balanced = null;
-        double bestBalance = Double.MAX_VALUE;
-        for (Station st : pool) {
-            if (cheapest == null || st.cost < cheapest.cost - 0.05
-                    || (Math.abs(st.cost - cheapest.cost) <= 0.05 && st.detourM < cheapest.detourM)) {
-                cheapest = st;
-            }
-            if (shortest == null || st.detourM < shortest.detourM - 100
-                    || (Math.abs(st.detourM - shortest.detourM) <= 100 && st.along > shortest.along)) {
-                shortest = st;
-            }
-            // Value each detour minute at 0.30 of currency (18/h) to pick a smart price/time compromise
-            double score = st.cost + st.detourMin * 0.30;
-            if (score < bestBalance) {
-                bestBalance = score;
-                balanced = st;
-            }
-        }
-        List<Station> out = new ArrayList<>();
-        if (cheapest != null) {
-            cheapest.badge = T.t("Cheapest");
-            cheapest.role = 1;
-            out.add(cheapest);
-        }
-        if (shortest != null && !out.contains(shortest)) {
-            shortest.badge = shortest.detourMin == 0 ? T.t("On the route") : T.t("Shortest detour");
-            shortest.role = 2;
-            out.add(shortest);
-        }
-        if (balanced != null && !out.contains(balanced)) {
-            balanced.badge = T.t("Balanced");
-            balanced.role = 3;
-            out.add(balanced);
-        }
-        // Fill up to 4 options with next cheapest
-        Collections.sort(pool, new java.util.Comparator<Station>() {
-            @Override
-            public int compare(Station a, Station b) {
-                return Double.compare(a.cost, b.cost);
-            }
-        });
-        for (Station st : pool) {
-            if (out.size() >= 4) break;
-            if (!out.contains(st)) out.add(st);
-        }
-        return out;
-    }
-
     private static Station cheapest(List<Station> stations) {
         Station best = null;
         for (Station st : stations) {
@@ -713,8 +667,8 @@ final class Fuel {
     private static Station shortestDetour(List<Station> stations) {
         Station best = null;
         for (Station st : stations) {
-            if (best == null || st.detourM < best.detourM - 100
-                    || (Math.abs(st.detourM - best.detourM) <= 100 && st.along > best.along)) {
+            if (best == null || st.detourMin < best.detourMin
+                    || (st.detourMin == best.detourMin && st.cost < best.cost)) {
                 best = st;
             }
         }
@@ -729,7 +683,7 @@ final class Fuel {
         Station best = candidates.get(0);
         double bestScore = Double.MAX_VALUE;
         for (Station s : candidates) {
-            double sc = s.cost + s.detourMin * 0.30;
+            double sc = s.cost + s.detourMin * MINUTE_COST;
             if (sc < bestScore) {
                 bestScore = sc;
                 best = s;
@@ -795,44 +749,14 @@ final class Fuel {
         return ws.size();
     }
 
-    /**
-     * Refines detour distance and duration for up to 4 candidates using OSRM overview=false calls,
-     * budgeted to keep UI responsive (stops enriching after 3.5 s). Recomputes cost and role badges
-     * if refined detours change the winners. IO thread only.
-     */
-    static void refineDetours(RouteTracker.Route r, List<Station> candidates, double litres, double l100, long deadlineMs) {
-        if (r == null || candidates == null || candidates.isEmpty()) return;
-        double len = r.length();
-        boolean changed = false;
-        int checked = 0;
-        for (Station st : candidates) {
-            if (checked >= 4 || android.os.SystemClock.elapsedRealtime() >= deadlineMs) break;
-            if (st == null || st.along < 0) continue;
-            double pre = Math.max(0, st.along - 5_000);
-            double post = Math.min(len, st.along + 5_000);
-            if (post - pre < 1_000) continue;
-            double[] p1 = RouteTracker.pointAt(r, pre);
-            double[] p2 = RouteTracker.pointAt(r, post);
-            int[] det = StopLegs.fetchDetourSecMeters(p1[0], p1[1], st.lat, st.lon, p2[0], p2[1]);
-            checked++;
-            if (det != null) {
-                st.detourM = det[1];
-                st.detourMin = Math.max(0, (int) Math.round(det[0] / 60.0));
-                st.cost = st.price * litres + (st.detourM / 1000.0) * (l100 / 100.0) * st.price;
-                changed = true;
-            }
-        }
-        if (changed) assignRoles(candidates);
-    }
-
-    private static void assignRoles(List<Station> cands) {
+    static void assignRoles(List<Station> cands) {
         if (cands == null || cands.isEmpty()) return;
         Station cheapest = cheapest(cands), shortest = shortestDetour(cands), balanced = null;
         double bestBalance = Double.MAX_VALUE;
         for (Station st : cands) {
             st.role = 0;
             st.badge = "";
-            double score = st.cost + st.detourMin * 0.30;
+            double score = st.cost + st.detourMin * MINUTE_COST;
             if (score < bestBalance) {
                 bestBalance = score;
                 balanced = st;
@@ -899,45 +823,5 @@ final class Fuel {
             }
         });
         return new ArrayList<>(sorted.subList(0, Math.min(2, sorted.size())));
-    }
-
-    /**
-     * Collects candidate stations across all refuel legs of a route (using {@code firstRangeKm} for the
-     * first leg and {@code maxRangeKm} for subsequent legs). IO thread.
-     */
-    static List<Station> candidatesForTrip(RouteTracker.Route r, double alongM, int firstRangeKm, int maxRangeKm,
-            int mode, int type, double litres, double l100) {
-        List<Station> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        double cur = Math.max(0, alongM);
-        int rKm = Math.max(10, firstRangeKm);
-        int maxKm = Math.max(10, maxRangeKm);
-        double len = r.length();
-        long detourDeadlineMs = android.os.SystemClock.elapsedRealtime() + 3_500L;
-        for (int leg = 0; leg < 6; leg++) {
-            double[] w = window(cur, len, rKm);
-            boolean arrives = w[2] > 0;
-            if (arrives && leg > 0) break;
-            List<Station> cands = candidatesBetween(r, w[0], w[1], type, litres, l100);
-            if (cands != null && !cands.isEmpty()) {
-                refineDetours(r, cands, litres, l100, detourDeadlineMs);
-                cands = pruneExcessiveDetours(cands);
-                assignRoles(cands);
-                for (Station st : cands) {
-                    String k = st.cc + st.id + "|" + Math.round(st.lat * 1e4) + "," + Math.round(st.lon * 1e4);
-                    if (seen.add(k)) {
-                        st.leg = leg;
-                        out.add(st);
-                    }
-                }
-            }
-            if (arrives) break;
-            Station pick = pickByMode(cands, mode);
-            double next = pick != null && pick.along > cur + 1000 ? pick.along : Math.max(cur + 1000, w[1]);
-            if (next >= len - 2_000) break;
-            cur = next;
-            rKm = maxKm;
-        }
-        return out;
     }
 }

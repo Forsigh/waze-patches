@@ -83,6 +83,12 @@ public final class FuelSearch {
     private static volatile int activeRangeKm;
     private static volatile int activeMode;
 
+    private static volatile FuelCorridor corridor;
+    /** The legs shown are being planned again in the background (priority changed). */
+    private static volatile boolean replanning;
+    private static volatile double savedMoney;
+    private static volatile int extraStops;
+
     private FuelSearch() {
     }
 
@@ -297,6 +303,27 @@ public final class FuelSearch {
         }, 150);
     }
 
+    /**
+     * Back to the map after a stop chosen in Waze's search: Waze only leaves it when its own route
+     * changes, which a stop queued behind the others, or already there, does not do. Looked at again
+     * {@code more} times: Waze may have opened the search twice. Main thread.
+     */
+    static void closeSearch(final int more) {
+        Activity a = RadarApi.foreground();
+        if (a != null && a.getClass().getName().endsWith(SEARCH_SCREEN) && !a.isFinishing()) {
+            // what Waze answers itself: the search page under it closes too
+            a.setResult(3, new android.content.Intent().putExtra("RESULT_STARTED_NAVIGATION", true));
+            a.finish();
+        }
+        if (more <= 0) return;
+        Drive.MAIN.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                closeSearch(more - 1);
+            }
+        }, 400);
+    }
+
     private static void dismissSearchPill() {
         final View p = searchPill;
         searchPill = null;
@@ -334,6 +361,8 @@ public final class FuelSearch {
         sheetOpen = false;
         searchGen++;
         isLoading = false;
+        replanning = false;
+        corridor = null;
         clearMapPins();
         RadarApi.followCar();
         final View s = fuelSheet;
@@ -368,81 +397,133 @@ public final class FuelSearch {
         });
     }
 
-    private static void startSearch(final Activity a, final int rangeKm, final int mode) {
-        final RouteTracker.Route r = Drive.route;
+    /** Plans the whole trip again, from the car and with nothing picked. */
+    private static void startSearch(Activity a, int rangeKm, int mode) {
+        RouteTracker.Route r = Drive.route;
         if (r == null || !sheetOpen) return;
-        final int myGen = ++searchGen;
         RouteTracker.Fit at = Drive.onRoute;
         if (at == null && Drive.fix != null) {
             at = RouteTracker.locateReadOnly(r, Drive.fix.getLatitude(), Drive.fix.getLongitude(), Double.NaN, 15_000);
         }
-        final double along = at == null ? 0 : at.along;
-        searchAlong = along;
+        searchAlong = at == null ? 0 : at.along;
+        pickedStations.clear();
+        activeLeg = 0;
+        totalLegs = Math.max(1, Fuel.estimateStopsNeeded(Math.max(0, r.length() - searchAlong), rangeKm, maxRangeKm()));
+        Drive.log("fuel planner: range=" + rangeKm + " km, mode=" + mode + ", early=" + DriveConfig.on(DriveConfig.FUEL_EARLY)
+                + ", along=" + Math.round(searchAlong / 1000) + " km");
+        plan(a, null, true);
+    }
+
+    private static int maxRangeKm() {
+        return Math.max(10, DriveConfig.num(DriveConfig.RANGE_KM));
+    }
+
+    /**
+     * Plans the legs after {@code from}, the last station picked (null: from the car); legs before it
+     * still to pick are kept. With {@code loading} the sheet waits for the result, otherwise the
+     * current legs stay until it is there.
+     */
+    private static void plan(final Activity a, final Fuel.Station from, boolean loading) {
+        final RouteTracker.Route r = Drive.route;
+        if (r == null || !sheetOpen) return;
+        final int myGen = ++searchGen;
         final int type = DriveConfig.num(DriveConfig.FUEL_TYPE);
         final double litres = Math.max(5, DriveConfig.num(DriveConfig.FUEL_TANK));
         final double l100 = Math.max(1, DriveConfig.num(DriveConfig.FUEL_L100) / 10.0);
-        final int maxRangeKm = Math.max(10, DriveConfig.num(DriveConfig.RANGE_KM));
+        final int maxKm = maxRangeKm(), rangeKm = from == null ? activeRangeKm : maxKm, mode = activeMode;
+        final double along = from == null ? searchAlong : from.along;
+        final boolean early = DriveConfig.on(DriveConfig.FUEL_EARLY);
+        final List<Fuel.Station> kept = new ArrayList<>();
+        if (from != null) for (Fuel.Station st : mapStations) if (st.leg < from.leg) kept.add(st);
+        if (corridor == null || corridor.route != r || corridor.type != type) corridor = new FuelCorridor(r, type, litres, l100);
+        final FuelCorridor stations = corridor;
 
-        isLoading = true;
         emptyResult = false;
-        pickedStations.clear();
-        selectedStation = null;
-        activeLeg = 0;
-        totalLegs = Math.max(1, Fuel.estimateStopsNeeded(Math.max(0, r.length() - along), rangeKm, maxRangeKm));
+        replanning = true;
+        if (loading || isLoading) {
+            isLoading = true;
+            selectedStation = null;
+        }
         renderSheet(a);
 
-        Drive.log("fuel planner: range=" + rangeKm + " km, mode=" + mode + ", along=" + Math.round(along / 1000) + " km");
         Drive.fastIo(new Runnable() {
             @Override
             public void run() {
-                List<Fuel.Station> found = null;
+                FuelPlan.Plan p = null;
                 try {
-                    found = Fuel.candidatesForTrip(r, along, rangeKm, maxRangeKm, mode, type, litres, l100);
+                    p = FuelPlan.make(stations, along, r.length(), rangeKm, maxKm, mode, early, from != null, litres, l100);
                 } catch (Throwable t) {
                     Drive.log("fuel planner: " + t);
                 }
-                final List<Fuel.Station> cands = found;
+                final FuelPlan.Plan found = p == null ? new FuelPlan.Plan() : p;
                 Drive.MAIN.post(new Runnable() {
                     @Override
                     public void run() {
                         if (myGen != searchGen || !sheetOpen || a.isFinishing() || a.isDestroyed()) return;
-                        isLoading = false;
-                        if (cands == null || cands.isEmpty()) {
-                            emptyResult = true;
-                            allStations = new ArrayList<>();
-                            mapStations = new ArrayList<>();
-                            selectedStation = null;
-                            RadarApi.mapLabels("fuel", null);
-                            renderSheet(a);
-                            return;
-                        }
-                        emptyResult = false;
-                        allStations = new ArrayList<>(cands);
-                        int maxLeg = 0;
-                        int minLeg = Integer.MAX_VALUE;
-                        for (Fuel.Station st : cands) {
-                            if (st.leg < minLeg) minLeg = st.leg;
-                            if (st.leg > maxLeg) maxLeg = st.leg;
-                        }
-                        activeLeg = minLeg == Integer.MAX_VALUE ? 0 : minLeg;
-                        totalLegs = maxLeg + 1;
-                        final List<Fuel.Station> legCands = stationsForLeg(cands, activeLeg);
-                        selectedStation = Fuel.pickByMode(legCands, activeMode);
-                        showMapPins(cands);
-                        focusLeg(legCands);
-                        // Re-apply once after Activity transition settles (e.g. closing SearchV2Activity).
-                        Drive.MAIN.postDelayed(new Runnable() {
-                            @Override
-                            public void run() {
-                                if (myGen != searchGen || !sheetOpen || a.isFinishing() || a.isDestroyed()) return;
-                                focusLeg(stationsForLeg(allStations, activeLeg));
-                            }
-                        }, 700);
-                        renderSheet(a);
+                        showPlan(a, from, kept, found);
                     }
                 });
             }
         });
+    }
+
+    private static void showPlan(final Activity a, Fuel.Station from, List<Fuel.Station> kept, FuelPlan.Plan found) {
+        isLoading = false;
+        replanning = false;
+        savedMoney = found.saved;
+        extraStops = found.extraStops;
+        List<Fuel.Station> all = new ArrayList<>(kept);
+        int minLeg = Integer.MAX_VALUE;
+        for (Fuel.Station st : found.stations) {
+            if (from != null) st.leg += from.leg + 1;
+            all.add(st);
+            Drive.log("fuel planner: leg " + st.leg + " " + (st.planned ? "* " : "  ") + formatLog(st));
+        }
+        if (all.isEmpty() && from != null) {
+            commitPickedStations(); // no other stop is needed after the one just picked
+            return;
+        }
+        if (all.isEmpty()) {
+            emptyResult = true;
+            allStations = new ArrayList<>();
+            mapStations = new ArrayList<>();
+            selectedStation = null;
+            RadarApi.mapLabels("fuel", null);
+            renderSheet(a);
+            return;
+        }
+        allStations = new ArrayList<>(all);
+        java.util.Set<Integer> legs = new java.util.HashSet<>();
+        for (Fuel.Station st : all) {
+            legs.add(st.leg);
+            if (st.leg < minLeg) minLeg = st.leg;
+        }
+        activeLeg = from == null ? minLeg : nextRemainingLeg(all, from.leg);
+        totalLegs = pickedStations.size() + legs.size();
+        final List<Fuel.Station> legCands = stationsForLeg(all, activeLeg);
+        selectedStation = plannedOf(legCands);
+        showMapPins(all);
+        focusLeg(legCands);
+        // Re-apply once after Activity transition settles (e.g. closing SearchV2Activity).
+        final int myGen = searchGen;
+        Drive.MAIN.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (myGen != searchGen || !sheetOpen || a.isFinishing() || a.isDestroyed()) return;
+                focusLeg(stationsForLeg(allStations, activeLeg));
+            }
+        }, 700);
+        renderSheet(a);
+    }
+
+    private static String formatLog(Fuel.Station st) {
+        return Math.round(st.along / 1000) + " km " + st.price + " +" + st.detourMin + " min";
+    }
+
+    /** The station the plan stops at, else the one the priority prefers. */
+    private static Fuel.Station plannedOf(List<Fuel.Station> leg) {
+        for (Fuel.Station st : leg) if (st.planned) return st;
+        return Fuel.pickByMode(leg, activeMode);
     }
 
     private static List<Fuel.Station> stationsForLeg(List<Fuel.Station> source, int leg) {
@@ -574,6 +655,10 @@ public final class FuelSearch {
         Fuel.Station st = selectedStation;
         if (st == null) return;
         pickedStations.add(st);
+        if (changesPlan(st)) {
+            plan(a, st, true);
+            return;
+        }
         List<Fuel.Station> remaining = Fuel.removeLegStations(mapStations, st);
         int nextLeg = nextRemainingLeg(remaining, st.leg);
         if (nextLeg < 0) {
@@ -583,10 +668,25 @@ public final class FuelSearch {
         }
         activeLeg = nextLeg;
         List<Fuel.Station> nextCands = stationsForLeg(remaining, nextLeg);
-        selectedStation = Fuel.pickByMode(nextCands, activeMode);
+        selectedStation = plannedOf(nextCands);
         showMapPins(remaining);
         focusLeg(nextCands);
         if (a != null && !a.isFinishing() && !a.isDestroyed()) renderSheet(a);
+    }
+
+    /** True when the legs after {@code st} were planned from another station of its leg. */
+    private static boolean changesPlan(Fuel.Station st) {
+        for (Fuel.Station p : pickedStations) if (p.leg > st.leg) return false; // already picked by the driver
+        return !st.planned || replanning;
+    }
+
+    /** True when the driver has another station to choose after {@code st}. */
+    private static boolean moreAfter(Fuel.Station st, List<Fuel.Station> remaining) {
+        boolean planned = nextRemainingLeg(Fuel.removeLegStations(remaining, st), st.leg) >= 0;
+        FuelCorridor c = corridor;
+        if (c == null || !changesPlan(st) || DriveConfig.on(DriveConfig.FUEL_EARLY)) return planned;
+        for (Fuel.Station x : remaining) if (x.leg < st.leg) return true;
+        return Fuel.estimateStopsNeeded(c.route.length() - st.along, maxRangeKm(), maxRangeKm()) > 0;
     }
 
     private static void commitPickedStations() {
@@ -716,6 +816,7 @@ public final class FuelSearch {
 
         // Priority segmented chips
         sheet.addView(buildModeRow(a, theme));
+        sheet.addView(buildEarlyRow(a, theme));
 
         // Dynamic body: loading / empty / candidates + selected preview + actions
         if (isLoading) {
@@ -755,7 +856,7 @@ public final class FuelSearch {
             List<Fuel.Station> legCands = stationsForLeg(mapStations, activeLeg);
             if (legCands.isEmpty()) legCands = mapStations;
             if (selectedStation == null || !legCands.contains(selectedStation)) {
-                selectedStation = Fuel.pickByMode(legCands, activeMode);
+                selectedStation = plannedOf(legCands);
             }
             if (legCands.size() > 1) {
                 sheet.addView(buildCandidatePillsRow(a, theme, legCands));
@@ -896,7 +997,7 @@ public final class FuelSearch {
                         selectedStation = Fuel.pickByMode(legCands, mode);
                         showMapPins(mapStations);
                     }
-                    renderSheet(a);
+                    plan(a, lastPicked(), false);
                 }
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
@@ -904,6 +1005,62 @@ public final class FuelSearch {
             row.addView(pill, lp);
         }
         return row;
+    }
+
+    private static Fuel.Station lastPicked() {
+        Fuel.Station last = null;
+        for (Fuel.Station st : pickedStations) if (last == null || st.leg > last.leg) last = st;
+        return last;
+    }
+
+    /** The "refuel earlier" switch and what it brings on this trip. "Fastest" means fewest stops: it turns the switch off. */
+    private static View buildEarlyRow(final Activity a, StopsEtaUi.ThemeTokens theme) {
+        LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = DriveUi.dp(a, 8);
+        row.setLayoutParams(rlp);
+
+        final boolean on = DriveConfig.on(DriveConfig.FUEL_EARLY) && activeMode != FASTEST;
+        TextView pill = smallPill(a, theme, (on ? "✓ " : "") + T.t("Refuel earlier if cheaper"),
+                on ? Color.WHITE : theme.textPrimary, on);
+        pill.setSelected(on);
+        pill.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                DriveConfig.set(DriveConfig.FUEL_EARLY, !on);
+                if (!on && activeMode == FASTEST) {
+                    activeMode = BALANCED;
+                    DriveConfig.set(DriveConfig.FUEL_PICK, BALANCED);
+                }
+                plan(a, lastPicked(), true);
+            }
+        });
+        row.addView(pill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, DriveUi.dp(a, 32)));
+
+        // after a station is picked, only a saving still to come is worth a word
+        if (on && !isLoading && !replanning && !emptyResult && !mapStations.isEmpty()
+                && (savedMoney > 0 || pickedStations.isEmpty())) {
+            TextView result = new TextView(a);
+            result.setText(savedMoney <= 0 ? T.t("No saving on this trip")
+                    : T.f("~%1$s saved", amount(savedMoney, mapStations.get(0).cc))
+                    + (extraStops > 0 ? " · " + T.f("+%1$d stop", extraStops) : ""));
+            result.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            result.setTextColor(theme.textSecondary);
+            result.setMaxLines(2);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.leftMargin = DriveUi.dp(a, 10);
+            row.addView(result, lp);
+        }
+        return row;
+    }
+
+    private static String amount(double money, String cc) {
+        String cur = Fuel.currencyFor(cc);
+        String sym = "GBP".equals(cur) ? "£" : "EUR".equals(cur) ? "€" : cur;
+        return Math.round(money) + (sym.isEmpty() ? "" : " " + sym);
     }
 
     private static int modeColor(int mode) {
@@ -986,12 +1143,10 @@ public final class FuelSearch {
         }
         card.addView(top);
 
-        String cur = Fuel.currencyFor(st.cc);
-        String sym = "GBP".equals(cur) ? "£" : "EUR".equals(cur) ? "€" : cur;
         String det = st.detourMin <= 0 ? T.t("On the route")
                 : "+" + st.detourMin + " min";
         String distAlong = T.f("at %1$s", RadarApi.distance((int) Math.max(0, st.along - searchAlong)));
-        String estCost = st.cost > 0 ? " · ~" + Math.round(st.cost) + (sym.isEmpty() ? "" : " " + sym) : "";
+        String estCost = st.cost > 0 ? " · ~" + amount(st.cost, st.cc) : "";
         TextView line = new TextView(c);
         line.setText(Fuel.price(st.price, st.cc) + "/L · " + distAlong + " · " + det + estCost);
         line.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -1013,8 +1168,7 @@ public final class FuelSearch {
         rlp.topMargin = DriveUi.dp(a, 10);
         row.setLayoutParams(rlp);
 
-        List<Fuel.Station> afterPick = selected == null ? remaining : Fuel.removeLegStations(remaining, selected);
-        boolean hasMoreLegs = selected != null && nextRemainingLeg(afterPick, selected.leg) >= 0;
+        boolean hasMoreLegs = selected != null && moreAfter(selected, remaining);
         String primaryLabel;
         if (hasMoreLegs) {
             int nextStep = pickedStations.size() + 1;

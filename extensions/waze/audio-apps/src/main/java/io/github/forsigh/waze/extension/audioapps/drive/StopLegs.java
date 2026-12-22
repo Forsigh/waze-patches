@@ -19,6 +19,9 @@ import io.github.forsigh.waze.extension.audioapps.radars.RadarApi;
  */
 final class StopLegs {
     private static final String ROUTER = "https://router.project-osrm.org/route/v1/driving/";
+    private static final String TABLE = "https://router.project-osrm.org/table/v1/driving/";
+    /** Places per {@link #fetchDetours} call: the router takes 100 points. */
+    static final int DETOURS_PER_CALL = 30;
     private static final long RETRY_COOLDOWN_MS = 15_000L;
     private static final int DETOUR_TIMEOUT_MS = 2_500;
 
@@ -176,40 +179,38 @@ final class StopLegs {
     }
 
     /**
-     * Fetches extra duration (seconds) and distance (meters) for routing via (viaLat, viaLon)
-     * between (fromLat, fromLon) and (toLat, toLon) using lightweight OSRM overview=false calls.
-     * Returns {detourSec, detourMeters} clamped >= 0, or null on any error/timeout. IO thread only.
+     * Real detours {seconds, metres} of places near the route, from one call to the router: three
+     * points {lat, lon} per place (on the route before it, the place, on the route after it). A null
+     * entry is a place the router cannot reach; null when it did not answer. IO thread.
      */
-    static int[] fetchDetourSecMeters(double fromLat, double fromLon, double viaLat, double viaLon,
-                                      double toLat, double toLon) {
-        String directKey = String.format(Locale.US, "%.5f,%.5f;%.5f,%.5f", fromLon, fromLat, toLon, toLat);
-        String viaKey = String.format(Locale.US, "%.5f,%.5f;%.5f,%.5f;%.5f,%.5f",
-                fromLon, fromLat, viaLon, viaLat, toLon, toLat);
-        String directBody = Net.get(ROUTER + directKey + "?overview=false", 200_000, DETOUR_TIMEOUT_MS, DETOUR_TIMEOUT_MS);
-        double[] direct = parseDurationDistance(directBody);
-        if (direct == null) return null;
-        String viaBody = Net.get(ROUTER + viaKey + "?overview=false", 200_000, DETOUR_TIMEOUT_MS, DETOUR_TIMEOUT_MS);
-        double[] via = parseDurationDistance(viaBody);
-        if (via == null) return null;
-        int detourSec = Math.max(0, (int) Math.round(via[0] - direct[0]));
-        int detourM = Math.max(0, (int) Math.round(via[1] - direct[1]));
-        return new int[] {detourSec, detourM};
+    static int[][] fetchDetours(List<double[]> points) {
+        return parseDetours(Net.get(TABLE + key(points) + "?annotations=duration,distance", 2_000_000,
+                DETOUR_TIMEOUT_MS, 2 * DETOUR_TIMEOUT_MS), points.size() / 3);
     }
 
-    /** Parses {durationSec, distanceMeters} from an OSRM route JSON response, or null. Pure. */
-    static double[] parseDurationDistance(String json) {
+    /** {seconds, metres} for {@code n} places from an OSRM table answer, see {@link #fetchDetours}. Pure. */
+    static int[][] parseDetours(String json, int n) {
         if (json == null || json.isEmpty()) return null;
         try {
-            JSONArray routes = new JSONObject(json).optJSONArray("routes");
-            if (routes == null || routes.length() == 0) return null;
-            JSONObject r = routes.getJSONObject(0);
-            double sec = r.optDouble("duration", -1);
-            double dist = r.optDouble("distance", -1);
-            if (sec < 0 || dist < 0 || Double.isNaN(sec) || Double.isNaN(dist)) return null;
-            return new double[] {sec, dist};
+            JSONObject o = new JSONObject(json);
+            JSONArray sec = o.getJSONArray("durations"), m = o.getJSONArray("distances");
+            int[][] out = new int[n][];
+            for (int i = 0; i < n; i++) {
+                double s = extra(sec, 3 * i), d = extra(m, 3 * i);
+                if (!Double.isNaN(s) && !Double.isNaN(d)) {
+                    out[i] = new int[] {Math.max(0, (int) Math.round(s)), Math.max(0, (int) Math.round(d))};
+                }
+            }
+            return out;
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** What going through point i + 1 adds between points i and i + 2; NaN when one is unreachable. */
+    private static double extra(JSONArray table, int i) throws Exception {
+        return table.getJSONArray(i).optDouble(i + 1) + table.getJSONArray(i + 1).optDouble(i + 2)
+                - table.getJSONArray(i).optDouble(i + 2);
     }
 
     static String segmentKey(double la1, double lo1, double la2, double lo2) {

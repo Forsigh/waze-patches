@@ -262,7 +262,8 @@ public final class Stops {
     }
 
     private static void setCurrent(Stop s) {
-        Drive.MAIN.removeCallbacks(HAND_BACK); // it was for the old one
+        Drive.MAIN.removeCallbacks(HAND_BACK); // both were for the old one
+        Drive.MAIN.removeCallbacks(SETTLED);
         current = s;
         List<Stop> l = new ArrayList<>();
         if (s != null) l.add(s);
@@ -488,11 +489,12 @@ public final class Stops {
         boolean replaceCurrent = false;
         Stop replacedNow = null;
         int added = 0;
-        Stop lastAdded = null;
+        Stop lastAdded = null, present = null;
 
         for (Stop s : batch) {
             if (s == null) continue;
             if (isDuplicate(s, now, q)) {
+                present = s;
                 Drive.log("stops: '" + s.name + "' already in the stops, ignored");
                 continue;
             }
@@ -523,6 +525,11 @@ public final class Stops {
 
         if (added == 0) {
             if (allLiveStops().isEmpty()) DriveConfig.set(DriveConfig.STOPS_ACTIVE, false);
+            if (!quiet && present != null) {
+                String msg = T.f("Already in your stops: %1$s", present.name);
+                Hud.set("stops", msg, Hud.BLUE, 45, 6000);
+                CarNotice.show(T.t("Stops"), msg, 6000);
+            }
             return;
         }
 
@@ -789,6 +796,15 @@ public final class Stops {
         }
     };
 
+    /** Waze's last word on a stop just handed over is "no stop" and the car is at it: it is reached. */
+    private static final Runnable SETTLED = new Runnable() {
+        @Override
+        public void run() {
+            Stop s = current;
+            if (s != null && guiding() && !farFrom(s)) onWaypoint(null);
+        }
+    };
+
     /** Gives Waze its current stop again: a route requested while offline came back without it. */
     private static final Runnable HAND_BACK = new Runnable() {
         @Override
@@ -889,6 +905,7 @@ public final class Stops {
                 @Override
                 public void run() {
                     addStop(s, false);
+                    FuelSearch.closeSearch(2);
                 }
             });
             return true;
@@ -918,6 +935,8 @@ public final class Stops {
             Stop was = current;
             if (was != null && Drive.now() - pushedAt < SETTLE_MS) {
                 Drive.log("stops: 'no stop' right after handing '" + was.name + "' over, ignored");
+                Drive.MAIN.removeCallbacks(SETTLED);
+                Drive.MAIN.postDelayed(SETTLED, pushedAt + SETTLE_MS - Drive.now());
                 return;
             }
             if (was != null && guiding() && Drive.now() - rerouteAt < REROUTE_DROP_MS && farFrom(was)) {
@@ -942,6 +961,7 @@ public final class Stops {
             }
         } else {
             Drive.MAIN.removeCallbacks(HAND_BACK);
+            Drive.MAIN.removeCallbacks(SETTLED);
             Stop c = current;
             List<Stop> q = queue();
             Stop head = q.isEmpty() ? null : q.get(0);
