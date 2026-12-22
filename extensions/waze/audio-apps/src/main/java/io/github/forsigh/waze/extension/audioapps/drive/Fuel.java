@@ -27,7 +27,8 @@ import java.util.Locale;
  * <p>Prices come from the official open data of each country, none needing a key or an account:
  * France (economie.gouv.fr), Austria (E-Control), Portugal (DGEG), Italy (MIMIT), Spain (Ministerio),
  * United Kingdom (the retailers' open feeds of the CMA scheme). Elsewhere the price the driver enters
- * is used for the costs (route comparison, long trip) and no station is suggested.
+ * is used for the costs (route comparison, long trip) and no station is suggested. E85 is only
+ * published by France and, for a couple of stations, Spain: the other sources give no station for it.
  *
  * <p>A station's cost = price × litres to fill + detour fuel, where the detour is twice its distance
  * from the route times {@link #ROAD_FACTOR} until the router gives the real one ({@link FuelCorridor}).
@@ -76,6 +77,7 @@ final class Fuel {
     private static final HashMap<String, Long> NATIONAL_AT = new HashMap<>();
     private static final HashMap<String, Object> NATIONAL_LOCKS = new HashMap<>();
     private static volatile double medianPrice;
+    private static volatile int medianType; // the fuel medianPrice is for
     static volatile String lastCc = "";
 
     private Fuel() {
@@ -87,7 +89,7 @@ final class Fuel {
     static double pricePerLitre() {
         int manual = DriveConfig.num(DriveConfig.FUEL_PRICE);
         if (manual > 0) return manual / 1000.0;
-        return medianPrice;
+        return medianType == DriveConfig.num(DriveConfig.FUEL_TYPE) ? medianPrice : 0;
     }
 
     /** ISO currency of the prices in use ("" when unknown). */
@@ -160,6 +162,7 @@ final class Fuel {
                     List<Station> list = near(cc, f.getLatitude(), f.getLongitude(), 10_000, type);
                     if (list != null && !list.isEmpty()) {
                         medianPrice = median(list);
+                        medianType = type;
                         lastCc = cc;
                         return;
                     }
@@ -320,7 +323,8 @@ final class Fuel {
 
     private static String franceField(int type) {
         return type == DriveConfig.FUEL_DIESEL ? "gazole" : type == DriveConfig.FUEL_E10 ? "e10"
-                : type == DriveConfig.FUEL_E5 ? "sp95" : type == DriveConfig.FUEL_98 ? "sp98" : "gplc";
+                : type == DriveConfig.FUEL_E5 ? "sp95" : type == DriveConfig.FUEL_98 ? "sp98"
+                : type == DriveConfig.FUEL_E85 ? "e85" : "gplc";
     }
 
     /** France: the instant flow of the Ministry of the Economy (Opendatasoft API, no key). */
@@ -387,7 +391,7 @@ final class Fuel {
 
     /** Austria: E-Control's fuel price API (the ten nearest open stations, no key). */
     private static List<Station> austria(double lat, double lon, int type) throws Exception {
-        if (type == DriveConfig.FUEL_LPG) return new ArrayList<>();
+        if (type == DriveConfig.FUEL_LPG || type == DriveConfig.FUEL_E85) return new ArrayList<>();
         String ft = type == DriveConfig.FUEL_DIESEL ? "DIE" : "SUP";
         String url = String.format(Locale.ROOT,
                 "https://api.e-control.at/sprit/1.0/search/gas-stations/by-address?latitude=%.5f&longitude=%.5f&fuelType=%s&includeClosed=false",
@@ -417,6 +421,7 @@ final class Fuel {
 
     /** Portugal: DGEG's price search (every station of a fuel, no key). */
     private static List<Station> portugal(int type) throws Exception {
+        if (type == DriveConfig.FUEL_E85) return new ArrayList<>();
         int id = type == DriveConfig.FUEL_DIESEL ? 2101 : type == DriveConfig.FUEL_98 ? 3400
                 : type == DriveConfig.FUEL_LPG ? 1120 : 3201;
         String body = Net.get("https://precoscombustiveis.dgeg.gov.pt/api/PrecoComb/PesquisarPostos?idsTiposComb=" + id
@@ -442,6 +447,7 @@ final class Fuel {
 
     /** Italy: MIMIT's daily open data (prices at 8:00 and the station register, CSV, no key). */
     private static List<Station> italy(int type) throws Exception {
+        if (type == DriveConfig.FUEL_E85) return new ArrayList<>();
         String want = type == DriveConfig.FUEL_DIESEL ? "Gasolio" : type == DriveConfig.FUEL_LPG ? "GPL" : "Benzina";
         HashMap<String, Double> prices = new HashMap<>();
         InputStream in = Net.open("https://www.mimit.gov.it/images/exportCSV/prezzo_alle_8.csv");
@@ -493,7 +499,7 @@ final class Fuel {
     private static List<Station> spain(int type) throws Exception {
         String field = type == DriveConfig.FUEL_DIESEL ? "Precio Gasoleo A" : type == DriveConfig.FUEL_E10 ? "Precio Gasolina 95 E10"
                 : type == DriveConfig.FUEL_98 ? "Precio Gasolina 98 E5" : type == DriveConfig.FUEL_LPG
-                ? "Precio Gases licuados del petróleo" : "Precio Gasolina 95 E5";
+                ? "Precio Gases licuados del petróleo" : type == DriveConfig.FUEL_E85 ? "Precio Gasolina 95 E85" : "Precio Gasolina 95 E5";
         InputStream in = Net.open("https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/");
         if (in == null) return null;
         List<Station> out = new ArrayList<>();
@@ -548,7 +554,7 @@ final class Fuel {
     };
 
     private static List<Station> britain(int type) throws Exception {
-        if (type == DriveConfig.FUEL_LPG) return new ArrayList<>();
+        if (type == DriveConfig.FUEL_LPG || type == DriveConfig.FUEL_E85) return new ArrayList<>();
         String key = type == DriveConfig.FUEL_DIESEL ? "B7" : type == DriveConfig.FUEL_E10 ? "E10" : "E5";
         List<Station> out = new ArrayList<>();
         boolean any = false;

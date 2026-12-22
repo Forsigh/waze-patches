@@ -191,7 +191,7 @@ public final class DriveSettingsActivity extends DriveScreen {
             }
             if (DriveConfig.on(DriveConfig.FUEL_ON) || DriveConfig.on(DriveConfig.ROUTES)) {
                 choiceRow(T.t("Fuel"), DriveConfig.FUEL_TYPE, new String[] {T.t("Diesel"), T.t("Petrol E10"), T.t("Petrol 95 (E5)"),
-                        T.t("Petrol 98"), T.t("LPG")}, null);
+                        T.t("Petrol 98"), T.t("LPG"), "E85"}, null);
             }
             note(T.t("Use Waze's own \"Add a stop\" button to chain several stops seamlessly."));
             linkRow(T.t("Several stops"), stopsSummary(), new Runnable() {
