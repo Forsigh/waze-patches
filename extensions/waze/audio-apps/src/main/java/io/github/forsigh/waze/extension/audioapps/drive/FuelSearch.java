@@ -90,11 +90,9 @@ public final class FuelSearch {
      * True when the ETA drawer should display the discreet fuel recommendation banner. Pure.
      */
     static boolean shouldShowBanner(boolean fuelOn, boolean navigating, boolean hasFuelStop,
-                                    boolean dismissed, double routeLenM, double firstRangeKm,
-                                    int longTripMinKm) {
+                                    boolean dismissed, double routeLenM, double firstRangeKm) {
         if (!fuelOn || !navigating || hasFuelStop || dismissed || routeLenM <= 0) return false;
-        double reach = Fuel.reachM(Math.max(10, firstRangeKm));
-        return routeLenM > reach || routeLenM > Math.max(30, longTripMinKm) * 1000.0;
+        return routeLenM > Fuel.reachM(Math.max(10, firstRangeKm));
     }
 
     static boolean shouldShowBanner() {
@@ -106,8 +104,7 @@ public final class FuelSearch {
                 Stops.hasFuelStop(),
                 bannerDismissed,
                 r.length(),
-                savedRangeKm(),
-                LongTrip.minKm());
+                savedRangeKm());
     }
 
     static void dismissBannerForCurrentTrip() {
@@ -167,7 +164,11 @@ public final class FuelSearch {
             @Override
             public void run() {
                 View s = fuelSheet;
-                if (s != null) s.setVisibility(entering ? View.GONE : View.VISIBLE);
+                if (s != null) {
+                    s.setVisibility(entering ? View.GONE : View.VISIBLE);
+                    if (entering) RadarApi.followCar();
+                    else focusLeg(mapStations);
+                }
                 View p = searchPill;
                 if (p != null) p.setVisibility(entering ? View.GONE : View.VISIBLE);
             }
@@ -334,6 +335,7 @@ public final class FuelSearch {
         searchGen++;
         isLoading = false;
         clearMapPins();
+        RadarApi.followCar();
         final View s = fuelSheet;
         fuelSheet = null;
         sheetHostRef = null;

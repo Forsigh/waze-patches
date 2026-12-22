@@ -925,11 +925,39 @@ public final class MapIcons {
                 }
                 if (mBounds == null) continue;
                 mBounds.invoke(mgr, bounds);
+                framedMap = new WeakReference<>(mgr);
+                framedBounds = mBounds;
                 Log.i(TAG, "map icons: fitArea -> " + coords.size() + " pt(s)");
                 break;
             }
         } catch (Throwable t) {
             Log.w(TAG, "map icons: fitArea failed", t);
+        }
+    }
+
+    /** The map {@link #fitArea} framed and its bounds setter, until {@link #followCar} gives it back. */
+    private static WeakReference<Object> framedMap;
+    private static Method framedBounds;
+
+    /**
+     * Makes the map framed by {@link #fitArea} follow the car again. Waze still believes it does: it
+     * neither recentres by itself nor offers its button.
+     */
+    static void followCar() {
+        Object mgr = framedMap == null ? null : framedMap.get();
+        framedMap = null;
+        if (mgr == null) return;
+        try {
+            Class<?> cTrack = Class.forName("com.waze.jni.protos.map.MapBounds$ContinuouslyTrackUserLocation");
+            Object track = cTrack.getMethod("newBuilder").invoke(null);
+            track.getClass().getMethod("setDynamicZoom", boolean.class).invoke(track, true);
+            Object b = Class.forName("com.waze.jni.protos.map.MapBounds").getMethod("newBuilder").invoke(null);
+            b.getClass().getMethod("setAnimated", boolean.class).invoke(b, true);
+            b.getClass().getMethod("setContinuouslyTrackUserLocation", track.getClass()).invoke(b, track);
+            framedBounds.invoke(mgr, b.getClass().getMethod("build").invoke(b));
+            Log.i(TAG, "map icons: map follows the car again");
+        } catch (Throwable t) {
+            Log.w(TAG, "map icons: followCar failed", t);
         }
     }
 

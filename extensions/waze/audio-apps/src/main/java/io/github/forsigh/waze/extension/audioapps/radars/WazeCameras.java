@@ -172,6 +172,7 @@ public final class WazeCameras {
                 firstSeen = true;
                 Log.i(TAG, "map icons: Waze's alerts are watched");
             }
+            int nearestWazeOnly = Integer.MAX_VALUE;
             for (Object item : alerts.toArray()) {
                 Object info = alertInfo(item);
                 String kind = alertKindFromInfo(info);
@@ -187,7 +188,7 @@ public final class WazeCameras {
                         if (Radars.currentCountryLoaded()
                                 && d <= Radars.currentWarnM()
                                 && !Radars.hasAnyCameraAheadAt(d, 250)) {
-                            Radars.onWazeOnlyCamera(d);
+                            nearestWazeOnly = Math.min(nearestWazeOnly, d);
                         }
                         continue;
                     }
@@ -206,6 +207,8 @@ public final class WazeCameras {
                     }
                 }
             }
+            // one report per pass: two cameras in turn would never confirm each other
+            if (nearestWazeOnly != Integer.MAX_VALUE) Radars.onWazeOnlyCamera(nearestWazeOnly);
         } catch (Throwable t) {
             Log.w(TAG, "map icons: Waze alert check failed", t);
         }

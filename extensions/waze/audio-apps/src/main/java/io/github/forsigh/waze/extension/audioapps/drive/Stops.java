@@ -103,6 +103,9 @@ public final class Stops {
     private static final long FIX_MAX_AGE_MS = 120_000;
     private static final long SETTLE_MS = 5000;
     private static volatile long pushedAt = -SETTLE_MS;
+    /** Waze losing its stop this soon after asking for a route again did not reach it. */
+    private static final long REROUTE_DROP_MS = 10_000;
+    private static long rerouteAt = -REROUTE_DROP_MS;
 
     /**
      * The drive's real destination while Waze is guided leg by leg (Waze's destination is then the
@@ -259,6 +262,7 @@ public final class Stops {
     }
 
     private static void setCurrent(Stop s) {
+        Drive.MAIN.removeCallbacks(HAND_BACK); // it was for the old one
         current = s;
         List<Stop> l = new ArrayList<>();
         if (s != null) l.add(s);
@@ -592,8 +596,9 @@ public final class Stops {
             Stop fin = finalDest;
             double[] dest = fin != null ? new double[] {fin.lat, fin.lon} : DriveNav.currentDestination();
             String destName = fin != null ? fin.name : DriveNav.currentDestinationName();
+            boolean chained = chaining(); // finish() ends it
             finish("last queued stop removed");
-            if (dest != null && chaining()) {
+            if (dest != null && chained) {
                 ownTripStartAt = Drive.now();
                 DriveNav.restart(dest[0], dest[1], destName);
             }
@@ -784,6 +789,19 @@ public final class Stops {
         }
     };
 
+    /** Gives Waze its current stop again: a route requested while offline came back without it. */
+    private static final Runnable HAND_BACK = new Runnable() {
+        @Override
+        public void run() {
+            Stop s = current;
+            if (s == null || !guiding()) return;
+            pushedAt = Drive.now();
+            if (DriveNav.addStop(s.lat, s.lon, s.name)) {
+                Drive.log("stops: '" + s.name + "' handed to Waze again");
+            }
+        }
+    };
+
     /**
      * Where {@code s} goes in {@code seq} (index 0 = before the first) for the least extra straight
      * line from the car at (la, lo) to {@code end} (null: no fixed end). With {@code firstIsFixed},
@@ -902,6 +920,13 @@ public final class Stops {
                 Drive.log("stops: 'no stop' right after handing '" + was.name + "' over, ignored");
                 return;
             }
+            if (was != null && guiding() && Drive.now() - rerouteAt < REROUTE_DROP_MS && farFrom(was)) {
+                Drive.log("stops: Waze's new route lost '" + was.name + "', not reached");
+                Drive.MAIN.removeCallbacks(HAND_BACK);
+                Drive.MAIN.postDelayed(HAND_BACK, PUSH_DELAY_MS);
+                return;
+            }
+            if (was != null && !farFrom(was)) refuelled(was);
             setCurrent(null);
             nearCurrent = false;
             skippedHeld = false;
@@ -916,6 +941,7 @@ public final class Stops {
                 schedulePush(PUSH_DELAY_MS);
             }
         } else {
+            Drive.MAIN.removeCallbacks(HAND_BACK);
             Stop c = current;
             List<Stop> q = queue();
             Stop head = q.isEmpty() ? null : q.get(0);
@@ -931,6 +957,17 @@ public final class Stops {
         refreshWidget();
     }
 
+    /** After a fuel stop the full range counts again, not what the driver had left before it. */
+    private static void refuelled(Stop s) {
+        if (s.kind == KIND_FUEL) DriveConfig.set(DriveConfig.RANGE_LEFT, 0);
+    }
+
+    /** The car is known to be away from {@code s} and has not been at it. */
+    private static boolean farFrom(Stop s) {
+        double[] car = carPosition();
+        return !nearCurrent && dist(car[0], car[1], s.lat, s.lon) > NEAR_M;
+    }
+
     /** True when an in-flight waypoint callback still refers to the stop just moved back to queue[0]. Pure. */
     static boolean shouldIgnoreStaleWaypoint(double atLat, double atLon, long pushedAtMs, long nowMs, Stop queueHead) {
         if (queueHead == null || Double.isNaN(queueHead.lat) || Double.isNaN(queueHead.lon)) return false;
@@ -938,14 +975,14 @@ public final class Stops {
     }
 
     /** Classifies Waze's {@code onNavigationStateChangedJNI(false, reason)} end reason. Pure. */
-    static int classifyNavOffReason(int reason, boolean chaining, boolean pastGrace) {
+    static int classifyNavOffReason(int reason, boolean chaining) {
         if (reason == REASON_NEW_ROUTE_RECEIVED || reason == REASON_NEW_ROUTE_REQUESTED) {
             return NAV_OFF_IGNORE;
         }
         if (reason == REASON_REACHED_DEST && chaining) {
             return NAV_OFF_ADVANCE_LEG;
         }
-        if (reason == REASON_USER && pastGrace) {
+        if (reason == REASON_USER) {
             return NAV_OFF_FAST_END;
         }
         return NAV_OFF_DEBOUNCED_END;
@@ -978,9 +1015,9 @@ public final class Stops {
                     refreshWidget();
                     return;
                 }
-                boolean pastGrace = Drive.now() - ownTripStartAt > TRIP_START_GRACE_MS;
-                int action = classifyNavOffReason(reason, chaining(), pastGrace);
+                int action = classifyNavOffReason(reason, chaining());
                 if (action == NAV_OFF_IGNORE) {
+                    if (reason == REASON_NEW_ROUTE_REQUESTED) rerouteAt = Drive.now();
                     Drive.log("stops: nav suspend reason=" + reason + " ignored");
                     return;
                 }
@@ -1022,7 +1059,10 @@ public final class Stops {
                     refreshWidget();
                     return;
                 }
+                Drive.log("stops: navigation off, reason=" + reason);
                 routeAtEnd = RouteTracker.current();
+                // the driver's own stop is never a restart of ours: no grace
+                if (action == NAV_OFF_FAST_END) ownTripStartAt = -TRIP_START_GRACE_MS;
                 long delay = action == NAV_OFF_FAST_END ? USER_END_DELAY_MS : ENDED_DELAY_MS;
                 Drive.MAIN.postDelayed(ENDED, delay);
             }
@@ -1033,18 +1073,22 @@ public final class Stops {
         @Override
         public void run() {
             if (navigating) return;
+            long graceLeft = TRIP_START_GRACE_MS - (Drive.now() - ownTripStartAt);
+            if (graceLeft >= 0) { // our own restart may still bring the drive back
+                Drive.MAIN.postDelayed(this, graceLeft + 1);
+                return;
+            }
             setCurrent(null);
             nearCurrent = false;
-            boolean pastGrace = Drive.now() - ownTripStartAt > TRIP_START_GRACE_MS;
-            if (guiding() && pastGrace) finish("drive ended");
-            if (shouldClearRoute(routeAtEnd, RouteTracker.current(), pastGrace)) RouteTracker.clear();
+            if (guiding()) finish("drive ended");
+            if (shouldClearRoute(routeAtEnd, RouteTracker.current())) RouteTracker.clear();
             routeAtEnd = null;
             refreshWidget();
         }
     };
 
-    static boolean shouldClearRoute(Object routeAtEnd, Object current, boolean pastGrace) {
-        return pastGrace && current != null && current == routeAtEnd;
+    static boolean shouldClearRoute(Object routeAtEnd, Object current) {
+        return current != null && current == routeAtEnd;
     }
 
     static boolean recentFix(long ageMs) {
@@ -1332,6 +1376,7 @@ public final class Stops {
             nearCurrent = true;
         } else if (nearCurrent && d[0] > LEFT_M && sp > 15 / 3.6f) {
             Drive.log("stops: left '" + c.name + "' without a word from Waze, next one");
+            refuelled(c);
             setCurrent(null);
             nearCurrent = false;
             skippedHeld = true;

@@ -699,20 +699,34 @@ final class Fuel {
         return out;
     }
 
+    private static Station cheapest(List<Station> stations) {
+        Station best = null;
+        for (Station st : stations) {
+            if (best == null || st.cost < best.cost - 0.05
+                    || (Math.abs(st.cost - best.cost) <= 0.05 && st.detourM < best.detourM)) {
+                best = st;
+            }
+        }
+        return best;
+    }
+
+    private static Station shortestDetour(List<Station> stations) {
+        Station best = null;
+        for (Station st : stations) {
+            if (best == null || st.detourM < best.detourM - 100
+                    || (Math.abs(st.detourM - best.detourM) <= 100 && st.along > best.along)) {
+                best = st;
+            }
+        }
+        return best;
+    }
+
     /** Picks the station matching {@code pickMode}: 1 cheapest, 2 shortest detour, 3 balanced. */
     static Station pickByMode(List<Station> candidates, int pickMode) {
         if (candidates == null || candidates.isEmpty()) return null;
-        if (pickMode == 1) return candidates.get(0); // cheapest is always first
+        if (pickMode == 1) return cheapest(candidates);
+        if (pickMode == 2) return shortestDetour(candidates);
         Station best = candidates.get(0);
-        if (pickMode == 2) {
-            for (Station s : candidates) {
-                if (s.detourM < best.detourM - 50
-                        || (Math.abs(s.detourM - best.detourM) <= 50 && s.along > best.along)) {
-                    best = s;
-                }
-            }
-            return best;
-        }
         double bestScore = Double.MAX_VALUE;
         for (Station s : candidates) {
             double sc = s.cost + s.detourMin * 0.30;
@@ -813,19 +827,11 @@ final class Fuel {
 
     private static void assignRoles(List<Station> cands) {
         if (cands == null || cands.isEmpty()) return;
-        Station cheapest = null, shortest = null, balanced = null;
+        Station cheapest = cheapest(cands), shortest = shortestDetour(cands), balanced = null;
         double bestBalance = Double.MAX_VALUE;
         for (Station st : cands) {
             st.role = 0;
             st.badge = "";
-            if (cheapest == null || st.cost < cheapest.cost - 0.05
-                    || (Math.abs(st.cost - cheapest.cost) <= 0.05 && st.detourM < cheapest.detourM)) {
-                cheapest = st;
-            }
-            if (shortest == null || st.detourM < shortest.detourM - 100
-                    || (Math.abs(st.detourM - shortest.detourM) <= 100 && st.along > shortest.along)) {
-                shortest = st;
-            }
             double score = st.cost + st.detourMin * 0.30;
             if (score < bestBalance) {
                 bestBalance = score;

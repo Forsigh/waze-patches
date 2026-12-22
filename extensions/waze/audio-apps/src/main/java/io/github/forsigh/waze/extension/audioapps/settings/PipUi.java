@@ -277,6 +277,10 @@ public final class PipUi {
             lp.width = v[0];
             lp.height = v[1];
             root.setLayoutParams(lp);
+        } else if (root.getWidth() != v[0] || root.getHeight() != v[1]) {
+            // Android drops a request made from the layout listener when its parent had one pending:
+            // the page would stay at the window's size, shrunk twice.
+            root.requestLayout();
         }
         float s = (float) w / v[0];
         if (s != pageScale) {

@@ -115,6 +115,11 @@ public final class RadarApi {
         MapIcons.fitArea(points);
     }
 
+    /** Gives the map framed by {@link #fitMapArea} back to Waze's car tracking. */
+    public static void followCar() {
+        MapIcons.followCar();
+    }
+
     /**
      * Route-like lines on Waze's maps (phone and car) for one group, replacing its previous ones; each
      * line is {latE6, lonE6, latE6, lonE6, ...}. Null or empty takes them away.
