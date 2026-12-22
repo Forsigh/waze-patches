@@ -1333,13 +1333,13 @@ public final class ForsighSettingsActivity extends Activity {
                 paintSwitch(track, thumb, on[0], true);
                 describe(row, title, on[0]);
                 ForsighSettings.setEnabled(ForsighSettingsActivity.this, key, on[0]);
-                if (on[0] && "radars_on".equals(key)) {
+                if ("radars_on".equals(key)) {
                     try {
-                        io.github.forsigh.waze.extension.audioapps.radars.Radars.startNow();
+                        io.github.forsigh.waze.extension.audioapps.radars.Radars.setEnabled(
+                                ForsighSettingsActivity.this, on[0]);
                     } catch (Throwable ignored) {
                     }
-                }
-                if ("radars_on".equals(key) || "radars_map_icons".equals(key)) {
+                } else if ("radars_map_icons".equals(key)) {
                     try {
                         io.github.forsigh.waze.extension.audioapps.radars.Radars.mapIconsChanged();
                     } catch (Throwable ignored) {

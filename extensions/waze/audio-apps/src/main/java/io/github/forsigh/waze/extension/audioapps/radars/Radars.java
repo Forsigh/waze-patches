@@ -435,7 +435,9 @@ public final class Radars {
                     + ", countries=" + countries
                     + ", cams=" + total
                     + ", route=" + routeState
-                    + ", car=" + (CarCard.active() ? "active" : "off");
+                    + ", car=" + (CarCard.active() ? "active" : "off")
+                    + ", " + MapIcons.diagnosticState()
+                    + ", " + WazeCameras.diagnosticState();
         } catch (Throwable ignored) {
             return "Radars: unavailable";
         }
@@ -471,6 +473,32 @@ public final class Radars {
     private static void loadData(Context context) {
         loadRbCache(context);
         revalidateRb(context);
+        seedCountryFromLastKnown(context);
+    }
+
+    /** Pre-fetches the user's country DB from cached system location before any GPS satellite lock. */
+    @SuppressLint("MissingPermission")
+    private static void seedCountryFromLastKnown(Context context) {
+        try {
+            LocationManager lm = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+            if (lm == null) return;
+            Location freshest = null;
+            String[] providers = {LocationManager.GPS_PROVIDER, "fused",
+                    LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER};
+            for (String p : providers) {
+                try {
+                    Location loc = lm.getLastKnownLocation(p);
+                    if (loc != null && (freshest == null || loc.getTime() > freshest.getTime())) {
+                        freshest = loc;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (freshest != null) {
+                ensureCountryLoaded(context, freshest.getLatitude(), freshest.getLongitude());
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Never buffer more than this many bytes from any feed (files are <2 MB in practice). */
@@ -686,27 +714,50 @@ public final class Radars {
         List<String> ccs = countryAt(lat, lon);
         long now = System.currentTimeMillis();
         for (String cc : ccs) {
-            boolean have;
-            synchronized (LOCK) {
-                have = rbRows.containsKey(cc);
-            }
-            if (have) continue;
-            synchronized (rbFetching) {
-                if (rbFetching.contains(cc)) continue;
-            }
-            Long last;
-            synchronized (rbLastTry) {
-                last = rbLastTry.get(cc);
-            }
-            if (last != null && !shouldRetryCountry(false, last, now)) continue;
-            final String fcc = cc;
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    fetchRb(context, fcc, false);
-                }
-            }, "RbFetch-" + fcc).start();
+            fetchCountryIfNeeded(context, cc, now);
         }
+    }
+
+    /** Map-pan hook: load Radarbot country feeds visible in the map box even without a live GPS fix. */
+    static void ensureCountriesInBox(Context context, double minLat, double minLon, double maxLat, double maxLon) {
+        if (context == null) return;
+        double cLat = (minLat + maxLat) * 0.5;
+        double cLon = (minLon + maxLon) * 0.5;
+        double[][] pts = {{cLat, cLon}, {minLat, minLon}, {minLat, maxLon}, {maxLat, minLon}, {maxLat, maxLon}};
+        LinkedHashSet<String> ccs = new LinkedHashSet<>();
+        for (double[] pt : pts) {
+            for (String cc : countryAt(pt[0], pt[1])) {
+                if (ccs.size() >= 4) break;
+                ccs.add(cc);
+            }
+            if (ccs.size() >= 4) break;
+        }
+        long now = System.currentTimeMillis();
+        for (String cc : ccs) {
+            fetchCountryIfNeeded(context, cc, now);
+        }
+    }
+
+    private static void fetchCountryIfNeeded(final Context context, final String cc, long now) {
+        boolean have;
+        synchronized (LOCK) {
+            have = rbRows.containsKey(cc);
+        }
+        if (have) return;
+        synchronized (rbFetching) {
+            if (rbFetching.contains(cc)) return;
+        }
+        Long lastTry;
+        synchronized (rbLastTry) {
+            lastTry = rbLastTry.get(cc);
+        }
+        if (lastTry != null && !shouldRetryCountry(false, lastTry, now)) return;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                fetchRb(context, cc, false);
+            }
+        }, "RbFetch-" + cc).start();
     }
 
     /** Uncached countries retry quickly (2 min) after an offline failure; cached ones wait 6 h. Pure. */
@@ -947,6 +998,24 @@ public final class Radars {
         }
     }
 
+    /** True when every Radarbot country feed covering the latest GPS fix is loaded in memory. */
+    static boolean currentCountryLoaded() {
+        Location fix = last;
+        if (fix == null) return false;
+        List<String> ccs = countryAt(fix.getLatitude(), fix.getLongitude());
+        if (ccs.isEmpty()) return false;
+        synchronized (LOCK) {
+            for (String cc : ccs) {
+                if (!rbRows.containsKey(cc)) return false;
+            }
+        }
+        return true;
+    }
+
+    static int currentWarnM() {
+        return warnNow;
+    }
+
     /**
      * True when a real fixed camera for cars (never ME mobile zones, TT tolls, or warning zones)
      * lies within {@code radiusM}, respecting {@code bearingOrNaN} when provided.
@@ -1075,6 +1144,15 @@ public final class Radars {
     }
 
     static int[] aheadAt(int routeMeters, int minTolM) {
+        return aheadAtInternal(routeMeters, minTolM, true);
+    }
+
+    /** True when any Radarbot record (including warning zones) matches {@code routeMeters} ahead. */
+    static boolean hasAnyCameraAheadAt(int routeMeters, int minTolM) {
+        return aheadAtInternal(routeMeters, minTolM, false) != null;
+    }
+
+    private static int[] aheadAtInternal(int routeMeters, int minTolM, boolean camerasOnly) {
         Location fix = last;
         float bearing = lastBearing;
         if (fix == null || routeMeters <= 0) return null;
@@ -1105,7 +1183,7 @@ public final class Radars {
                         if (idx == null) continue;
                         for (int i : idx) {
                             int[] c = list[i];
-                            if (!isCamera(c) || !forCars(c)) continue;
+                            if ((camerasOnly && !isCamera(c)) || !forCars(c)) continue;
                             double cLat = c[0] / 1e6, cLon = c[1] / 1e6;
                             if (approxMeters(lat, lon, cLat, cLon, cosLat) > maxStraight) continue;
                             int camHead = c.length >= 6 ? c[5] : -1;
@@ -1131,7 +1209,7 @@ public final class Radars {
         double bestGap = Double.MAX_VALUE;
         float[] out = new float[2];
         for (int[] c : near(lat, lon, (int) max, 32)) {
-            if (!isCamera(c) || !forCars(c)) continue;
+            if ((camerasOnly && !isCamera(c)) || !forCars(c)) continue;
             Location.distanceBetween(lat, lon, c[0] / 1e6, c[1] / 1e6, out);
             double d = out[0];
             if (d < min || d > max) continue;
@@ -1261,13 +1339,15 @@ public final class Radars {
         lastBearing = Float.NaN;
         rawBest = null;
         rawStreak = 0;
+        shownCam = null;
+        clearWazeOnly();
         java.util.Arrays.fill(TRAIL, null);
     }
 
     /** The card comes up this far from the camera, whatever its type or limit. */
     private static final int WARN_M = 1000;
     /** Maximum configurable alert distance (matches DriveConfig.clampWarn). */
-    private static final int MAX_WARN_M = 2000;
+    static final int MAX_WARN_M = 2000;
 
     // --- stability layer (field report 2026-12-06: cards flickered on real GPS) ---
     /** Fixes worse than this never drive a card decision; the current card freezes instead. */
@@ -1304,53 +1384,90 @@ public final class Radars {
     private static int rawDist;
     private static final android.location.Location[] TRAIL = new android.location.Location[12];
 
+    /** Marker stored in slot 15 of synthetic Waze-only stand-in records (survives TTL clear). */
+    private static final int WAZE_ONLY_TAG = 0x575A4F4E;
+    private static final Object WAZE_ONLY_LOCK = new Object();
     /** A camera Waze announces that Radarbot does not know: meters left when announced. */
-    private static volatile int wazeOnlyDist = -1;
-    private static volatile long wazeOnlyAt;
+    private static int wazeOnlyDist = -1;
+    private static long wazeOnlyAt;
+    private static int wazeOnlyStreak;
     /** The stand-in record for it, kept while it is announced so it stays one camera. */
-    private static volatile int[] wazeOnlyCam;
+    private static int[] wazeOnlyCam;
 
-    /** Hook from Waze's alert arbiter: a CAMERA alert {@code meters} ahead with no Radarbot match. */
-    static void onWazeOnlyCamera(int meters) {
-        if (meters < 0) return;
-        // a farther announcement than the one counted down: the next camera, not the same one
-        if (wazeOnlyCam != null && meters > wazeOnlyLeft(0f) + 150) wazeOnlyCam = null;
-        wazeOnlyDist = meters;
-        wazeOnlyAt = android.os.SystemClock.elapsedRealtime();
+    private static void clearWazeOnly() {
+        synchronized (WAZE_ONLY_LOCK) {
+            wazeOnlyDist = -1;
+            wazeOnlyAt = 0L;
+            wazeOnlyStreak = 0;
+            wazeOnlyCam = null;
+        }
     }
 
-    /** True for the stand-in record of a Waze-only camera (never learned, never drawn). */
+    /** Hook from Waze's alert arbiter: a speed CAMERA alert {@code meters} ahead with no Radarbot match. */
+    static void onWazeOnlyCamera(int meters) {
+        if (meters <= 0 || meters > MAX_WARN_M) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        synchronized (WAZE_ONLY_LOCK) {
+            if (wazeOnlyAt > 0 && now - wazeOnlyAt <= 4000L && meters <= wazeOnlyDist + 30) {
+                wazeOnlyStreak++;
+            } else {
+                // New or jumped alert: require two consecutive confirming reports before showing a card.
+                wazeOnlyCam = null;
+                wazeOnlyStreak = 1;
+            }
+            wazeOnlyDist = meters;
+            wazeOnlyAt = now;
+        }
+    }
+
+    /** True for the stand-in record of a Waze-only camera (never learned, never drawn). Pure. */
     static boolean isWazeOnly(int[] cam) {
-        return cam != null && cam == wazeOnlyCam;
+        return cam != null && cam.length >= 16 && cam[15] == WAZE_ONLY_TAG;
     }
 
     private static int wazeOnlyLeft(float speedMs) {
-        long age = android.os.SystemClock.elapsedRealtime() - wazeOnlyAt;
-        return Math.max(0, Math.round(wazeOnlyDist - speedMs * age / 1000f));
+        synchronized (WAZE_ONLY_LOCK) {
+            if (wazeOnlyDist < 0) return Integer.MAX_VALUE;
+            long age = Math.max(0L, android.os.SystemClock.elapsedRealtime() - wazeOnlyAt);
+            return Math.max(0, Math.round(wazeOnlyDist - speedMs * age / 1000f));
+        }
     }
 
-    private static int[] wazeOnlyAhead(double lat, double lon, float bearing, float speedMs, int exitM) {
-        if (wazeOnlyDist < 0 || android.os.SystemClock.elapsedRealtime() - wazeOnlyAt > 4000) {
-            wazeOnlyCam = null;
-            return null;
+    private static int[] wazeOnlyAhead(double lat, double lon, float bearing, float speedMs,
+                                       int warnM, int exitM, boolean moving, boolean alreadyShown) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        synchronized (WAZE_ONLY_LOCK) {
+            if (wazeOnlyDist <= 0 || now - wazeOnlyAt > 4000L || wazeOnlyStreak < 2) {
+                wazeOnlyCam = null;
+                return null;
+            }
+            long age = Math.max(0L, now - wazeOnlyAt);
+            int left = Math.max(0, Math.round(wazeOnlyDist - speedMs * age / 1000f));
+            if (alreadyShown) {
+                if (left > exitM) return null;
+            } else {
+                if (!moving || Float.isNaN(bearing) || left > warnM) return null;
+            }
+            if (wazeOnlyCam == null) {
+                int d = left;
+                double b = Math.toRadians(Float.isNaN(bearing) ? 0 : bearing);
+                int[] cam = new int[16];
+                cam[0] = (int) Math.round((lat + d * Math.cos(b) / 111_320d) * 1e6);
+                cam[1] = (int) Math.round((lon + d * Math.sin(b) / (111_320d * Math.cos(Math.toRadians(lat)))) * 1e6);
+                cam[3] = 0; // "F": a fixed speed camera
+                cam[15] = WAZE_ONLY_TAG;
+                wazeOnlyCam = cam;
+            }
+            if (wazeOnlyCam[2] == 0) {
+                int limit = 0;
+                try {
+                    limit = io.github.forsigh.waze.extension.audioapps.drive.Speedo.limitKmh();
+                } catch (Throwable ignored) {
+                }
+                if (limit > 0) wazeOnlyCam[2] = limit;
+            }
+            return wazeOnlyCam;
         }
-        if (wazeOnlyLeft(speedMs) > exitM) return null;
-        if (wazeOnlyCam == null) {
-            int d = wazeOnlyDist;
-            double b = Math.toRadians(Float.isNaN(bearing) ? 0 : bearing);
-            int[] cam = new int[16];
-            cam[0] = (int) Math.round((lat + d * Math.cos(b) / 111_320d) * 1e6);
-            cam[1] = (int) Math.round((lon + d * Math.sin(b) / (111_320d * Math.cos(Math.toRadians(lat)))) * 1e6);
-            cam[3] = 0; // "F": a fixed speed camera
-            wazeOnlyCam = cam;
-        }
-        int limit = 0;
-        try {
-            limit = io.github.forsigh.waze.extension.audioapps.drive.Speedo.limitKmh();
-        } catch (Throwable ignored) {
-        }
-        if (limit > 0) wazeOnlyCam[2] = limit;
-        return wazeOnlyCam;
     }
 
     private static void onFix(Location fix) {
@@ -1564,7 +1681,7 @@ public final class Radars {
         }
         // Only when no other camera is confirmed: a stale card (a road just left, e.g. a motorway exit)
         // must never hide the next camera, which has already passed the streak and heading checks.
-        if (!routeMode && active != null && best == null) {
+        if (!routeMode && active != null && !isWazeOnly(active) && best == null) {
             Location.distanceBetween(lat, lon, active[0] / 1e6, active[1] / 1e6, out);
             double off = Math.abs(((out[1] - bearing) % 360 + 540) % 360 - 180);
             if (off <= 110 && out[0] <= exitM && out[0] <= activeBest + 100) {
@@ -1573,7 +1690,7 @@ public final class Radars {
             }
         }
         if (best == null) {
-            int[] wz = wazeOnlyAhead(lat, lon, bearing, speed, exitM);
+            int[] wz = wazeOnlyAhead(lat, lon, bearing, speed, warnM, exitM, moving, isWazeOnly(active));
             if (wz != null) {
                 best = wz;
                 bestDist = wazeOnlyLeft(speed);
@@ -1582,15 +1699,15 @@ public final class Radars {
         if (best == null) {
             // Debounce: four consecutive silent fixes before clearing the card, so a single bounced
             // fix never rips an alert off the screen. Once clearly passed along Waze's route (>60 m
-            // behind), dismiss promptly after 1 confirmation fix instead of lingering for 5 seconds.
-            int strikesNeeded = activePassedOnRoute ? 1 : MISS_STRIKES;
+            // behind), or once a Waze-only stand-in expires, dismiss promptly after 1 confirmation fix.
+            int strikesNeeded = (activePassedOnRoute || isWazeOnly(active)) ? 1 : MISS_STRIKES;
             if (missStrikes++ >= strikesNeeded) {
                 missStrikes = 0;
                 if (active != null) {
                     WazeCameras.passed(active, activeBest);
                     DebugLog.log(TAG, "alert ended: closest " + activeBest + " m"
                             + (activeBest <= 80 ? " (passed)" : " (left behind)"));
-                    if (activeBest <= 80) {
+                    if (activeBest <= 80 && !isWazeOnly(active)) {
                         try {
                             io.github.forsigh.waze.extension.audioapps.drive.Stats.onCamera();
                         } catch (Throwable ignored) {
@@ -2002,7 +2119,7 @@ public final class Radars {
         }
         int bannerBottom = io.github.forsigh.waze.extension.audioapps.settings.PipUi.bannerBottom(activity);
         c.setTranslationX(8 * dp * s);
-        c.setTranslationY(bannerBottom + 8 * dp * s);
+        c.setTranslationY(Math.max(bannerBottom, Math.round(12 * dp * s)) + Math.round(6 * dp * s));
     }
 
     /** Bottom edge (px from the window top) of the phone card, 0 when none is up. */
@@ -2010,6 +2127,9 @@ public final class Radars {
         Card c = card;
         if (c == null || c.getParent() == null || !(c.getLayoutParams() instanceof FrameLayout.LayoutParams)) return 0;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) c.getLayoutParams();
+        if (io.github.forsigh.waze.extension.audioapps.settings.PipUi.isInPip()) {
+            return Math.round(c.getTranslationY() + lp.height * c.getScaleY());
+        }
         return lp.topMargin + lp.height;
     }
 
@@ -2082,6 +2202,8 @@ public final class Radars {
 
     private static void hide() {
         active = null;
+        shownCam = null;
+        clearWazeOnly();
         missStrikes = 0;
         CarCard.hide();
         removeCard();

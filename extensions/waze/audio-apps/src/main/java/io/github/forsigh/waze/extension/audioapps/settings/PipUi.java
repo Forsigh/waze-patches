@@ -52,6 +52,7 @@ public final class PipUi {
         View.OnLayoutChangeListener layoutListener;
         int lpW, lpH;
         long lastScan;
+        long lastLayoutScan;
         /** Other windows of the app (dialogs) hidden while in PiP: their own layout would break. */
         final List<WeakReference<View>> hiddenWindows = new ArrayList<>();
     }
@@ -95,11 +96,19 @@ public final class PipUi {
             case "leftMenuButtonContainer": // search
             case "rightMenuButtonContainer": // alternative routes
             case "contentContainer":        // destination address under the bar
+            case "andThenContainer":        // second stop card in ETA drawer
             case "navBarThen":              // "then" chip: the next turn is enough
                 return true;
             default:
                 return false;
         }
+    }
+
+    /** View tags injected by the multi-stop / fuel UI that must stay hidden in PiP. Pure. */
+    static boolean shouldHideTag(Object tag) {
+        if (!(tag instanceof String)) return false;
+        String s = (String) tag;
+        return s.startsWith("forsigh_stops_") || s.startsWith("forsigh_stop1_") || s.startsWith("forsigh_fuel_");
     }
 
     /** Class names of Waze views hidden completely during PiP. Pure. */
@@ -120,18 +129,31 @@ public final class PipUi {
             } else {
                 exitPip(activity, decor);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            android.util.Log.w("ForsighPip", "onPipChanged failed", t);
         }
     }
 
     private static void notifyOverlays(boolean entering) {
         try {
             io.github.forsigh.waze.extension.audioapps.drive.Hud.setPip(entering);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            android.util.Log.w("ForsighPip", "onPipChanged failed", t);
+        }
+        try {
+            io.github.forsigh.waze.extension.audioapps.drive.StopsEtaUi.setPip(entering);
+        } catch (Throwable t) {
+            android.util.Log.w("ForsighPip", "onPipChanged failed", t);
+        }
+        try {
+            io.github.forsigh.waze.extension.audioapps.drive.FuelSearch.setPip(entering);
+        } catch (Throwable t) {
+            android.util.Log.w("ForsighPip", "onPipChanged failed", t);
         }
         try {
             io.github.forsigh.waze.extension.audioapps.radars.RadarApi.repositionCard();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            android.util.Log.w("ForsighPip", "onPipChanged failed", t);
         }
     }
 
@@ -207,9 +229,12 @@ public final class PipUi {
             };
             state.decorRef = new WeakReference<>(decor);
             decor.getViewTreeObserver().addOnPreDrawListener(state.preDraw);
-            // A view Waze adds in PiP is laid out before it is drawn: hide it then, never seen.
+            // A view Waze adds in PiP is laid out before it is drawn: hide it then, throttled during bursts.
             state.globalLayout = () -> {
                 if (!inPip) return;
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now - st.lastLayoutScan < 250L) return;
+                st.lastLayoutScan = now;
                 hideClutter(decor, activity.getResources(), st);
             };
             decor.getViewTreeObserver().addOnGlobalLayoutListener(state.globalLayout);
@@ -252,6 +277,10 @@ public final class PipUi {
             lp.width = v[0];
             lp.height = v[1];
             root.setLayoutParams(lp);
+        } else if (root.getWidth() != v[0] || root.getHeight() != v[1]) {
+            // Android drops a request made from the layout listener when its parent had one pending:
+            // the page would stay at the window's size, shrunk twice.
+            root.requestLayout();
         }
         float s = (float) w / v[0];
         if (s != pageScale) {
@@ -302,7 +331,8 @@ public final class PipUi {
                 for (Object o : ((List<?>) views).toArray()) if (o instanceof View) out.add((View) o);
                 return out;
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            android.util.Log.w("ForsighPip", "onPipChanged failed", t);
         }
         return new ArrayList<>();
     }
@@ -321,6 +351,10 @@ public final class PipUi {
                 hide(state, v);
                 return;
             }
+        }
+        if (shouldHideTag(v.getTag())) {
+            hide(state, v);
+            return;
         }
         if (shouldHideClassName(v.getClass().getName())) {
             hide(state, v);
@@ -348,7 +382,9 @@ public final class PipUi {
         }
         for (WeakReference<View> ref : state.hiddenWindows) {
             View w = ref.get();
-            if (w != null) w.setVisibility(View.VISIBLE);
+            if (w != null && w.isAttachedToWindow() && w.getVisibility() == View.INVISIBLE) {
+                w.setVisibility(View.VISIBLE);
+            }
         }
         state.hiddenWindows.clear();
         View root = state.scaled == null ? null : state.scaled.get();

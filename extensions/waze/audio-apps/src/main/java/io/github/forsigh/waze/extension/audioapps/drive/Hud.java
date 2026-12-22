@@ -96,7 +96,15 @@ public final class Hud {
         int left = insets == null ? 0 : insets.getSystemWindowInsetLeft();
         int right = insets == null ? 0 : insets.getSystemWindowInsetRight();
         int pos = DriveConfig.num(DriveConfig.RAD_CARD_POS);
-        return computeSlot(w, h, top, left, right, dp, pos, widthDp);
+        int[] s = computeSlot(w, h, top, left, right, dp, pos, widthDp);
+        if (w > h && pos == 0 && !io.github.forsigh.waze.extension.audioapps.settings.PipUi.isInPip()) {
+            int bannerBottom = io.github.forsigh.waze.extension.audioapps.settings.PipUi.bannerBottom(activity);
+            if (bannerBottom > 0) {
+                int minTop = bannerBottom + (int) (8 * dp);
+                if (minTop > s[1]) s[1] = minTop;
+            }
+        }
+        return s;
     }
 
     /** Sets (or replaces) a feature's pill for {@code ttlMs}. Main thread. */
@@ -158,7 +166,8 @@ public final class Hud {
             }
         }
         boolean hidden = view == null || view.getVisibility() != View.VISIBLE;
-        if (changed || hidden == (!visible().isEmpty() && !RadarApi.carActive())) redraw();
+        boolean shouldShow = !visible().isEmpty() && !RadarApi.carActive() && !StopsEtaUi.isDrawerExpanded();
+        if (changed || hidden == shouldShow) redraw();
         else if (view != null) view.reposition();
         RadarApi.repositionCard();
         Badge.update(host, LINES.get("over"));
@@ -204,7 +213,7 @@ public final class Hud {
         Activity a = host;
         List<Line> lines = visible();
         // with a car screen up the phone shows Waze's step list: pills would cover it, the car shows them
-        if (a == null || inPip || lines.isEmpty() || RadarApi.carActive()) {
+        if (a == null || inPip || lines.isEmpty() || RadarApi.carActive() || StopsEtaUi.isDrawerExpanded()) {
             if (view != null) view.setVisibility(View.GONE);
             return;
         }
@@ -278,7 +287,8 @@ public final class Hud {
         /** Shows, moves or removes the badge for [line] on [a]'s map. Main thread. */
         static void update(Activity a, Line line) {
             View speedo = null;
-            if (a != null && line != null && !RadarApi.carActive()
+            // the open ETA drawer covers the speedometer: the badge would float over the stops
+            if (a != null && line != null && !RadarApi.carActive() && !StopsEtaUi.isDrawerExpanded()
                     && !io.github.forsigh.waze.extension.audioapps.settings.PipUi.isInPip()
                     && a.getWindow() != null) {
                 int id = a.getResources().getIdentifier("Speedometer", "id", a.getPackageName());

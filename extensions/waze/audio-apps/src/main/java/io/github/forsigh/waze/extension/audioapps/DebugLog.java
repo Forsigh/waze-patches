@@ -66,10 +66,28 @@ public final class DebugLog {
                 Context app = context.getApplicationContext();
                 Context base = app != null ? app : context;
                 File target = base.getNoBackupFilesDir();
-                dir = target != null ? target : base.getFilesDir();
+                File legacy = base.getFilesDir();
+                dir = target != null ? target : legacy;
                 if (dir != null && !dir.exists()) {
                     //noinspection ResultOfMethodCallIgnored
                     dir.mkdirs();
+                }
+                if (dir != null && legacy != null && !legacy.equals(dir)) {
+                    for (String name : new String[]{FILE + ".1", FILE}) {
+                        File src = new File(legacy, name);
+                        File dst = new File(dir, name);
+                        if (src.isFile() && !dst.exists()) {
+                            try {
+                                byte[] data = java.nio.file.Files.readAllBytes(src.toPath());
+                                try (FileOutputStream out = new FileOutputStream(dst)) {
+                                    out.write(data);
+                                }
+                                //noinspection ResultOfMethodCallIgnored
+                                src.delete();
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }
                 }
             }
         }

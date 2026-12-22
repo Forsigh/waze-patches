@@ -115,6 +115,11 @@ public final class RadarApi {
         MapIcons.fitArea(points);
     }
 
+    /** Gives the map framed by {@link #fitMapArea} back to Waze's car tracking. */
+    public static void followCar() {
+        MapIcons.followCar();
+    }
+
     /**
      * Route-like lines on Waze's maps (phone and car) for one group, replacing its previous ones; each
      * line is {latE6, lonE6, latE6, lonE6, ...}. Null or empty takes them away.
@@ -126,6 +131,11 @@ public final class RadarApi {
     /** True once Radarbot camera data has been loaded into memory. */
     public static boolean camerasLoaded() {
         return Radars.camerasLoaded();
+    }
+
+    /** True when every Radarbot country feed covering the latest GPS fix is loaded in memory. */
+    public static boolean currentCountryLoaded() {
+        return Radars.currentCountryLoaded();
     }
 
     /** True when a known fixed camera for cars lies within {@code radiusM} of the point. */

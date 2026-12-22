@@ -49,6 +49,7 @@ public final class DriveConfig {
     public static final String LONG_TRIP = "drv_long_trip";
     public static final String LONG_TRIP_MIN_KM = "drv_long_trip_min_km"; // min trip length for break reminders (default 100 km)
     public static final String FUEL_PICK = "drv_fuel_pick";          // last fuel search choice: 1 cheapest, 2 fastest, 3 balanced
+    public static final String FUEL_EARLY = "drv_fuel_early";        // refuel earlier (maybe once more) when the trip costs less
     public static final String RANGE_KM = "drv_range_km";            // full-tank range
     public static final String RANGE_LEFT = "drv_range_left";        // last answer: range left now
     public static final String STOPS = "drv_stops";                  // JSON

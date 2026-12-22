@@ -8,6 +8,7 @@ import android.util.Log;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +36,14 @@ public final class WazeCameras {
     /** A Waze alert counts for the drive past when it came this recently. */
     private static final long ALERT_FRESH_MS = 5 * 60_000L;
     /** Learned cameras a country needs before its unknown cameras follow it. */
-    private static final int COUNTRY_MIN = 3;
+    private static final int COUNTRY_MIN = 5;
+    /** Countries where Waze never draws individual fixed speed-camera signs on the map. */
+    private static final java.util.Set<String> NO_WAZE_MAP_PINS =
+            new java.util.HashSet<>(java.util.Arrays.asList("fr", "ch"));
+    /** Waze Alerter$Subtype values for speed cameras: 0 = SPEED, 7 = RED_LIGHT_AND_SPEED. */
+    static boolean isSpeedCameraSubtype(long subType) {
+        return subType == 0L || subType == 7L;
+    }
     /** Cameras kept, most recently met first to stay. */
     static final int MAX_CAMERAS = 1000;
 
@@ -164,16 +172,24 @@ public final class WazeCameras {
                 firstSeen = true;
                 Log.i(TAG, "map icons: Waze's alerts are watched");
             }
+            int nearestWazeOnly = Integer.MAX_VALUE;
             for (Object item : alerts.toArray()) {
                 Object info = alertInfo(item);
                 String kind = alertKindFromInfo(info);
                 if ("CAMERA".equals(kind)) {
+                    long subType = parseSubType(info);
+                    if (!isSpeedCameraSubtype(subType)) continue;
                     Integer d = distanceLeft(item);
-                    if (d == null) continue;
+                    if (d == null || d <= 0 || d > Radars.MAX_WARN_M) continue;
                     int[] cam = Radars.aheadAt(d);
                     if (cam == null) {
-                        // Radarbot loaded and nothing there: a camera only Waze knows
-                        if (Radars.camerasLoaded()) Radars.onWazeOnlyCamera(d); // only Waze knows it: the mod still beeps and flashes
+                        // Only spawn a stand-in when the driver's country DB is loaded, within warn range,
+                        // and no Radarbot camera or warning zone already sits near this distance.
+                        if (Radars.currentCountryLoaded()
+                                && d <= Radars.currentWarnM()
+                                && !Radars.hasAnyCameraAheadAt(d, 250)) {
+                            nearestWazeOnly = Math.min(nearestWazeOnly, d);
+                        }
                         continue;
                     }
                     synchronized (LOCK) {
@@ -191,6 +207,8 @@ public final class WazeCameras {
                     }
                 }
             }
+            // one report per pass: two cameras in turn would never confirm each other
+            if (nearestWazeOnly != Integer.MAX_VALUE) Radars.onWazeOnlyCamera(nearestWazeOnly);
         } catch (Throwable t) {
             Log.w(TAG, "map icons: Waze alert check failed", t);
         }
@@ -206,18 +224,28 @@ public final class WazeCameras {
         };
     }
 
+    /** Extracts Waze Alerter subType from toString(), or Long.MIN_VALUE when missing (fail-closed). Pure. */
+    static long parseSubType(Object info) {
+        if (info == null) return Long.MIN_VALUE;
+        return extractLongFieldOrDefault(String.valueOf(info), "subType=", Long.MIN_VALUE);
+    }
+
     private static long extractLongField(String text, String marker) {
+        return extractLongFieldOrDefault(text, marker, 0L);
+    }
+
+    private static long extractLongFieldOrDefault(String text, String marker, long fallback) {
         int idx = text.indexOf(marker);
-        if (idx < 0) return 0L;
+        if (idx < 0) return fallback;
         int start = idx + marker.length();
         int end = start;
         if (end < text.length() && text.charAt(end) == '-') end++;
         while (end < text.length() && Character.isDigit(text.charAt(end))) end++;
-        if (end == start || (end == start + 1 && text.charAt(start) == '-')) return 0L;
+        if (end == start || (end == start + 1 && text.charAt(start) == '-')) return fallback;
         try {
             return Long.parseLong(text.substring(start, end));
         } catch (NumberFormatException ignored) {
-            return 0L;
+            return fallback;
         }
     }
 
@@ -280,20 +308,43 @@ public final class WazeCameras {
     /** True when the map should show this camera: Waze does not, as far as the mod knows. */
     static boolean missingInWaze(int[] cam) {
         if (!Radars.isCamera(cam)) return true; // warning zones: Waze never shows them
+        List<String> countries = Radars.countryAt(cam[0] / 1e6, cam[1] / 1e6);
+        for (String cc : countries) {
+            if (NO_WAZE_MAP_PINS.contains(cc)) return true;
+        }
         String key = key(cam);
         synchronized (LOCK) {
             Boolean state = known.get(key);
             if (state != null) return !state;
         }
-        List<String> countries = Radars.countryAt(cam[0] / 1e6, cam[1] / 1e6);
         synchronized (LOCK) {
             for (String cc : countries) {
                 int[] t = tally.get(cc);
                 if (t == null || t[0] + t[1] < COUNTRY_MIN) continue;
-                return t[0] * 2 < t[0] + t[1]; // most cameras learned there are not in Waze
+                // Hide unknown cameras only when at least 2/3 of learned cameras in the country are in Waze.
+                return t[0] * 3 < (t[0] + t[1]) * 2;
             }
         }
         return true; // nothing learned around here yet: show it
+    }
+
+    /** Short diagnostic summary for Forsigh Patches Logs report. */
+    static String diagnosticState() {
+        int total;
+        List<String> suppressed = new ArrayList<>();
+        synchronized (LOCK) {
+            total = known.size();
+            for (Map.Entry<String, int[]> e : tally.entrySet()) {
+                String cc = e.getKey();
+                if (NO_WAZE_MAP_PINS.contains(cc)) continue;
+                int[] t = e.getValue();
+                if (t != null && t[0] + t[1] >= COUNTRY_MIN && t[0] * 3 >= (t[0] + t[1]) * 2) {
+                    suppressed.add(cc);
+                }
+            }
+        }
+        java.util.Collections.sort(suppressed);
+        return "learned=" + total + ", suppressed=" + suppressed;
     }
 
     private static void queueSave() {

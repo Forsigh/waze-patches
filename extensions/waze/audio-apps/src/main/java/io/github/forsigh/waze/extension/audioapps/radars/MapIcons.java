@@ -99,6 +99,7 @@ public final class MapIcons {
     }
 
     private static volatile boolean broken;
+    private static volatile boolean capWarned;
     private static boolean refsReady;
     private static boolean started;
     /** Panel/stop-sign foreground tracking that does not depend on the Speed cameras feed. */
@@ -278,6 +279,22 @@ public final class MapIcons {
         return movedM(a[0], a[1], a[2], a[3]);
     }
 
+    private static double boxDiag(double[] a) {
+        return diagM(a);
+    }
+
+    /** Short diagnostic summary for Forsigh Patches Logs report. */
+    static String diagnosticState() {
+        int a, m;
+        synchronized (areas) {
+            a = areas.size();
+        }
+        synchronized (requests) {
+            m = requests.size();
+        }
+        return "mapIconsBroken=" + broken + ", areas=" + a + ", maps=" + m;
+    }
+
     /** What the icons should show changed: every map's icons are rebuilt and sent on the next tick. */
     static void invalidate() {
         all = true;
@@ -421,6 +438,9 @@ public final class MapIcons {
             if (!show) {
                 icons = new ArrayList<>();
             } else if (area != null) {
+                if (camsShown && boxDiag(area) <= MAX_DIAG_M) {
+                    Radars.ensureCountriesInBox(Contexts.app(), area[0], area[1], area[2], area[3]);
+                }
                 if (!everyMap && covered(engine, area)) continue; // this map did not leave its icons
                 double[] box = grown(area);
                 synchronized (LOCK) {
@@ -702,8 +722,13 @@ public final class MapIcons {
         int room = appendCap(merged.size());
         if (markers.size() <= room) {
             merged.addAll(markers);
-        } else if (room > 0) {
-            merged.addAll(markers.subList(0, room));
+        } else {
+            if (!capWarned) {
+                capWarned = true;
+                Log.w(TAG, "map icons: marker cap reached, existing=" + merged.size()
+                        + " dropped=" + (markers.size() - room));
+            }
+            if (room > 0) merged.addAll(markers.subList(0, room));
         }
         List<?> waze = (List<?>) mBeG.invoke(request);
         List<Object> lines = new ArrayList<>(waze.size() + 4);
@@ -900,11 +925,39 @@ public final class MapIcons {
                 }
                 if (mBounds == null) continue;
                 mBounds.invoke(mgr, bounds);
+                framedMap = new WeakReference<>(mgr);
+                framedBounds = mBounds;
                 Log.i(TAG, "map icons: fitArea -> " + coords.size() + " pt(s)");
                 break;
             }
         } catch (Throwable t) {
             Log.w(TAG, "map icons: fitArea failed", t);
+        }
+    }
+
+    /** The map {@link #fitArea} framed and its bounds setter, until {@link #followCar} gives it back. */
+    private static WeakReference<Object> framedMap;
+    private static Method framedBounds;
+
+    /**
+     * Makes the map framed by {@link #fitArea} follow the car again. Waze still believes it does: it
+     * neither recentres by itself nor offers its button.
+     */
+    static void followCar() {
+        Object mgr = framedMap == null ? null : framedMap.get();
+        framedMap = null;
+        if (mgr == null) return;
+        try {
+            Class<?> cTrack = Class.forName("com.waze.jni.protos.map.MapBounds$ContinuouslyTrackUserLocation");
+            Object track = cTrack.getMethod("newBuilder").invoke(null);
+            track.getClass().getMethod("setDynamicZoom", boolean.class).invoke(track, true);
+            Object b = Class.forName("com.waze.jni.protos.map.MapBounds").getMethod("newBuilder").invoke(null);
+            b.getClass().getMethod("setAnimated", boolean.class).invoke(b, true);
+            b.getClass().getMethod("setContinuouslyTrackUserLocation", track.getClass()).invoke(b, track);
+            framedBounds.invoke(mgr, b.getClass().getMethod("build").invoke(b));
+            Log.i(TAG, "map icons: map follows the car again");
+        } catch (Throwable t) {
+            Log.w(TAG, "map icons: followCar failed", t);
         }
     }
 
@@ -940,7 +993,7 @@ public final class MapIcons {
             for (List<int[]> l : LINES.values()) all.addAll(l);
         }
         built = new ArrayList<>();
-        if (lineStyle != null) {
+        if (lineStyle != null && kEl != null && kLine != null) {
             for (int[] pts : all) {
                 List<Object> pos = new ArrayList<>(pts.length / 2);
                 for (int i = 0; i + 1 < pts.length; i += 2) pos.add(kHb.newInstance(pts[i], pts[i + 1]));
@@ -1278,16 +1331,17 @@ public final class MapIcons {
                     boolean.class, boolean.class, boolean.class, Class.forName("com.waze.map.b.dt"),
                     Class.forName("com.waze.map.b.dg"), boolean.class, boolean.class, boolean.class, int.class);
             kDi = cDi.getConstructor(byte[].class);
-            Class<?> cEl = Class.forName("com.waze.map.b.el");
-            Class<?> cEm = Class.forName("com.waze.map.b.em");
-            kEl = cEl.getConstructor(List.class, cEm, cEn);
             try {
+                Class<?> cEl = Class.forName("com.waze.map.b.el");
+                Class<?> cEm = Class.forName("com.waze.map.b.em");
+                kEl = cEl.getConstructor(List.class, cEm, cEn);
                 kLine = modernMarker
                         ? Class.forName("com.waze.native_managers.a").getConstructor(cEl, cAc)
                         : Class.forName("com.waze.map.e.a").getConstructor(cEl, cAc);
                 Object[] em = cEm.getEnumConstants();
                 lineStyle = em != null && em.length > LINE_STYLE ? em[LINE_STYLE] : null;
             } catch (Throwable t) {
+                kEl = null;
                 kLine = null;
                 lineStyle = null;
                 Log.w(TAG, "map icons: polylines unavailable: " + t.getClass().getSimpleName());

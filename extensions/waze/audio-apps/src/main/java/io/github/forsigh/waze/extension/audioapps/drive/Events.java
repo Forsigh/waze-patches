@@ -44,6 +44,8 @@ final class Events {
     private static int liveThumbs;
     private static boolean liveMobile;
     private static long liveSeenAt;
+    private static long lastAnonPoliceNoticeAt;
+    private static final long ANON_POLICE_COOLDOWN_MS = 60_000L;
 
     /**
      * Pure decision rule for whether a Waze police alert should be labelled as a likely mobile check.
@@ -140,7 +142,7 @@ final class Events {
         liveDistM = distanceM;
         liveReportId = reportId;
         liveThumbs = Math.max(0, thumbsUp);
-        liveMobile = isMobileCheck(camsOn, RadarApi.camerasLoaded(), fixedNear, subType);
+        liveMobile = isMobileCheck(camsOn, RadarApi.currentCountryLoaded(), fixedNear, subType);
         liveSeenAt = Drive.now();
         showLivePoliceIfNeeded();
     }
@@ -153,6 +155,8 @@ final class Events {
         jamShownId = 0;
         loadedAt = 0;
         liveSeenAt = 0;
+        liveDistM = 0;
+        lastAnonPoliceNoticeAt = 0;
         Hud.clear("police");
         Hud.clear("jam");
         RadarApi.mapLabels("jams", null);
@@ -274,7 +278,14 @@ final class Events {
         boolean checksOn = DriveConfig.on(DriveConfig.POLICE_CHECK);
         boolean infoOn = DriveConfig.on(DriveConfig.POLICE_INFO);
         if (!checksOn && !infoOn) return false;
-        if (liveSeenAt <= 0 || Drive.now() - liveSeenAt > LIVE_TTL_MS || liveDistM > POLICE_AHEAD_M) return false;
+        long now = Drive.now();
+        if (liveSeenAt <= 0 || now - liveSeenAt > LIVE_TTL_MS || liveDistM > POLICE_AHEAD_M) {
+            if (liveSeenAt > 0 && now - liveSeenAt > LIVE_TTL_MS) {
+                liveSeenAt = 0;
+                liveDistM = 0;
+            }
+            return false;
+        }
         if (!infoOn && !liveMobile) return false;
         boolean mobile = checksOn && liveMobile;
         String title = mobile ? T.f("Likely police check · %1$s", RadarApi.distance(liveDistM))
@@ -282,9 +293,14 @@ final class Events {
         String meta = liveThumbs > 0 ? liveThumbs + " 👍" : "";
         String text = meta.isEmpty() ? title : title + "\n" + meta;
         Hud.set("police", text, mobile ? Hud.RED : Hud.BLUE, mobile ? 65 : 55, 3000);
-        long key = liveReportId != 0 ? liveReportId : -1000L - (liveDistM / 500L);
-        if (!shownPolice.contains(key) && CarNotice.show(title, meta, 7000)) {
-            shownPolice.add(key);
+        if (liveReportId != 0) {
+            if (!shownPolice.contains(liveReportId) && CarNotice.show(title, meta, 7000)) {
+                shownPolice.add(liveReportId);
+            }
+        } else if (lastAnonPoliceNoticeAt == 0 || now - lastAnonPoliceNoticeAt >= ANON_POLICE_COOLDOWN_MS) {
+            if (CarNotice.show(title, meta, 7000)) {
+                lastAnonPoliceNoticeAt = now;
+            }
         }
         return true;
     }
