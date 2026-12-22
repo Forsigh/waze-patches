@@ -264,7 +264,7 @@ public final class DriveSettingsActivity extends DriveScreen {
         }
 
         // 5. Convoy
-        int convoyActive = DriveConfig.on(DriveConfig.CONVOY) ? 1 : 0;
+        int convoyActive = Convoy.ready() ? 1 : 0;
         if (collapsibleSection(SEC_CONVOY, T.t("Convoy"), convoyActive)) {
             switchRow(T.t("Convoy"), T.t("Friends with the same code see each other on the map. Encrypted, no account."),
                     DriveConfig.CONVOY, new Runnable() {
@@ -274,18 +274,21 @@ public final class DriveSettingsActivity extends DriveScreen {
                         }
                     });
             linkRow(T.t("Create & share convoy code"),
-                    T.t("Generates a short code and shares it with your friends."),
+                    T.t("Creates a code, or takes the one you have, and shares it with your friends."),
                     new Runnable() {
                         @Override
                         public void run() {
                             shareConvoyCode();
                         }
                     });
-            textRow(T.t("Convoy code"), DriveConfig.CONVOY_CODE, T.t("At least 12 characters, the same for everyone"), null);
+            String codeHint = T.t("At least 12 letters or digits, the same for everyone");
+            textRow(T.t("Convoy code"), DriveConfig.CONVOY_CODE, codeHint, null);
             textRow(T.t("Your name in the convoy"), DriveConfig.CONVOY_NAME, T.t("Shown to the others"), null);
             String code = DriveConfig.text(DriveConfig.CONVOY_CODE);
             if (!code.isEmpty() && !Convoy.usable(code)) {
-                note(T.t("This code is too short to be safe. Create a new one to use the convoy."));
+                note(T.t("This code is too easy to guess. Create a new one to use the convoy."));
+            } else if (code.isEmpty() && DriveConfig.on(DriveConfig.CONVOY)) {
+                note(T.t("Convoy code") + ": " + codeHint);
             } else if (DriveConfig.on(DriveConfig.CONVOY)) {
                 note(Convoy.connected() ? T.f("Connected · %1$d other members seen", Convoy.members()) : T.t("Not connected yet"));
             }

@@ -51,9 +51,13 @@ final class Convoy {
     static final long SEND_MS = 4000;
     static final long STILL_SEND_MS = 30_000;
     static final long FRIEND_TTL_MS = 120_000;
+    /** On a fallback broker, how often the ones before it are tried again. */
+    static final long HOME_MS = 60_000;
     private static final int KEEPALIVE_S = 50;
     /** Letters or digits a code needs, the "WZ" of the generated ones not counted. */
     private static final int MIN_CODE = 12;
+    /** Different characters among them, so "111111111111" is not a code. */
+    private static final int MIN_DISTINCT = 6;
     private static final int ROUNDS = 200_000;
 
     static final class Friend {
@@ -78,16 +82,21 @@ final class Convoy {
     private static volatile long pingAt;
     private static long labelsAt;
     private static String lastLabelsSig = "";
-    private static volatile int brokerIndex;
+    private static volatile int brokerIndex; // the broker of the current link
+    private static volatile long homeAt;
     private static volatile long retryAt;
     private static volatile int failures;
 
     private Convoy() {
     }
 
+    /** The convoy is on, with a code it can use. */
+    static boolean ready() {
+        return DriveConfig.on(DriveConfig.CONVOY) && usable(DriveConfig.text(DriveConfig.CONVOY_CODE));
+    }
+
     static void configChanged() {
-        boolean on = DriveConfig.on(DriveConfig.CONVOY) && usable(DriveConfig.text(DriveConfig.CONVOY_CODE));
-        wanted = on;
+        wanted = ready();
         disconnect();
         synchronized (FRIENDS) {
             FRIENDS.clear();
@@ -118,6 +127,10 @@ final class Convoy {
         if (out == null) {
             if (!connecting && now >= retryAt) connect(code);
             return;
+        }
+        if (brokerIndex > 0 && !connecting && now >= homeAt) {
+            homeAt = now + HOME_MS;
+            connect(code);
         }
         long every = sp > 2 ? SEND_MS : STILL_SEND_MS;
         if (now - sentAt < every) return;
@@ -223,21 +236,23 @@ final class Convoy {
 
     /** The code as every member must get it, however typed: capital letters and digits only. Pure. */
     static String normalize(String code) {
-        String s = Normalizer.normalize(code.toUpperCase(Locale.ROOT), Normalizer.Form.NFKC);
+        String s = Normalizer.normalize(code.toUpperCase(Locale.ROOT), Normalizer.Form.NFKC)
+                .replace("\u0130", "I").replace("\u1E9E", "SS"); // the capitals of i (Turkish) and sharp s
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < s.length(); ) {
             int c = s.codePointAt(i);
-            if (Character.isLetterOrDigit(c)) sb.appendCodePoint(c);
+            if (Character.isDigit(c)) sb.append(Character.digit(c, 10)); // any script's digits
+            else if (Character.isLetter(c)) sb.appendCodePoint(c);
             i += Character.charCount(c);
         }
         return sb.toString();
     }
 
-    /** True when the code is long enough to share positions with. Pure. */
+    /** True when the code is long and varied enough to share positions with. Pure. */
     static boolean usable(String code) {
         String s = normalize(code);
         if (s.startsWith("WZ")) s = s.substring(2); // a generated code cut short stays short
-        return s.codePointCount(0, s.length()) >= MIN_CODE;
+        return s.codePointCount(0, s.length()) >= MIN_CODE && s.codePoints().distinct().count() >= MIN_DISTINCT;
     }
 
     /**
@@ -262,12 +277,14 @@ final class Convoy {
         return mac.doFinal(label.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** {@link #derive}, done once per code: a reconnection finds the last result. */
+    /** {@link #derive}, done once per code: a reconnection finds the last result. Connect thread only. */
     static Secrets secretsFor(String code) throws Exception {
         Secrets s = secrets;
         if (s == null || !s.code.equals(normalize(code))) {
+            long t0 = Drive.now();
             s = derive(code);
             secrets = s;
+            Drive.log("convoy: code prepared in " + (Drive.now() - t0) + " ms");
         }
         return s;
     }
@@ -295,60 +312,101 @@ final class Convoy {
 
     // region MQTT 3.1.1 (QoS 0 only)
 
+    /**
+     * Looks for a broker, always from the first of the list: members only see each other on the same one.
+     * Already on a fallback, only the brokers before it are tried and the link stays up meanwhile. On its
+     * own thread: the derivation and dead brokers would hold up the other downloads of {@link Drive#io}.
+     */
     private static void connect(final String code) {
         if (connecting) return;
         connecting = true;
-        final String host = BROKERS[brokerIndex % BROKERS.length];
         final int myGen = gen;
-        Drive.io(new Runnable() {
+        final int end = out != null ? brokerIndex : BROKERS.length;
+        Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    if (out != null || !wanted || !active || gen != myGen) return;
-                    Socket s = null;
-                    try {
-                        Secrets mine = secretsFor(code);
-                        s = new Socket();
-                        s.connect(new InetSocketAddress(host, PORT), 8000);
-                        s.setSoTimeout(8000);
-                        OutputStream o = s.getOutputStream();
-                        o.write(connectPacket("fwz" + ME));
-                        o.flush();
-                        DataInputStream in = new DataInputStream(s.getInputStream());
-                        int type = in.readUnsignedByte();
-                        int len = readLength(in);
-                        if (len < 0 || len > 65_536) throw new IOException("bad length " + len);
-                        byte[] body = new byte[len];
-                        in.readFully(body);
-                        if (type != 0x20 || len < 2 || body[1] != 0) throw new IOException("refused " + (len >= 2 ? body[1] : -1));
-                        o.write(subscribePacket(mine.topic));
-                        o.flush();
-                        s.setSoTimeout((KEEPALIVE_S + 30) * 1000);
-                        synchronized (Convoy.class) {
-                            if (!wanted || !active || gen != myGen) {
-                                closeQuietly(s);
-                                return;
-                            }
-                            socket = s;
-                            out = o;
-                        }
-                        failures = 0;
-                        retryAt = 0;
-                        pingAt = Drive.now();
-                        Drive.log("convoy: connected (" + host + ")");
-                        startReader(in, s);
-                    } catch (Throwable t) {
-                        closeQuietly(s);
-                        failures++;
-                        brokerIndex++;
-                        retryAt = Drive.now() + Math.min(120_000, 5000L << Math.min(5, failures - 1));
-                        Drive.log("convoy: " + host + " failed: " + t.getClass().getSimpleName());
+                    if (stale(myGen)) return;
+                    Secrets mine = secretsFor(code);
+                    for (int i = 0; i < end; i++) {
+                        if (stale(myGen) || join(i, mine, myGen)) return;
                     }
+                } catch (Throwable e) {
+                    Drive.log("convoy: failed: " + e.getClass().getSimpleName());
                 } finally {
+                    backOff(myGen);
                     connecting = false;
                 }
             }
-        });
+        }, "ForsighConvoy-connect");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** True when the code changed or the convoy went off since {@code myGen}: that work is dropped. */
+    private static boolean stale(int myGen) {
+        return !wanted || !active || gen != myGen;
+    }
+
+    /** No broker answered: the next attempt waits longer each time. */
+    private static void backOff(int myGen) {
+        synchronized (Convoy.class) {
+            if (out != null || stale(myGen)) return;
+            failures++;
+            retryAt = Drive.now() + Math.min(120_000, 5000L << Math.min(5, failures - 1));
+        }
+    }
+
+    /** Joins the convoy on one broker, in place of the current link if there is one. */
+    private static boolean join(int index, Secrets mine, int myGen) {
+        String host = BROKERS[index];
+        Socket s = new Socket();
+        try {
+            s.connect(new InetSocketAddress(host, PORT), 8000);
+            s.setSoTimeout(8000);
+            OutputStream o = s.getOutputStream();
+            o.write(connectPacket("fwz" + ME));
+            o.flush();
+            DataInputStream in = new DataInputStream(s.getInputStream());
+            int type = in.readUnsignedByte();
+            int len = readLength(in);
+            if (len < 0 || len > 65_536) throw new IOException("bad length " + len);
+            byte[] body = new byte[len];
+            in.readFully(body);
+            if (type != 0x20 || len < 2 || body[1] != 0) throw new IOException("refused " + (len >= 2 ? body[1] : -1));
+            if (stale(myGen)) {
+                closeQuietly(s);
+                return false;
+            }
+            o.write(subscribePacket(mine.topic));
+            o.flush();
+            s.setSoTimeout((KEEPALIVE_S + 30) * 1000);
+            Socket oldSocket;
+            OutputStream oldOut;
+            synchronized (Convoy.class) {
+                if (stale(myGen)) {
+                    closeQuietly(s);
+                    return false;
+                }
+                oldSocket = socket;
+                oldOut = out;
+                socket = s;
+                out = o;
+                brokerIndex = index;
+                homeAt = Drive.now() + HOME_MS;
+                failures = 0;
+                retryAt = 0;
+            }
+            pingAt = Drive.now();
+            closeAsync(oldSocket, oldOut);
+            Drive.log("convoy: connected (" + host + ")");
+            startReader(in, s);
+            return true;
+        } catch (Throwable t) {
+            closeQuietly(s);
+            Drive.log("convoy: " + host + " failed: " + t.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private static void startReader(final DataInputStream in, final Socket mySocket) {
@@ -557,15 +615,19 @@ final class Convoy {
     /** Generates an easy-to-read convoy code of 12 random characters, 60 bits (e.g. "WZ-4K8P-7QXM-R2TB"). */
     static String generateCode() {
         final String chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        StringBuilder sb = new StringBuilder("WZ");
-        for (int i = 0; i < 12; i++) {
-            if (i % 4 == 0) sb.append('-');
-            sb.append(chars.charAt(RNG.nextInt(chars.length())));
-        }
-        return sb.toString();
+        String code;
+        do { // about one draw in 25,000 has too few different characters
+            StringBuilder sb = new StringBuilder("WZ");
+            for (int i = 0; i < 12; i++) {
+                if (i % 4 == 0) sb.append('-');
+                sb.append(chars.charAt(RNG.nextInt(chars.length())));
+            }
+            code = sb.toString();
+        } while (!usable(code));
+        return code;
     }
 
-    /** The saved code, or a new one when there is none or it is too short. */
+    /** The saved code, or a new one when there is none or it is refused. */
     static String codeToShare(String saved) {
         return usable(saved) ? saved : generateCode();
     }
