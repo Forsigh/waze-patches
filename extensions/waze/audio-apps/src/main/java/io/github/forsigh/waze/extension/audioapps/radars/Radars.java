@@ -304,8 +304,10 @@ public final class Radars {
     /** True while Forsigh Patches -> Speed cameras everywhere is switched on (its own cfg_ flag, default off). */
     private static boolean externalEverywhere() {
         try {
-            return io.github.forsigh.waze.extension.audioapps.settings.ConfigGate.isOn(
-                    "CONFIG_VALUE_DANGER_ZONE_ENABLED");
+            // The row starts off; a build without it knows no default for the key and would read it as on.
+            String key = "CONFIG_VALUE_DANGER_ZONE_ENABLED";
+            return !io.github.forsigh.waze.extension.audioapps.settings.ConfigGate.defaultOn(key)
+                    && io.github.forsigh.waze.extension.audioapps.settings.ConfigGate.isOn(key);
         } catch (Throwable t) {
             return false;
         }
