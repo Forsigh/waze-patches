@@ -297,8 +297,9 @@ public final class Radars {
     // region setting
 
     public static boolean enabled(Context context) {
-        // On when either the Speed cameras switch OR the Speed cameras everywhere row asks for external supply.
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, false) || externalEverywhere();
+        // The Speed cameras switch decides; while the driver has not set it, Speed cameras everywhere does.
+        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return prefs.contains(KEY_ON) ? prefs.getBoolean(KEY_ON, false) : externalEverywhere();
     }
 
     /** True while Forsigh Patches -> Speed cameras everywhere is switched on (its own cfg_ flag, default off). */
@@ -313,11 +314,17 @@ public final class Radars {
         }
     }
 
-    /** Called by the panel when Speed cameras everywhere changes: starts or stops the external feed without touching radars_on. */
-    public static void externalSupplyChanged(final Context context) {
+    /**
+     * Called by the panel when Speed cameras everywhere changes. Turned on, it also lifts an earlier
+     * "off" of the Speed cameras switch, which can still stop the feed afterwards; turned off, the feed
+     * goes on only if that switch is on.
+     */
+    public static void externalSupplyChanged(final Context context, boolean on) {
         try {
             MapIcons.invalidate();
             if (context == null) return;
+            android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            if (on && !prefs.getBoolean(KEY_ON, false)) prefs.edit().remove(KEY_ON).commit();
             if (enabled(context)) start(context);
             main().post(new Runnable() {
                 @Override

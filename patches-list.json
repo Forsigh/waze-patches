@@ -1787,7 +1787,7 @@
     },
     {
       "name": "Speed cameras everywhere",
-      "description": "Turns on Waze's danger-zone layer and extra camera alert flags and runs our Speed cameras feed for exact camera pins and alerts where Waze only sends zones. Switch in Forsigh Patches (starts off; check local law).",
+      "description": "Turns on Waze's danger-zone layer and runs our Speed cameras feed for exact camera pins and alerts where Waze only sends zones. Switch in Forsigh Patches (starts off; check local law).",
       "default": true,
       "category": "Map & Alerts",
       "dependencies": [

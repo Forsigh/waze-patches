@@ -193,7 +193,7 @@ public final class ForsighSettingsActivity extends Activity {
         if (presentIds().contains("radars")) {
             addRow("alerts", switchRow(Tr.t("Speed cameras"),
                     Tr.t("Radarbot's fixed cameras, about a kilometre ahead: phone card and Android Auto."),
-                    "radars_on", false, false));
+                    "radars_on", io.github.forsigh.waze.extension.audioapps.radars.Radars.enabled(this), false));
             addRow("alerts", switchRow(Tr.t("Camera icons on the map"),
                     Tr.t("A limit sign on the map, phone and Android Auto, for each camera Waze does not show itself. Tap one for its type."),
                     "radars_map_icons", true, false));
@@ -815,6 +815,7 @@ public final class ForsighSettingsActivity extends Activity {
             new String[]{"enable-police-enforcement-alerts", "Enable police & enforcement alerts"},
             new String[]{"extra-map-info", "Extra map info"},
             new String[]{"extra-map-info-tolls", "Toll prices on route"},
+            new String[]{"hide-car-info", "Hide car info button"},
             new String[]{"hide-recent-destinations", "Hide recent destinations"},
             new String[]{"instrument-cluster-support", "Instrument cluster support"},
             new String[]{"keep-waze-alive", "Keep Waze alive"},
@@ -868,7 +869,7 @@ public final class ForsighSettingsActivity extends Activity {
         WHAT.put("no-usage-stats", "No usage statistics, crash or performance reports built or sent.");
         WHAT.put("no-ai-reporting", "Turns off Talk to report voice reporting, its tips and activation dialog on phone and car. Manual reports and telemetry settings are unaffected.");
         WHAT.put("no-google-assistant", "Turns off Waze's Google Assistant link, hides its mic on the map and stops opt-in prompts. Waze's own voice search still works.");
-        WHAT.put("speed-cameras-everywhere", "Turns on Waze's danger-zone layer and extra camera flags, and runs our Speed cameras feed for exact camera pins and alerts where Waze only sends zones. Check local law.");
+        WHAT.put("speed-cameras-everywhere", "Turns on Waze's danger-zone layer and runs our Speed cameras feed for exact camera pins and alerts where Waze only sends zones. Check local law.");
         WHAT.put("remove-ads", "No ad pins, search ads, sponsored start screen or ad targeting.");
         WHAT.put("show-fps-counter", "The map's frame rate, phone and Android Auto, in a small box at the top of the map.");
         WHAT.put("smoother-android-auto-map", "Smoother Android Auto map, using the car's GPS and compass.");
@@ -882,6 +883,7 @@ public final class ForsighSettingsActivity extends Activity {
         WHAT.put("bigger-alert-pins", "Larger alert pins on the map, phone and car screen; the speed-camera icons grow with them.");
         WHAT.put("change-waze-icon", "Launcher icon chosen when patching.");
         WHAT.put("disable-play-store-updates", "The Play Store does not replace this APK with stock Waze.");
+        WHAT.put("hide-car-info", "The Car info button is gone from the car screen's map.");
         WHAT.put("hide-recent-destinations", "Past destinations stay out of the recent lists.");
         WHAT.put("launch-screen-background-colour", "Colour behind the logo while Waze starts.");
         WHAT.put("new-alert-icons", "Waze's newer alert icons.");
@@ -1299,9 +1301,10 @@ public final class ForsighSettingsActivity extends Activity {
                 if ("speed-cameras-everywhere".equals(id)) {
                     try {
                         io.github.forsigh.waze.extension.audioapps.radars.Radars.externalSupplyChanged(
-                                ForsighSettingsActivity.this);
+                                ForsighSettingsActivity.this, on[0]);
                     } catch (Throwable ignored) {
                     }
+                    if (repaintCameras != null) repaintCameras.run();
                 }
                 // Only a row that is read once per start parks a restart. Everything else is live, and
                 // a restart prompt for a switch that already took effect is just noise.
@@ -1314,8 +1317,11 @@ public final class ForsighSettingsActivity extends Activity {
         return row;
     }
 
-    private View switchRow(String title, String summary, String key, boolean fallback,
-                           boolean restartBound) {
+    /** Draws the Speed cameras switch again: Speed cameras everywhere can change it. */
+    private Runnable repaintCameras;
+
+    private View switchRow(final String title, String summary, final String key, final boolean fallback,
+                           final boolean restartBound) {
         LinearLayout row = rowShell();
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -1345,6 +1351,17 @@ public final class ForsighSettingsActivity extends Activity {
         paintSwitch(track, thumb, on[0], false);
         toggle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         describe(row, title, on[0]);
+        if ("radars_on".equals(key)) {
+            repaintCameras = new Runnable() {
+                @Override
+                public void run() {
+                    on[0] = io.github.forsigh.waze.extension.audioapps.radars.Radars.enabled(
+                            ForsighSettingsActivity.this);
+                    paintSwitch(track, thumb, on[0], true);
+                    describe(row, title, on[0]);
+                }
+            };
+        }
 
         row.setOnClickListener(new View.OnClickListener() {
             @Override
