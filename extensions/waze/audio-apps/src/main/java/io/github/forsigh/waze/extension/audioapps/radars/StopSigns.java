@@ -240,7 +240,6 @@ public final class StopSigns {
                     if (temp.exists()) temp.delete();
                     db = SQLiteDatabase.openOrCreateDatabase(temp, null);
                     db.execSQL("PRAGMA synchronous = OFF");
-                    db.execSQL("PRAGMA journal_mode = OFF");
                     db.execSQL("CREATE TABLE stop_signs (id INTEGER PRIMARY KEY, lat_e6 INTEGER NOT NULL, lon_e6 INTEGER NOT NULL)");
                     db.execSQL("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)");
                     insert = db.compileStatement("INSERT OR IGNORE INTO stop_signs (id, lat_e6, lon_e6) VALUES (?,?,?)");
