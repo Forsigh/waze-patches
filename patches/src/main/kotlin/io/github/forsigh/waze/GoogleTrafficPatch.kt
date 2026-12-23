@@ -60,8 +60,8 @@ val googleTrafficPatch = bytecodePatch(
     execute {
         markPresent("google-traffic")
 
-        // The stock traffic layer is swapped out while the overlay renders, as in Waze Mod.
-        // The recorder is static here because the local port has no runtime switch for it yet.
+        // The stock traffic layer is swapped out only while the overlay renders, as in Waze Mod: the
+        // overlay tells ConfigGate.hideStockTraffic, which writes the value or gives Waze's own back.
         recordBoolean("google-traffic", false, "CONFIG_VALUE_MAP_SHOW_TRAFFIC_JAMS")
 
         // Viewport changes happen on the native manager's 5.30 event entry point.

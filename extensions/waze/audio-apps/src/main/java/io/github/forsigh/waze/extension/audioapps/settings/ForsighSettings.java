@@ -130,6 +130,17 @@ public final class ForsighSettings {
         }
     }
 
+    /** Writes one text (null removes it) without a {@link Context}, for the bytecode side. */
+    static void storeText(String key, String value) {
+        try {
+            SharedPreferences current = store();
+            if (current != null) {
+                current.edit().putString(key, value).apply();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Writes one flag without a {@link Context}, for the bytecode side. */
     public static void storeFlag(String key, boolean value) {
         try {

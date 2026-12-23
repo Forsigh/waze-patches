@@ -67,10 +67,6 @@ public final class AlternativeTraffic {
     private static TrafficTileCache tileCache = new TrafficTileCache(1024, REFRESH_MS);
     private static volatile boolean replacingStock;
 
-    static boolean replacesStockTraffic() {
-        return replacingStock;
-    }
-
     private static void updateStockTraffic() {
         boolean ready = false;
         if (enabled && isActive()) {
@@ -83,6 +79,17 @@ public final class AlternativeTraffic {
         }
         if (ready != replacingStock) {
             replacingStock = ready;
+            hideStockTraffic(ready);
+        }
+    }
+
+    /** Waze's own traffic layer is a config value, owned by the settings of the other extension. */
+    private static void hideStockTraffic(boolean hidden) {
+        try {
+            Class.forName("io.github.forsigh.waze.extension.audioapps.settings.ConfigGate")
+                    .getMethod("hideStockTraffic", boolean.class).invoke(null, hidden);
+        } catch (ReflectiveOperationException error) {
+            Log.w(TAG, "Stock traffic switch unavailable", error);
         }
     }
 
