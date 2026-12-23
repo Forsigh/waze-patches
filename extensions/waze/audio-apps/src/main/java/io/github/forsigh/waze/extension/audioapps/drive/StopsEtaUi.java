@@ -1043,15 +1043,26 @@ public final class StopsEtaUi {
         try {
             Activity a = Drive.screen();
             if (a == null || a.isFinishing() || a.isDestroyed()) return;
-            Class<?> aaCls = Class.forName("com.waze.search.aa");
             Class<?> apCls = Class.forName("com.waze.modules.navigation.ap");
             Object waypointEnum = apCls.getField("b").get(null);
-            Object builder = aaCls.getDeclaredConstructor().newInstance();
-            aaCls.getMethod("d", String.class).invoke(builder, category);
-            aaCls.getMethod("i", apCls).invoke(builder, waypointEnum);
-            aaCls.getMethod("j", Activity.class, int.class).invoke(builder, a, 0);
+            Class<?> search = searchLauncher(apCls);
+            Object builder = search.getDeclaredConstructor().newInstance();
+            search.getMethod("d", String.class).invoke(builder, category);
+            search.getMethod("i", apCls).invoke(builder, waypointEnum);
+            search.getMethod("j", Activity.class, int.class).invoke(builder, a, 0);
         } catch (Throwable t) {
             Drive.log("stops ui: native category search failed " + t);
+        }
+    }
+
+    /** Waze's search launcher: search.aa on 5.30, search.z on 5.29, where aa is an unrelated class. */
+    private static Class<?> searchLauncher(Class<?> mode) throws ReflectiveOperationException {
+        Class<?> c = Class.forName("com.waze.search.aa");
+        try {
+            c.getMethod("i", mode);
+            return c;
+        } catch (NoSuchMethodException e) {
+            return Class.forName("com.waze.search.z");
         }
     }
 
