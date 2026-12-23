@@ -7,17 +7,25 @@ import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.intOption
 import com.android.tools.smali.dexlib2.AccessFlags
-import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.Method
 import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
 
 private const val ZBL = "Lio/github/forsigh/waze/extension/audioapps/drive/ZoneBarLive;"
+
+/** The car's widget renderer and the widgets it draws: Waze 5.30, then 5.29. */
+private val CAR_WIDGET_RENDERERS = listOf(
+    "Lcom/waze/map/isolated/z;" to "Lcom/waze/bs/a/c;",
+    "Lcom/waze/map/isolated/WazeMapWidgetNativeRenderer;" to "Lcom/waze/br/a/c;",
+)
+
+private fun Method.isWidgetRender(widgets: String) = returnType == "V" && implementation != null &&
+    name != "<init>" && parameterTypes.map { it.toString() } == listOf(widgets)
 
 /**
  * Average speed zone bar (new row, ours).
  *
  * Shows a live average-speed zone card with progress bar, limit and distance left on the phone (our
- * Hud) and in Android Auto's bottom pill (our bitmap inside Waze's own pill holder) whenever the car
+ * Hud) and in Android Auto's bottom pill (our bitmap in Waze's own widget renderer) whenever the car
  * is inside an average-speed zone. Native feeds are hooked, so it does NOT need Radarbot or Driving
  * assistant. Its switch lives in Forsigh Patches -> Driving (pref avg_zone_bar_on, off by default,
  * takes effect live without restart).
@@ -27,7 +35,7 @@ private const val ZBL = "Lio/github/forsigh/waze/extension/audioapps/drive/ZoneB
  *
  * PROVENANCE: inspired by bearinmindcat/morphe-patches v2.10.6 (GPLv3, WazeZoneBarPatch / ZoneBar)
  * for hook ideas only (legacy zone update/clear, insights segment update, speedometer update, AA
- * car-pill bitmap wrapper with public (Bitmap) holder ctor) and the 6% / 6 km/h default tolerance.
+ * car-pill bitmap holder with a public (Bitmap) constructor) and the 6% / 6 km/h default tolerance.
  * Its legacy class NavigationInfoNativeManager is absent on 5.29.5/5.30.0; we re-anchored on
  * AverageSpeedCameraNativeManager (verified on both builds). Every line of our Kotlin and Java,
  * our layout, and our Forsigh Patches integration is ours. See CREDITS.md.
@@ -119,10 +127,8 @@ val averageSpeedZoneBarPatch = bytecodePatch(
             "invoke-static/range {p1 .. p9}, $ZBL->observeSpeedo(ILjava/lang/String;ZIDZIZ)V",
         )
 
-        // 5. Android Auto bottom pill generator (Context, boolean, pill) -> holder of declared return type.
-        // Wrap every return-object with the instruction's OWN register (R8 reuses parameter registers
-        // like p0/p1 as scratch here), never leaving a label in front of inserted code. When our switch
-        // is off or out of zone wrapCarPill returns the identical holder object, so behaviour is stock.
+        // 5. Android Auto bottom pill generator (Context, boolean night, pill): gives the bar the car
+        // screen's own context, whose density is not the phone's.
         val pillGen = mutableClassDefBy("Lcom/waze/car_lib/j/c/d;")
         val pillMethod = pillGen.methods.singleOrNull { m ->
             m.parameterTypes.size == 3 &&
@@ -131,29 +137,23 @@ val averageSpeedZoneBarPatch = bytecodePatch(
                 m.returnType.startsWith("L") &&
                 m.implementation != null
         } ?: throw PatchException("averageSpeedZoneBarPatch: car pill generator (Context,Z,...) method not unique/found")
-
         pillMethod.addInstructions(0, "invoke-static/range {p1 .. p2}, $ZBL->onCarPillRequest(Landroid/content/Context;Z)V")
 
-        val retIndices = pillMethod.implementation!!.instructions.indices.filter { i ->
-            pillMethod.implementation!!.instructions.elementAt(i).opcode == Opcode.RETURN_OBJECT
-        }
-        if (retIndices.isEmpty()) {
-            throw PatchException("averageSpeedZoneBarPatch: no return-object in car pill generator method")
-        }
-        val insns = pillMethod.implementation!!.instructions.toList()
-        val retType = pillMethod.returnType
-        for (index in retIndices.asReversed()) {
-            val reg = (insns[index] as OneRegisterInstruction).registerA
-            pillMethod.addInstructions(
-                index,
-                "invoke-static/range {v$reg .. v$reg}, $ZBL->wrapCarPill(Ljava/lang/Object;)Ljava/lang/Object;\n" +
-                    "move-result-object v$reg\n" +
-                    "check-cast v$reg, $retType",
-            )
-        }
+        // 6. The car's widget renderer: draws Widgets(loader, speedometer, bottomPill). Waze only asks for
+        // a new pill when its own one changes (street, traffic), so the bar goes in here, where the
+        // extension can also have the same widgets drawn again as the average and the distance move.
+        val (rendererType, widgetsType) = CAR_WIDGET_RENDERERS.firstOrNull { (type, widgets) ->
+            classDefByOrNull(type)?.methods?.count { it.isWidgetRender(widgets) } == 1
+        } ?: throw PatchException("averageSpeedZoneBarPatch: car widget renderer not found")
+        mutableClassDefBy(rendererType).methods.single { it.isWidgetRender(widgetsType) }.addInstructions(
+            0,
+            "invoke-static/range {p0 .. p1}, $ZBL->onCarWidgets(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;\n" +
+                "move-result-object p1\n" +
+                "check-cast p1, $widgetsType",
+        )
 
         println(
-            "averageSpeedZoneBarPatch: native legacy + clear + insights + speedometer + car pill ($pillMethod return sites: ${retIndices.size}) hooked; " +
+            "averageSpeedZoneBarPatch: native legacy + clear + insights + speedometer + car pill ($rendererType) hooked; " +
                 "tol=${pct}%/${minTol}km/h carBar=$car",
         )
     }

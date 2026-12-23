@@ -76,7 +76,7 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 | **Skip sign-in** | Starts as a guest, straight to the map. |  |
 | **Smoother Android Auto map** | Smooths map movement on Android Auto. |  |
 | **Speed cameras** | Shows fixed speed cameras from Radarbot, on the phone and Android Auto. |  |
-| **Speed cameras everywhere** | Turns on Waze's danger-zone layer and extra camera alert flags and runs our Speed cameras feed for exact camera pins and alerts where Waze only sends zones. Switch in Forsigh Patches (starts off; check local law). |  |
+| **Speed cameras everywhere** | Turns on Waze's danger-zone layer and runs our Speed cameras feed for exact camera pins and alerts where Waze only sends zones. Switch in Forsigh Patches (starts off; check local law). |  |
 | **Speed limits** | Keeps the limit sign on screen, warns when the limit drops and lets you report it. | • Sign always shown<br>• Limit-drop warnings<br>• Report the speed limit<br>• Sign style |
 | **Speedometer & limit sign** | Changes the size of the speedometer and limit sign, and keeps them visible. | • Always show speedometer<br>• Speedometer size<br>• Speed limit sign size |
 | **Stop signs on the map** | Shows OpenStreetMap stop signs on the map, offline. |  |

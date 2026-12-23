@@ -15,6 +15,7 @@ import android.util.Log;
 import io.github.forsigh.waze.extension.audioapps.radars.RadarApi;
 import io.github.forsigh.waze.extension.audioapps.settings.ForsighSettings;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Locale;
@@ -28,14 +29,17 @@ import java.util.Locale;
  *
  * <p>Native feeds used (re-anchored and verified on Waze 5.29.5.0 and 5.30.0.0):
  * <ul>
- *   <li>{@code AverageSpeedCameraNativeManager} update callback ({@code getPercent},
- *       {@code getLeftDistance}, {@code getRecommendedSpeed} on the update object) and its
- *       0-argument clear callback.</li>
+ *   <li>{@code AverageSpeedCameraNativeManager} update callback ({@code getLeftDistance}: metres to
+ *       the zone's end) and its 0-argument clear callback. The
+ *       update's recommended speed is not the limit (it is the speed to hold until the end) and is
+ *       not used.</li>
  *   <li>{@code InsightsInfraNativeManager} segment insight update callback: entries whose
  *       {@code id.segmentTypeValue == 7} (AVERAGE_SPEED_CAMERA) and
- *       {@code positionRelativeToSegmentValue == 1} (WITHIN) give remaining distance.</li>
- *   <li>{@code LocationSensorNativeManagerBase.updateSpeedometerJNI} for live zone average speed,
- *       road limit, and whether the car is currently inside a zone (works without Radarbot).</li>
+ *       {@code positionRelativeToSegmentValue == 1} (WITHIN) give remaining distance; an update
+ *       without such an entry ends the zone.</li>
+ *   <li>{@code LocationSensorNativeManagerBase.updateSpeedometerJNI} for the road limit, and for the
+ *       zone average when Waze's own average-speed speedometer is on. Waze sends no average
+ *       otherwise: it is then the distance done in the zone over the time since it was entered.</li>
  * </ul>
  *
  * PROVENANCE (idea/seams only, GPLv3): the native average-speed update/insight hook choices, the
@@ -65,22 +69,30 @@ public final class ZoneBarLive {
     private static volatile Snapshot snapshot;
     private static volatile Context carContext;
     private static volatile boolean carNight = true;
-    private static volatile int carPillCalls;
     private static volatile int carPillWraps;
+    // The car's widget renderer with the widgets Waze last gave it, to draw them again as our data changes
+    private static WeakReference<Object> carRenderer = new WeakReference<>(null);
+    private static Object carWidgets;
+    private static Class<?> pillClass;
+    private static String carDrawn = "";
     private static volatile boolean hudShowing;
 
     // Legacy zone update inputs
     private static boolean legacyActive;
     private static long legacyAt;
-    private static int legacyPct = -1;
     private static int legacyLeftM = -1;
-    private static int legacyRecSpeed = -1;
+    private static long leftAt; // when that distance last changed
 
     // Insights zone inputs
     private static long insightAt;
     private static int insightLeftM = -1;
-    private static int insightEntryLeftM = -1;
     private static long insightSegKey = Long.MIN_VALUE;
+
+    // Our own average: distance left and time when the zone was entered, then at the last update
+    private static int entryLeftM = -1;
+    private static long entryAt;
+    private static int lastLeftM = -1;
+    private static long lastLeftAt;
 
     // Speedometer inputs
     private static long speedoAt;
@@ -90,7 +102,7 @@ public final class ZoneBarLive {
     private static volatile boolean metric = true;
 
     // Cached reflection methods, resolved once from the proto class's own loader
-    private static volatile Method mPercent, mLeft, mRecSpeed;
+    private static volatile Method mLeft;
     private static volatile Method mInfoList, mInfoId, mIdType, mPosRel, mRemain;
 
     private static long lastLogAt;
@@ -138,7 +150,7 @@ public final class ZoneBarLive {
 
     // ------------------------------------------------------------------ hooks (never throw)
 
-    /** MainActivity.onCreate hook: starts our 1s loop and makes sure Hud's host lifecycle is up. */
+    /** MainActivity.onCreate hook, and the car's first drawing: starts our 1s loop and makes sure Hud's host lifecycle is up. */
     public static void startNow(Context context) {
         try {
             if (context != null && app == null) app = context.getApplicationContext();
@@ -166,27 +178,23 @@ public final class ZoneBarLive {
     public static void onLegacyUpdate(Object update) {
         try {
             if (update == null) return;
-            Method mp = method(update.getClass(), "getPercent", mPercent);
             Method ml = method(update.getClass(), "getLeftDistance", mLeft);
-            Method mr = method(update.getClass(), "getRecommendedSpeed", mRecSpeed);
-            if (mp != null) mPercent = mp;
             if (ml != null) mLeft = ml;
-            if (mr != null) mRecSpeed = mr;
-            int pct = mp != null ? asInt(mp.invoke(update), -1) : -1;
             int left = ml != null ? asInt(ml.invoke(update), -1) : -1;
-            int rec = mr != null ? asInt(mr.invoke(update), -1) : -1;
             boolean first;
             synchronized (LOCK) {
                 first = !legacyActive;
                 legacyActive = true;
                 legacyAt = SystemClock.elapsedRealtime();
-                if (pct >= 0) legacyPct = pct;
-                if (left >= 0) legacyLeftM = left;
-                if (rec > 0) legacyRecSpeed = rec;
+                if (left >= 0 && left != legacyLeftM) {
+                    legacyLeftM = left;
+                    leftAt = legacyAt;
+                }
+                track(left, first);
             }
             recompute();
             if (first) {
-                Log.i(TAG, "native legacy zone update: percent=" + pct + " leftM=" + left + " rec=" + rec);
+                Log.i(TAG, "native legacy zone update: leftM=" + left);
             }
             requestRender();
         } catch (Throwable t) {
@@ -194,12 +202,15 @@ public final class ZoneBarLive {
         }
     }
 
-    /** AverageSpeedCameraNativeManager 0-arg clear callback. */
+    /** AverageSpeedCameraNativeManager 0-arg clear callback; Waze also sends it every second outside zones. */
     public static void onLegacyClear() {
         try {
             synchronized (LOCK) {
+                if (!legacyActive) return;
                 legacyActive = false;
                 legacyAt = 0L;
+                legacyLeftM = -1;
+                clearInsight();
             }
             recompute();
             Log.i(TAG, "native legacy zone clear");
@@ -243,22 +254,54 @@ public final class ZoneBarLive {
                 if (remain < 0) continue;
                 long segKey = idObj.toString().hashCode();
                 synchronized (LOCK) {
-                    if (segKey != insightSegKey || remain > insightLeftM + 150) {
+                    boolean entered = segKey != insightSegKey || remain > insightLeftM + 150;
+                    if (!legacyActive) track(remain, entered);
+                    if (entered) {
                         insightSegKey = segKey;
-                        insightEntryLeftM = remain;
                         Log.i(TAG, "insights entered average-speed segment, remainingM=" + remain);
                     }
                     insightLeftM = remain;
                     insightAt = SystemClock.elapsedRealtime();
-                    if (insightEntryLeftM < remain) insightEntryLeftM = remain;
                 }
                 recompute();
                 requestRender();
                 return;
             }
+            // No zone around the car any more: the bar ends now, not when the last value goes stale.
+            synchronized (LOCK) {
+                if (insightLeftM < 0) return;
+                clearInsight();
+            }
+            recompute();
+            requestRender();
         } catch (Throwable t) {
             Log.w(TAG, "onInsightUpdate: " + t);
         }
+    }
+
+    /** Forgets the insights zone. Call with {@link #LOCK} held. */
+    private static void clearInsight() {
+        insightLeftM = -1;
+        insightSegKey = Long.MIN_VALUE;
+        insightAt = 0L;
+    }
+
+    /**
+     * Follows the distance left for our own average, started at a zone's entry. Inside a zone the distance
+     * done is kept when Waze starts measuring to another end. Call with {@link #LOCK} held.
+     */
+    private static void track(int leftM, boolean entered) {
+        if (leftM < 0) return;
+        long now = SystemClock.elapsedRealtime();
+        long since = now - lastLeftAt;
+        if (lastLeftM < 0 || entered && !ZoneBarLogic.sameZone(lastLeftM, since)) {
+            entryLeftM = leftM;
+            entryAt = now;
+        } else if (entered || !ZoneBarLogic.continuous(lastLeftM, leftM, since)) {
+            entryLeftM += leftM - lastLeftM;
+        }
+        lastLeftM = leftM;
+        lastLeftAt = now;
     }
 
     /** LocationSensorNativeManagerBase.updateSpeedometerJNI(ILjava/lang/String;ZIDZIZ)V at index 0. */
@@ -287,47 +330,87 @@ public final class ZoneBarLive {
         }
     }
 
-    /** Car pill generator entry (Context, boolean night): saves car Context before R8 clobbers p1. */
+    /**
+     * Car pill generator entry (Context, boolean night). The context is kept as it is: it carries the
+     * car screen's density, the application's has the phone's.
+     */
     public static void onCarPillRequest(Context context, boolean night) {
-        try {
-            if (context != null) carContext = context.getApplicationContext() != null
-                    ? context.getApplicationContext() : context;
-            carNight = night;
-            carPillCalls++;
-        } catch (Throwable ignored) {
-        }
+        if (context != null) carContext = context;
+        carNight = night;
     }
 
     /**
-     * Replaces the car pill bitmap holder with one of the same runtime class holding our bar
-     * bitmap, only while our switch is on and the car is inside an average-speed zone. Otherwise
-     * returns the exact input object unchanged. Runs on Waze's car rendering thread.
+     * Hook, first thing in the car's widget renderer: the widgets it draws (loader, speedometer, bottom
+     * pill), with our bar as the pill inside a zone. Waze only calls it when its own pill changes, so
+     * {@link #refreshCar} calls it again as our data moves. Returns the input object otherwise.
      */
-    public static Object wrapCarPill(Object holder) {
-        if (holder == null) return null;
+    public static Object onCarWidgets(Object renderer, Object widgets) {
         try {
-            if (!defaultCarBar()) return holder;
-            Snapshot s = snapshot;
-            if (s == null || !s.inZone) return holder;
-            if (!ForsighSettings.flag(PREF_KEY, false)) return holder;
-            Context ctx = carContext;
-            if (ctx == null) return holder;
-
-            Bitmap bar = drawCarBar(ctx, carNight, s);
-            Object fresh = holder.getClass().getConstructor(Bitmap.class).newInstance(bar);
-            if (fresh == null) return holder;
-            int n = ++carPillWraps;
-            long now = SystemClock.elapsedRealtime();
-            if (n == 1 || now - lastWrapLogAt > 15_000L) {
-                lastWrapLogAt = now;
-                Log.i(TAG, "AA pill wrapped #" + n + " holder=" + holder.getClass().getName()
-                        + " size=" + bar.getWidth() + "x" + bar.getHeight());
+            if (Looper.myLooper() != Looper.getMainLooper()) return widgets;
+            // Android Auto alone: Waze's phone screen, which starts the loop, may never open.
+            if (!started && carContext != null) startNow(carContext);
+            if (!redrawing) {
+                carRenderer = new WeakReference<>(renderer);
+                carWidgets = widgets;
             }
-            return fresh;
+            Snapshot s = snapshot;
+            carDrawn = carKey(s);
+            return carDrawn.isEmpty() ? withPill(widgets, null) : withPill(widgets, drawCarBar(carContext, carNight, s));
         } catch (Throwable t) {
-            if (carPillWraps == 0) Log.w(TAG, "wrapCarPill skipped: " + t);
-            return holder;
+            if (carPillWraps == 0) Log.w(TAG, "car pill skipped: " + t);
+            return widgets;
         }
+    }
+
+    private static boolean redrawing;
+
+    /** What the car bar shows, "" for Waze's own pill: a new drawing only when it changes. */
+    private static String carKey(Snapshot s) {
+        if (s == null || !s.inZone || carContext == null || !defaultCarBar()
+                || !ForsighSettings.flag(PREF_KEY, false)) return "";
+        return s.avgKmh + "|" + s.limitKmh + "|" + s.band + "|" + (s.leftM < 0 ? "" : RadarApi.distance(s.leftM))
+                + "|" + Math.round(s.progress * 50) + "|" + carNight + "|" + T.lang() + RadarApi.speedUnit();
+    }
+
+    /** Has the car draw its widgets again when our bar appears, changes or ends. Main thread. */
+    private static void refreshCar() {
+        Object renderer = carRenderer.get(), widgets = carWidgets;
+        if (renderer == null || widgets == null || carKey(snapshot).equals(carDrawn)) return;
+        redrawing = true;
+        try {
+            for (Method m : renderer.getClass().getMethods()) {
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length == 1 && p[0] == widgets.getClass() && m.getReturnType() == void.class) {
+                    m.invoke(renderer, widgets);
+                    return;
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "car redraw: " + t);
+        } finally {
+            redrawing = false;
+        }
+    }
+
+    /** A copy of Waze's widgets with [bar] as the bottom pill; the same object for a null [bar]. */
+    private static Object withPill(Object widgets, Bitmap bar) throws ReflectiveOperationException {
+        Class<?> c = widgets.getClass();
+        Object pill = c.getMethod("c").invoke(widgets);
+        if (pill != null) pillClass = pill.getClass();
+        if (bar == null || pillClass == null) return widgets;
+        Object ours = pillClass.getConstructor(Bitmap.class).newInstance(bar);
+        int n = ++carPillWraps;
+        long now = SystemClock.elapsedRealtime();
+        if (n == 1 || now - lastWrapLogAt > 15_000L) {
+            lastWrapLogAt = now;
+            Log.i(TAG, "car bar #" + n + " " + bar.getWidth() + "x" + bar.getHeight() + " " + carDrawn);
+        }
+        for (java.lang.reflect.Constructor<?> k : c.getConstructors()) {
+            if (k.getParameterTypes().length == 3) {
+                return k.newInstance(c.getMethod("a").invoke(widgets), c.getMethod("b").invoke(widgets), ours);
+            }
+        }
+        return widgets;
     }
 
     // ------------------------------------------------------------------ state + phone HUD
@@ -338,6 +421,7 @@ public final class ZoneBarLive {
             try {
                 recompute();
                 renderPhone();
+                refreshCar();
             } catch (Throwable t) {
                 Log.w(TAG, "tick: " + t);
             }
@@ -380,27 +464,24 @@ public final class ZoneBarLive {
             if (spFresh && speedoHasAvg && speedoAvgParam >= 0) {
                 avgKmh = ZoneBarLogic.avgParamToKmh(speedoAvgParam, metric);
             }
-            int limitKmh = -1;
-            if (spFresh && speedoLimitShown > 0) {
-                limitKmh = ZoneBarLogic.shownLimitToKmh(speedoLimitShown, metric);
-            } else if (legFresh && legacyRecSpeed > 0) {
-                // Recommended speed in the native zone proto is km/h.
-                limitKmh = legacyRecSpeed;
-            }
+            // Waze repeats the speedometer only when it changes: its last limit stays right on a stopped car.
+            int limitKmh = ZoneBarLogic.shownLimitToKmh(speedoLimitShown, metric);
 
             int leftM = -1;
-            float progress = -1f;
             String source;
             if (legFresh) {
                 leftM = legacyLeftM;
-                progress = ZoneBarLogic.fromPercent(legacyPct);
                 source = "legacy";
             } else if (insFresh) {
                 leftM = insightLeftM;
-                progress = ZoneBarLogic.fromRemaining(insightEntryLeftM, insightLeftM);
                 source = "insights";
             } else {
                 source = "speedometer";
+            }
+            float progress = ZoneBarLogic.fromRemaining(entryLeftM, leftM);
+            if (avgKmh < 0 && leftM >= 0) {
+                long until = ZoneBarLogic.averageUntil(legFresh ? leftAt : insightAt, now);
+                avgKmh = ZoneBarLogic.averageKmh(entryLeftM - leftM, until - entryAt);
             }
             int band = ZoneBarLogic.band(avgKmh, limitKmh, tolPct, tolMin);
             snapshot = new Snapshot(inZone, avgKmh, limitKmh, leftM, progress, band, source);
@@ -412,24 +493,17 @@ public final class ZoneBarLive {
         Snapshot s = snapshot;
         if (c == null || s == null) return;
         boolean on = ForsighSettings.isEnabled(c, PREF_KEY, false);
-        if (!on || !s.inZone) {
+        // The driving assistant's section card says more (the speed to keep): never both.
+        if (!on || !s.inZone || Sections.active()) {
             if (hudShowing) {
                 Hud.clear(HUD_ID);
                 hudShowing = false;
+                lastLoggedInZone = false;
             }
             return;
         }
-        String unit = RadarApi.speedUnit();
-        String header = s.avgKmh >= 0
-                ? T.f("Avg %1$d %2$s", RadarApi.speed(s.avgKmh), unit)
-                : T.t("Average-speed zone");
-        String limitPart = s.limitKmh > 0
-                ? T.f("limit %1$d", RadarApi.speed(s.limitKmh)) : T.t("zone");
-        String leftPart = s.leftM >= 0
-                ? T.f("%1$s left", RadarApi.distance(s.leftM)) : T.t("in progress");
-        String body = limitPart + " · " + leftPart;
         int color = s.band == ZoneBarLogic.RED_BAND ? Hud.RED : (s.band == ZoneBarLogic.AMBER_BAND ? Hud.AMBER : Hud.GREEN);
-        Hud.setProgress(HUD_ID, header + "\n" + body, color, 85, 5000L, s.progress);
+        Hud.setProgress(HUD_ID, phoneText(s), color, 85, 5000L, s.progress);
         hudShowing = true;
 
         long now = SystemClock.elapsedRealtime();
@@ -440,6 +514,22 @@ public final class ZoneBarLive {
                     "phone bar showing source=%s avgKmh=%d limitKmh=%d leftM=%d progress=%.2f band=%d",
                     s.source, s.avgKmh, s.limitKmh, s.leftM, s.progress, s.band));
         }
+    }
+
+    /** The phone card's lines, in the words of the driving assistant's section card (34 languages). */
+    private static String phoneText(Snapshot s) {
+        String unit = RadarApi.speedUnit();
+        String left = s.leftM >= 0 ? RadarApi.distance(s.leftM) : "";
+        if (s.avgKmh >= 0 && s.limitKmh > 0) {
+            String text = T.f("Avg %1$d / %2$d %3$s · %4$s", RadarApi.speed(s.avgKmh), RadarApi.speed(s.limitKmh),
+                    unit, left);
+            if (left.isEmpty()) text = text.replace(" · ", "");
+            return s.band == ZoneBarLogic.GREEN_BAND ? text : text + "\n" + T.t("Average above the limit");
+        }
+        String text = s.avgKmh >= 0 ? T.f("Section: average %1$d %2$s", RadarApi.speed(s.avgKmh), unit)
+                : s.limitKmh > 0 ? T.f("Section control: limit %1$d %2$s", RadarApi.speed(s.limitKmh), unit)
+                : T.t("Section control");
+        return left.isEmpty() ? text : text + "\n" + left;
     }
 
     private static int safeTolPct() {
@@ -474,11 +564,15 @@ public final class ZoneBarLive {
             }
         } catch (Throwable ignored) {
         }
-        w = Math.max(Math.round(180 * dp), Math.min(Math.round(340 * dp), w));
+        w = Math.max(Math.round(180 * dp), Math.min(Math.round(340 * dp), w)) + 3 & ~3;
         int h = Math.round(56 * dp);
 
-        Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        // Waze's own pill has a 12 dp clear margin (its shadow) and is placed with it: without one, the bar
+        // goes past the bottom of the screen when the car map zoom is raised.
+        int margin = Math.round(12 * dp);
+        Bitmap bm = Bitmap.createBitmap(w + 2 * margin + 3 & ~3, h + 2 * margin + 3 & ~3, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bm);
+        canvas.translate(margin, margin);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         RectF box = new RectF(0, 0, w, h);
 
@@ -499,7 +593,7 @@ public final class ZoneBarLive {
         p.setColor(fg);
         p.setTypeface(Typeface.DEFAULT_BOLD);
         p.setTextSize(24 * fontScale);
-        String avgStr = s.avgKmh >= 0 ? String.valueOf(Math.round(toShown(s.avgKmh))) : "--";
+        String avgStr = s.avgKmh >= 0 ? String.valueOf(RadarApi.speed(s.avgKmh)) : "--";
         float avgX = 14 * dp;
         canvas.drawText(avgStr, avgX, 31 * dp, p);
         float avgW = p.measureText(avgStr);
@@ -507,7 +601,7 @@ public final class ZoneBarLive {
         p.setTypeface(Typeface.DEFAULT);
         p.setColor(sub);
         p.setTextSize(10.5f * fontScale);
-        canvas.drawText("AVG", avgX + avgW + 5 * dp, 21 * dp, p);
+        canvas.drawText(T.t("AVG"), avgX + avgW + 5 * dp, 21 * dp, p);
         canvas.drawText(RadarApi.speedUnit(), avgX + avgW + 5 * dp, 34 * dp, p);
 
         // Limit + remaining on the right
@@ -516,8 +610,7 @@ public final class ZoneBarLive {
         p.setColor(fg);
         p.setTextSize(14 * fontScale);
         p.setTypeface(Typeface.DEFAULT_BOLD);
-        String topRight = s.limitKmh > 0
-                ? T.f("max %1$d", RadarApi.speed(s.limitKmh)) : T.t("Zone");
+        String topRight = s.limitKmh > 0 ? "/ " + RadarApi.speed(s.limitKmh) : "";
         canvas.drawText(topRight, rightX, 22 * dp, p);
         p.setTypeface(Typeface.DEFAULT);
         p.setColor(sub);
@@ -541,10 +634,6 @@ public final class ZoneBarLive {
             }
         }
         return bm;
-    }
-
-    private static int toShown(int kmh) {
-        return metric ? kmh : Math.round(kmh / 1.609344f);
     }
 
     private static Method method(Class<?> cls, String name, Method cached) {

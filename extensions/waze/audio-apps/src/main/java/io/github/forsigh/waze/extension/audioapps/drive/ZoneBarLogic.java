@@ -19,17 +19,40 @@ public final class ZoneBarLogic {
         return Math.min(1f, v);
     }
 
-    /** Progress from a native percent (0..100), or -1 when percent is not usable. */
-    public static float fromPercent(int percent) {
-        if (percent < 0 || percent > 100) return -1f;
-        return clamp01(percent / 100f);
-    }
-
     /** Progress from remaining metres against the remaining distance seen on zone entry. */
     public static float fromRemaining(int entryLeftM, int leftM) {
         if (entryLeftM <= 50 || leftM < 0) return -1f;
         float p = (entryLeftM - (float) leftM) / entryLeftM;
         return clamp01(p);
+    }
+
+    /** Average km/h over [doneM] metres in [ms], or -1 while too short to mean anything. */
+    public static int averageKmh(int doneM, long ms) {
+        if (doneM < 100 || ms < 5_000L) return -1;
+        int kmh = Math.round(doneM * 3600f / ms);
+        return kmh > 300 ? -1 : kmh;
+    }
+
+    /**
+     * When the average counts to: the last distance received, as Waze sends one every few seconds and a
+     * clock running between two of them would make the average drop and jump back. Without news for
+     * 10 s the car stands still, and the time counts again.
+     */
+    public static long averageUntil(long lastUpdate, long now) {
+        return now - lastUpdate < 10_000L ? lastUpdate : now;
+    }
+
+    /**
+     * False when the distance left did not just go down with the drive in [ms]: a route started, stopped or
+     * recalculated inside the zone has Waze measure it to another end.
+     */
+    public static boolean continuous(int lastLeftM, int leftM, long ms) {
+        return leftM <= lastLeftM + 150 && lastLeftM - leftM <= 100 + ms / 10;
+    }
+
+    /** True when a zone Waze reports as new is the one it dropped [ms] ago, well before its end. */
+    public static boolean sameZone(int lastLeftM, long ms) {
+        return lastLeftM > 300 && ms < 10_000L;
     }
 
     /** Extra km/h a driver is allowed above the limit before red (max of percent and floor). */
