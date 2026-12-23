@@ -1325,19 +1325,16 @@ public final class MapIcons {
                 kCb = cCb.getConstructor(cAs, cAc);
             }
             kBe = cBe.getConstructor(List.class, List.class, List.class, List.class, List.class, cBv, cDi, cBd);
-            Class<?> screenCb = null;
-            try {
-                screenCb = Class.forName("com.waze.main_screen.l.b.b");
-            } catch (Throwable ignored) {
-            }
-            if (screenCb == null) screenCb = Class.forName("com.waze.main_screen.r.a.b");
-            kAs = cAs.getConstructor(cHb, screenCb, cAf, cAk, cEn, float.class,
+            // A marker takes any image, the parent of the custom bitmap. That class is main_screen.r.a.b on 5.29 and
+            // main_screen.l.b.b on 5.30, and each name exists on the other version as an unrelated class.
+            Class<?> cAm = Class.forName("com.waze.map.am");
+            kAs = cAs.getConstructor(cHb, cAm.getSuperclass(), cAf, cAk, cEn, float.class,
                     android.graphics.Point.class, Class.forName("com.waze.map.aq"), Class.forName("com.waze.map.ai"), cAj);
             kHb = cHb.getConstructor(int.class, int.class);
             kAj = cAj.getConstructor(cAp, float.class);
             kEn = cEn.getConstructor(float.class, float.class);
             if (!modernMarker) kAc = cAc.getConstructor(String.class, cGl);
-            kAm = Class.forName("com.waze.map.am").getConstructor(cGl);
+            kAm = cAm.getConstructor(cGl);
             Class<?> markerOptions = null;
             try {
                 markerOptions = Class.forName("com.waze.map.main.cc");
