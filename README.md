@@ -1,6 +1,6 @@
 # 🧩 Forsigh Waze Patches
 
-Patches for Waze (`com.waze`), built for Morphe Manager. You get a settings panel inside Waze, map themes, speed cameras, the Driving assistant, Android Auto changes and a bunch of smaller fixes.
+Patches for Waze 5.30.0.0 (`com.waze`), built for Morphe Manager. You get a settings panel inside Waze, map themes, speed cameras, the Driving assistant, Android Auto changes and a bunch of smaller fixes.
 
 ## ➕ Add to Morphe
 
@@ -11,18 +11,6 @@ Or add it by hand: open Morphe Manager, go to patch sources, tap **+**, pick **R
 `https://github.com/Forsigh/waze-patches`
 
 You need Morphe Manager 2.11.0 or newer. The bundle is built with Morphe patcher 2.9.0.
-
-Uninstall the Play Store copy of Waze first. The patched build is signed with a different key. On Android Auto, Waze sometimes refuses to show up; installing with Morphe Manager's **Install as Play Store** option handles that, and KingInstaller works too.
-
-`0.30.80` is the current stable build. It supports Waze 5.30.0.0 only, with no toggles needed in Morphe Manager. Waze 5.29.5.0 is no longer supported.
-
-0.30.80 promotes the dev series to stable with 48 patches: the new Average speed zone bar, No Google Assistant, No AI reporting and Speed cameras everywhere rows, PR #67's fixes to zone bar, switches, stop signs and translations from Raitofod's testing on Waze 5.30, PR #65's fuel planner with E85, background camera alerts and convoy changes (convoy codes changed, so everyone in a convoy needs 0.30.80 together), Google Maps traffic on Waze 5.30, and Hide car info button. The patch list below is the stable 0.30.80 table.
-
-This is GPLv3 and not affiliated with Waze. 25 of the 48 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
-
-## 🎯 Which Waze build
-
-Waze 5.30.0.0 is the only supported Waze build. Waze 5.29.5.0 and older 5.29 builds are not supported by 0.30.80; stay on 0.30.79 if you run 5.29.5.0.
 
 ## 🩹 Patches
 
