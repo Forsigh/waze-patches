@@ -289,7 +289,9 @@ public final class MapIcons {
             return a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
         }
         return a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3]
-                && diag > b[4] / ZOOM_STEP && diag < b[4] * ZOOM_STEP;
+                && diag > b[4] / ZOOM_STEP && diag < b[4] * ZOOM_STEP
+                // stop signs come and go at their own zoom, so crossing it always refreshes
+                && (diag > MAX_STOP_DIAG_M) == (b[4] > MAX_STOP_DIAG_M);
     }
 
     private static double diagM(double[] a) {
@@ -673,7 +675,8 @@ public final class MapIcons {
     private static List<Object> markers(double[] box, double[] area) throws Exception {
         List<Object> out = new ArrayList<>();
         addExtras(out, box);
-        int camCap = signsShown ? Math.max(0, CAP - STOP_CAP) : CAP;
+        boolean signsHere = signsShown && box[4] <= MAX_STOP_DIAG_M;
+        int camCap = signsHere ? Math.max(0, CAP - STOP_CAP) : CAP;
         if (camsShown && box[4] <= MAX_DIAG_M) {
             java.util.HashSet<Long> taken = new java.util.HashSet<>();
             double cell = box[4] / SPACING_DIV;
@@ -685,7 +688,7 @@ public final class MapIcons {
                 out.add(marker(cam, PREFIX + cam[0] + "," + cam[1]));
             }
         }
-        if (signsShown && box[4] <= MAX_STOP_DIAG_M) {
+        if (signsHere) {
             for (int[] sign : StopSigns.inBox(box[0], box[1], box[2], box[3], STOP_CAP)) {
                 if (out.size() >= CAP) break;
                 out.add(stopMarker(sign, STOP_PREFIX + sign[0] + "," + sign[1]));
