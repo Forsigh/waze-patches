@@ -209,12 +209,14 @@ public final class StopSigns {
 
     private static final int MAX_CSV_BYTES = 64 * 1024 * 1024;
     private static final int BATCH_SIZE = 25_000;
+    // The main service, one of its two machines (it still answers when the shared address gives HTTP 502),
+    // then the other worldwide server without a key.
     private static final String[] OVERPASS_ENDPOINTS = {
-            "https://overpass.openstreetmap.fr/api/interpreter",
             "https://overpass-api.de/api/interpreter",
-            "https://overpass.private.coffee/api/interpreter",
-            "https://overpass.kumi.systems/api/interpreter"
+            "https://z.overpass-api.de/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter"
     };
+    private static final int AREA_QUERIES = 3;
 
     /**
      * Fetches OpenStreetMap {highway=stop} nodes for a named city or country from Overpass as
@@ -243,19 +245,15 @@ public final class StopSigns {
                     db.execSQL("CREATE TABLE stop_signs (id INTEGER PRIMARY KEY, lat_e6 INTEGER NOT NULL, lon_e6 INTEGER NOT NULL)");
                     db.execSQL("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)");
                     insert = db.compileStatement("INSERT OR IGNORE INTO stop_signs (id, lat_e6, lon_e6) VALUES (?,?,?)");
-                    IOException lastIo = null;
-                    boolean anyCleanReply = false;
-                    for (int attempt = 0; attempt < 4 && count <= 0; attempt++) {
-                        String query = areaQuery(region, attempt);
-                        for (int e = 0; e < OVERPASS_ENDPOINTS.length; e++) {
+                    int server = 0; // a server that failed is not asked again: each one can take 100 s to fail
+                    for (int attempt = 0; attempt < AREA_QUERIES && count <= 0; attempt++) {
+                        String query = areaQuery(region, Texts.lang(), attempt);
+                        while (true) {
                             try {
-                                int loaded = streamCsvIntoDb(OVERPASS_ENDPOINTS[e], query, db, insert);
-                                anyCleanReply = true;
-                                count = loaded;
+                                count = streamCsvIntoDb(OVERPASS_ENDPOINTS[server], query, db, insert);
                                 break; // HTTP 200 valid CSV: if 0, move to next area query filter
                             } catch (IOException io) {
-                                lastIo = io;
-                                Log.w(TAG, "stop signs: attempt " + attempt + " " + OVERPASS_ENDPOINTS[e] + " -> " + io);
+                                Log.w(TAG, "stop signs: attempt " + attempt + " " + OVERPASS_ENDPOINTS[server] + " -> " + io);
                                 if (db.inTransaction()) {
                                     try {
                                         db.endTransaction();
@@ -263,12 +261,11 @@ public final class StopSigns {
                                     }
                                 }
                                 db.execSQL("DELETE FROM stop_signs");
-                                count = 0;
+                                if (++server == OVERPASS_ENDPOINTS.length) throw io;
                             }
                         }
                     }
                     if (count <= 0) {
-                        if (!anyCleanReply && lastIo != null) throw lastIo;
                         throw new UserError(Tr.f("No stop signs found for %1$s", region));
                     }
                     insert.close();
@@ -329,26 +326,20 @@ public final class StopSigns {
         return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
-    /** Builds the Overpass streaming CSV query for {@code region} across 4 fallback strategies. Pure. */
-    static String areaQuery(String region, int attempt) {
-        String escaped = escapeQuery(region == null ? "" : region.trim());
-        String filter;
-        switch (attempt) {
-            case 0:
-                filter = "\"name\"=\"" + escaped + "\"][\"admin_level\"=\"2\"";
-                break;
-            case 1:
-                filter = "\"name:en\"=\"" + escaped + "\"][\"admin_level\"=\"2\"";
-                break;
-            case 2:
-                filter = "\"name\"=\"" + escaped + "\"][\"boundary\"=\"administrative\"";
-                break;
-            default:
-                filter = "\"name\"=\"" + escaped + "\"";
-                break;
+    /**
+     * Builds the Overpass streaming CSV query for {@code region}, named in its own language, in English or
+     * in {@code lang}: a country (attempt 0), then any town or district, then anything of that name. Pure.
+     */
+    static String areaQuery(String region, String lang, int attempt) {
+        String name = escapeQuery(region == null ? "" : region.trim());
+        String filter = attempt == 0 ? "[\"admin_level\"=\"2\"]" : attempt == 1 ? "[\"boundary\"=\"administrative\"]" : "";
+        String local = "zh_TW".equals(lang) ? "zh-Hant" : "nb".equals(lang) ? "no" : lang.split("_")[0];
+        StringBuilder areas = new StringBuilder();
+        for (String key : new String[] {"name", "name:en", "name:" + local}) {
+            areas.append("area[\"").append(key).append("\"=\"").append(name).append("\"]").append(filter).append(';');
         }
-        return "[out:csv(::id,::lat,::lon;false)][timeout:90];area[" + filter
-                + "]->.a;node[\"highway\"=\"stop\"](area.a);out;";
+        return "[out:csv(::id,::lat,::lon;false)][timeout:90];(" + areas
+                + ")->.a;node[\"highway\"=\"stop\"](area.a);out;";
     }
 
     /**
