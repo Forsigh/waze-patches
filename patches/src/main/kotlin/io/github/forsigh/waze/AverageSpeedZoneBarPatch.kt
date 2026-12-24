@@ -152,7 +152,7 @@ val averageSpeedZoneBarPatch = bytecodePatch(
                 "check-cast p1, $widgetsType",
         )
 
-        println(
+        patchLog(
             "averageSpeedZoneBarPatch: native legacy + clear + insights + speedometer + car pill ($rendererType) hooked; " +
                 "tol=${pct}%/${minTol}km/h carBar=$car",
         )
