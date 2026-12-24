@@ -22,6 +22,6 @@ val stopSignsPatch = bytecodePatch(
 
     execute {
         markPresent("stop-signs")
-        println("stopSignsPatch: stop signs enabled in the panel")
+        patchLog("stopSignsPatch: stop signs enabled in the panel")
     }
 }

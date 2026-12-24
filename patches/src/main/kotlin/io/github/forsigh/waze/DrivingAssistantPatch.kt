@@ -61,7 +61,7 @@ private val drivingAssistantManifestPatch = resourcePatch(
                     setAttribute("android:scheme", "geo")
                 })
             })
-            println("drivingAssistantPatch: screens and maps queries declared")
+            patchLog("drivingAssistantPatch: screens and maps queries declared")
         }
     }
 }
@@ -112,7 +112,7 @@ val drivingAssistantPatch = bytecodePatch(
         hookRouting()
         hookNativeUi()
         hookCarLists()
-        println("drivingAssistantPatch: hooks in place")
+        patchLog("drivingAssistantPatch: hooks in place")
     }
 }
 
@@ -450,9 +450,9 @@ private fun BytecodePatchContext.hookNativeUi() {
     if (categoryQuery != null) {
         categoryQuery.addInstructions(0, "invoke-static {p1}, $FUEL_SEARCH->onCategory(Ljava/lang/String;)V")
     } else {
-        println("drivingAssistantPatch: category search class moved on this build; fuel search hook skipped")
+        patchLog("drivingAssistantPatch: category search class moved on this build; fuel search hook skipped")
     }
-    println("drivingAssistantPatch: native UI hooks in place (DriveNav, RouteCard, MultiStop, AddAStopWidget, FuelSearch)")
+    patchLog("drivingAssistantPatch: native UI hooks in place (DriveNav, RouteCard, MultiStop, AddAStopWidget, FuelSearch)")
 }
 
 /** Android Auto list sizes: every value `ConstraintManager.getContentLimit` returns passes the assistant. */
@@ -477,5 +477,5 @@ private fun BytecodePatchContext.hookCarLists() {
             "invoke-static/range {v$register .. v$register}, $DRIVE_CONFIG->carListLimit(I)I",
         )
     }
-    println("drivingAssistantPatch: car list limit on ${returns.size} return(s)")
+    patchLog("drivingAssistantPatch: car list limit on ${returns.size} return(s)")
 }
