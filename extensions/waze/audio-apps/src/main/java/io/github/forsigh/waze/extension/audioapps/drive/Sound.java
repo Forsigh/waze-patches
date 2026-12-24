@@ -215,13 +215,58 @@ public final class Sound {
         }
     }
 
+    /** The camera volume choice ({@link DriveConfig#CAM_VOL}) in percent. Pure. */
+    static int camPercent(int choice) {
+        return 100 - 25 * Math.max(0, Math.min(3, choice));
+    }
+
+    /** One label per {@link DriveConfig#CAM_VOL} choice, in its order. */
+    public static String[] camVolumeLabels() {
+        String[] out = new String[4];
+        for (int i = 0; i < out.length; i++) out[i] = camPercent(i) + "%";
+        return out;
+    }
+
+    /** One camera beep at the chosen volume, for the settings screens. */
+    public static void previewCamera() {
+        tone(CAMERA, ToneGenerator.TONE_PROP_BEEP2, 320);
+    }
+
+    /**
+     * The samples at {@code percent} of the normal level. The gain follows percent^1.5, close to how
+     * loud it sounds: 50 % is about -9 dB, heard as half. Pure.
+     */
+    static short[] atVolume(short[] pcm, int percent) {
+        if (percent >= 100) return pcm;
+        double gain = Math.pow(Math.max(0, percent) / 100.0, 1.5);
+        short[] out = new short[pcm.length];
+        for (int i = 0; i < pcm.length; i++) out[i] = (short) Math.round(pcm[i] * gain);
+        return out;
+    }
+
+    /** {@code pcm} played {@code times} times, {@code gapSamples} of silence in between. Pure. */
+    static short[] repeat(short[] pcm, int times, int gapSamples) {
+        short[] out = new short[pcm.length * times + gapSamples * (times - 1)];
+        for (int n = 0; n < times; n++) {
+            System.arraycopy(pcm, 0, out, n * (pcm.length + gapSamples), pcm.length);
+        }
+        return out;
+    }
+
     /** Plays a guidance-routed PCM tone asynchronously (safe over Bluetooth A2DP & Android Auto). */
     public static void tone(final String category, final int toneType, final int ms) {
+        tone(category, toneType, ms, 1);
+    }
+
+    /** Same, {@code times} in a row on one track, 200 ms apart. */
+    public static void tone(final String category, final int toneType, final int ms, final int times) {
         final Context context = Drive.app();
         if (context == null) return;
         final boolean duck = toneDucks(category);
         final boolean car = io.github.forsigh.waze.extension.audioapps.radars.RadarApi.carActive();
-        final short[] pcm = synthesizeTone(toneType, ms, SAMPLE_RATE);
+        short[] samples = repeat(synthesizeTone(toneType, ms, SAMPLE_RATE), times, SAMPLE_RATE / 5);
+        if (CAMERA.equals(category)) samples = atVolume(samples, camPercent(DriveConfig.num(DriveConfig.CAM_VOL)));
+        final short[] pcm = samples;
         try {
             SOUND_EXEC.execute(new Runnable() {
                 @Override
