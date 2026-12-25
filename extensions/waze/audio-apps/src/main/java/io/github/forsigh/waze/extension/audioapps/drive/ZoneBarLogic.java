@@ -34,15 +34,6 @@ public final class ZoneBarLogic {
     }
 
     /**
-     * When the average counts to: the last distance received, as Waze sends one every few seconds and a
-     * clock running between two of them would make the average drop and jump back. Without news for
-     * 10 s the car stands still, and the time counts again.
-     */
-    public static long averageUntil(long lastUpdate, long now) {
-        return now - lastUpdate < 10_000L ? lastUpdate : now;
-    }
-
-    /**
      * False when the distance left did not just go down with the drive in [ms]: a route started, stopped or
      * recalculated inside the zone has Waze measure it to another end.
      */
@@ -53,6 +44,70 @@ public final class ZoneBarLogic {
     /** True when a zone Waze reports as new is the one it dropped [ms] ago, well before its end. */
     public static boolean sameZone(int lastLeftM, long ms) {
         return lastLeftM > 300 && ms < 10_000L;
+    }
+
+    /**
+     * Our own average: the distance done in the zone over the time since it was entered. Waze's updates may
+     * stop for a while (another app in front, no GPS), and it often repeats the last distance just before
+     * the new one: a step is judged by the time since the car last moved on, not since the last update.
+     */
+    public static final class Average {
+        private static final long SILENCE_MS = 3_000L; // Waze sends an update about every second
+        private static final long LOST_MS = 90_000L; // silent for that long, the zone may be another one
+
+        private int entryLeftM = -1; // distance left when the zone was entered
+        private long entryAt;
+        private int leftM = -1;
+        private long updatedAt; // last update
+        private long countedAt; // when [leftM] was reached: the time the average counts to
+        private int movedLeftM; // the car last moved on for real here: a few metres may be only noise
+        private long movedAt;
+        private boolean standing;
+
+        /** Waze's speedometer: 0 on a stopped car, negative without GPS. */
+        public void speed(int speed, long now) {
+            if (standing && speed != 0) countedAt = Math.max(countedAt, now); // the stop counts to its end
+            standing = speed == 0;
+        }
+
+        /** Takes a distance left. True when the average did not just go on: a new zone, or another end. */
+        public boolean update(int left, boolean entered, long now) {
+            if (left < 0) return false;
+            long silence = now - updatedAt;
+            if (silence >= SILENCE_MS) movedLeftM = leftM;
+            else if (standing) movedAt = now;
+            boolean lost = silence >= LOST_MS && Math.abs(leftM - left) > 100; // else it was a long stop
+            boolean fresh = leftM < 0 || lost || entered && !sameZone(leftM, silence);
+            boolean other = !fresh && !continuous(leftM, left, now - movedAt);
+            if (fresh) {
+                entryLeftM = left;
+                entryAt = now;
+            } else if (other) {
+                // Waze measures to another end. How far the car went since is unknown: that time is left out too.
+                entryLeftM += left - leftM;
+                if (!standing) entryAt += now - countedAt;
+            }
+            if (fresh || other || movedLeftM - left >= 20) {
+                movedLeftM = left;
+                movedAt = now;
+            }
+            if (fresh || standing || left != leftM) countedAt = now;
+            if (left != leftM || silence < LOST_MS) updatedAt = now; // the old distance again ends no long silence
+            leftM = left;
+            return fresh || other;
+        }
+
+        /**
+         * The average, -1 while unknown. Without a new distance the time only runs on a stopped car: on a
+         * moving one the distance is late, and the average would drop and jump back.
+         */
+        public int kmh(long now) {
+            return averageKmh(entryLeftM - leftM, (standing ? now : countedAt) - entryAt);
+        }
+
+        public int entryLeftM() {
+            return entryLeftM;
+        }
     }
 
     /** Extra km/h a driver is allowed above the limit before red (max of percent and floor). */

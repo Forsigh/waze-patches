@@ -85,18 +85,13 @@ public final class ZoneBarLive {
     private static boolean legacyActive;
     private static long legacyAt;
     private static int legacyLeftM = -1;
-    private static long leftAt; // when that distance last changed
 
     // Insights zone inputs
     private static long insightAt;
     private static int insightLeftM = -1;
     private static long insightSegKey = Long.MIN_VALUE;
 
-    // Our own average: distance left and time when the zone was entered, then at the last update
-    private static int entryLeftM = -1;
-    private static long entryAt;
-    private static int lastLeftM = -1;
-    private static long lastLeftAt;
+    private static final ZoneBarLogic.Average average = new ZoneBarLogic.Average();
 
     // Speedometer inputs
     private static long speedoAt;
@@ -190,10 +185,7 @@ public final class ZoneBarLive {
                 first = !legacyActive;
                 legacyActive = true;
                 legacyAt = SystemClock.elapsedRealtime();
-                if (left >= 0 && left != legacyLeftM) {
-                    legacyLeftM = left;
-                    leftAt = legacyAt;
-                }
+                if (left >= 0) legacyLeftM = left;
                 track(left, first);
             }
             recompute();
@@ -290,22 +282,12 @@ public final class ZoneBarLive {
         insightAt = 0L;
     }
 
-    /**
-     * Follows the distance left for our own average, started at a zone's entry. Inside a zone the distance
-     * done is kept when Waze starts measuring to another end. Call with {@link #LOCK} held.
-     */
+    /** Follows the distance left for our own average. Call with {@link #LOCK} held. */
     private static void track(int leftM, boolean entered) {
-        if (leftM < 0) return;
-        long now = SystemClock.elapsedRealtime();
-        long since = now - lastLeftAt;
-        if (lastLeftM < 0 || entered && !ZoneBarLogic.sameZone(lastLeftM, since)) {
-            entryLeftM = leftM;
-            entryAt = now;
-        } else if (entered || !ZoneBarLogic.continuous(lastLeftM, leftM, since)) {
-            entryLeftM += leftM - lastLeftM;
+        int entry = average.entryLeftM();
+        if (average.update(leftM, entered, SystemClock.elapsedRealtime())) {
+            Log.i(TAG, "average: measured from " + average.entryLeftM() + " m left, was " + entry + " (now " + leftM + ")");
         }
-        lastLeftM = leftM;
-        lastLeftAt = now;
     }
 
     /** LocationSensorNativeManagerBase.updateSpeedometerJNI(ILjava/lang/String;ZIDZIZ)V at index 0. */
@@ -320,6 +302,7 @@ public final class ZoneBarLive {
                 speedoHasAvg = hasAvgZone;
                 speedoAvgParam = avgZone;
                 speedoAt = SystemClock.elapsedRealtime();
+                average.speed(speed, speedoAt);
             }
             recompute();
             if (edge && (hasAvgZone || snapshot == null || !snapshot.inZone)) {
@@ -497,11 +480,8 @@ public final class ZoneBarLive {
             } else {
                 source = "speedometer";
             }
-            float progress = ZoneBarLogic.fromRemaining(entryLeftM, leftM);
-            if (avgKmh < 0 && leftM >= 0) {
-                long until = ZoneBarLogic.averageUntil(legFresh ? leftAt : insightAt, now);
-                avgKmh = ZoneBarLogic.averageKmh(entryLeftM - leftM, until - entryAt);
-            }
+            float progress = ZoneBarLogic.fromRemaining(average.entryLeftM(), leftM);
+            if (avgKmh < 0 && leftM >= 0) avgKmh = average.kmh(now);
             int band = ZoneBarLogic.band(avgKmh, limitKmh, tolPct, tolMin);
             snapshot = new Snapshot(inZone, avgKmh, limitKmh, leftM, progress, band, source);
         }
