@@ -186,7 +186,7 @@ public final class ZoneBarLive {
                 legacyActive = true;
                 legacyAt = SystemClock.elapsedRealtime();
                 if (left >= 0) legacyLeftM = left;
-                track(left, first);
+                track(left, first, false);
             }
             recompute();
             if (first) {
@@ -250,8 +250,9 @@ public final class ZoneBarLive {
                 if (remain < 0) continue;
                 long segKey = idObj.toString().hashCode();
                 synchronized (LOCK) {
-                    boolean entered = segKey != insightSegKey || remain > insightLeftM + 150;
-                    if (!legacyActive) track(remain, entered);
+                    boolean sameId = segKey == insightSegKey;
+                    boolean entered = !sameId || remain > insightLeftM + 150;
+                    if (!legacyActive) track(remain, entered, sameId);
                     if (entered) {
                         insightSegKey = segKey;
                         Log.i(TAG, "insights entered average-speed segment, remainingM=" + remain);
@@ -283,9 +284,9 @@ public final class ZoneBarLive {
     }
 
     /** Follows the distance left for our own average. Call with {@link #LOCK} held. */
-    private static void track(int leftM, boolean entered) {
+    private static void track(int leftM, boolean entered, boolean sameId) {
         int entry = average.entryLeftM();
-        if (average.update(leftM, entered, SystemClock.elapsedRealtime())) {
+        if (average.update(leftM, entered, sameId, SystemClock.elapsedRealtime())) {
             Log.i(TAG, "average: measured from " + average.entryLeftM() + " m left, was " + entry + " (now " + leftM + ")");
         }
     }
@@ -302,7 +303,7 @@ public final class ZoneBarLive {
                 speedoHasAvg = hasAvgZone;
                 speedoAvgParam = avgZone;
                 speedoAt = SystemClock.elapsedRealtime();
-                average.speed(speed, speedoAt);
+                average.speed(kph, speedoAt);
             }
             recompute();
             if (edge && (hasAvgZone || snapshot == null || !snapshot.inZone)) {
