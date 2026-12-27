@@ -16,7 +16,7 @@ Uninstall the Play Store copy of Waze first. The patched build is signed with a 
 
 `0.30.79` is the current stable build. `0.30.80-dev.6` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager. Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental: turn on *Experimental app versions* for the source to see it.
 
-This is GPLv3 and not affiliated with Waze. 25 of the 48 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
+This is GPLv3 and not affiliated with Waze. 26 of the 49 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
 
 ## 🎯 Which Waze build
 
@@ -25,9 +25,9 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.80-dev.6](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.6)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;48 patches total
+> **[v0.30.80-dev.6](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.6)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;49 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;48 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;49 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -40,6 +40,7 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 | **Accept AARE as car host** | Allows non-Google car hosts like AARE to show Waze's car screen. |  |
 | **Alert distances** | Choose how early alerts sound. Also has a speed-bump switch. | • Alert distance level<br>• Speed bump (ramp) warnings<br>• Police<br>• Hazards<br>• Crashes<br>• Traffic jams<br>• Speed cams - streets<br>• Speed cams - highways<br>• Speed cams - freeways<br>• Blocked lanes<br>• Gap between alerts<br>• Speed cameras - all types<br>• Enforcement zones |
 | **Allow high refresh rate** | Runs above 60 Hz, up to your screen's limit. | • Target refresh rate (Hz) |
+| **🧪 Android Auto limit sign size** | Makes the speed-limit sign bigger on the Android Auto speedometer without changing the phone cluster. | • AA limit sign size |
 | **Any audio app as a Waze audio partner** | Add almost any music app to Waze's audio player from inside Waze. |  |
 | **Auto zoom** | Keeps your auto-zoom choice from being reset. | • Auto-zoom mode |
 | **Average speed zone bar** | Shows live average speed, limit and a progress bar inside average-speed zones, on the phone map and in Android Auto's bottom pill. Switch in Forsigh Patches -> Driving (starts off, live). | • Speed tolerance (%)<br>• Minimum tolerance (km/h)<br>• Android Auto bottom pill bar |
