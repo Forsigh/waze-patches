@@ -12,11 +12,19 @@ Or add it by hand: open Morphe Manager, go to patch sources, tap **+**, pick **R
 
 You need Morphe Manager 2.11.0 or newer. The bundle is built with Morphe patcher 2.9.0.
 
-Uninstall the Play Store copy of Waze first. The patched build is signed with a different key. On Android Auto, Waze sometimes refuses to show up; installing with Morphe Manager's **Install as Play Store** option handles that, and KingInstaller works too.
-
 `0.30.79` is the current stable build. `0.30.80-dev.6` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager. Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental: turn on *Experimental app versions* for the source to see it.
 
 This is GPLv3 and not affiliated with Waze. 26 of the 49 patches start switched off; that's deliberate. Turn on what you actually use. The list below shows what defaults to on.
+
+## 📲 Install the patched Waze
+
+Uninstall the Play Store copy of Waze first. The patched build uses a different signing key.
+
+| How you install | What to use | Root |
+| :--- | :--- | :---: |
+| From Morphe Manager | Choose **Install as Play Store** when Morphe asks how to install. | No |
+| From the APK file | Use [KingInstaller](https://github.com/fcaronte/KingInstaller) and install it as Play Store. | No |
+| Rooted, Waze missing from Android Auto | Install our [AA Install Source Fix LSPosed/Vector module](https://github.com/Forsigh/AA-Install-Source-Fix-LSPosed-Vector-Module). It runs inside Android Auto and makes sideloaded car apps look like Play Store installs, so Android Auto lists them. | Yes |
 
 ## 🎯 Which Waze build
 
