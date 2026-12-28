@@ -10,8 +10,6 @@ Or add it by hand: open Morphe Manager, go to patch sources, tap **+**, pick **R
 
 `https://github.com/Forsigh/waze-patches`
 
-You need Morphe Manager 2.11.0 or newer. The bundle is built with Morphe patcher 2.9.0.
-
 ## 📲 Install the patched Waze
 
 | How you install | What to use | Root |
