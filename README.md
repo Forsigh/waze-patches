@@ -18,8 +18,6 @@ This is GPLv3 and not affiliated with Waze. 26 of the 49 patches start switched 
 
 ## 📲 Install the patched Waze
 
-Uninstall the Play Store copy of Waze first. The patched build uses a different signing key.
-
 | How you install | What to use | Root |
 | :--- | :--- | :---: |
 | From Morphe Manager | Choose **Install as Play Store** when Morphe asks how to install. | No |
