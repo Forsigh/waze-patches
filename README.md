@@ -14,8 +14,6 @@ You need Morphe Manager 2.11.0 or newer. The bundle is built with Morphe patcher
 
 ## 📲 Install the patched Waze
 
-Uninstall the Play Store copy of Waze first. The patched build uses a different signing key.
-
 | How you install | What to use | Root |
 | :--- | :--- | :---: |
 | From Morphe Manager | Choose **Install as Play Store** when Morphe asks how to install. | No |
