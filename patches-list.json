@@ -1646,6 +1646,40 @@
       ]
     },
     {
+      "name": "Repeat overspeed alert",
+      "description": "Beeps again when you slow under the alert threshold and go back over it on the same speed limit.",
+      "default": false,
+      "category": "Driving & Voice",
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.waze",
+          "name": "Waze",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#33CCFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "5.29.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "5.30.0.0",
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Resume drive prompt",
       "description": "Adds a switch to hide Waze's offer to resume the last trip.",
       "default": true,

@@ -29,9 +29,9 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.80-dev.7](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.7)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;49 patches total
+> **[v0.30.80-dev.7](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.7)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;50 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;49 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;50 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -76,6 +76,7 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 | **Remove ads** | Removes ads. | • Block beacon popups |
 | **Remove telemetry** | Stops crash reports and analytics leaving the app. Traffic and alerts still work. |  |
 | **Rename app** | Changes the app's name in your launcher. The package stays com.waze. | • App name |
+| **Repeat overspeed alert** | Beeps again when you slow under the alert threshold and go back over it on the same speed limit. |  |
 | **Resume drive prompt** | Adds a switch to hide Waze's offer to resume the last trip. | • When Waze offers to resume the last trip |
 | **🧪 Show FPS counter** | Adds a switch to show the map's frame rate at the top of the screen. |  |
 | **Skip sign-in** | Starts as a guest, straight to the map. |  |
