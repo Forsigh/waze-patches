@@ -1,3 +1,8 @@
+## [0.30.80-dev.7](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.7) (2027-01-01)
+
+- **Waze: Android Auto limit sign size.** New `Android Auto limit sign size` row makes the speed-limit sign bigger on the Android Auto speedometer without changing the phone cluster (issue #74).
+- **Waze: Average speed zones and Reduced speed ahead alert distances.** `Alert distances` now has both options, so you can set how early Waze warns for an average speed zone and for a speed-limit drop (issue #81).
+
 ## [0.30.80-dev.6](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.6) (2026-12-22)
 
 - **Waze: one-tap fuel planner on the map and E85.** The fuel planner opens straight over the map with one range control, a "Refuel earlier if cheaper" switch and a landscape half-panel, and E85 joins the fuel types (PR #65 by Raitofod).
