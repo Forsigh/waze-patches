@@ -1,8 +1,8 @@
 {
-  "created_at": "2027-01-01T17:11:34",
-  "description": "Pre-release 0.30.83-dev.2: Full reporting menu keeps every reporting category on phone and Android Auto, with a switch and proficiency picker in Forsigh Patches.",
-  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.83-dev.2/patches-0.30.83-dev.2.mpp",
+  "created_at": "2027-01-01T17:47:38",
+  "description": "Pre-release 0.30.83-dev.3: last two rows wired into Forsigh Patches; Full reporting menu and repeat overspeed switch included.",
+  "download_url": "https://github.com/Forsigh/waze-patches/releases/download/v0.30.83-dev.3/patches-0.30.83-dev.3.mpp",
   "signature_download_url": "",
-  "version": "0.30.83-dev.2",
-  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.83-dev.2"
+  "version": "0.30.83-dev.3",
+  "page_url": "https://github.com/Forsigh/waze-patches/releases/tag/v0.30.83-dev.3"
 }

@@ -1,3 +1,7 @@
+## [0.30.83-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.83-dev.3) (2027-01-01)
+
+- **Forsigh Patches: last two rows wired.** `Repeat overspeed alert` now has a live switch in Driving, and `Android Auto limit sign size` is listed under Runtime patches as a build-time choice (no switch). Includes `0.30.83-dev.2` and the `Full reporting menu` row (#82).
+
 ## [0.30.83-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.83-dev.2) (2027-01-01)
 
 - **Waze: Full reporting menu.** New opt-in `Full reporting menu` row keeps every reporting category instead of Waze's simplified Traffic/Police/Hazard menu (issue #82). The gear chooses the reporting proficiency Waze reads: Unknown (0), Advanced (30) or Expert (40). It is wired into Forsigh Patches, where the switch and value picker override the patched choice; a change applies on the next Waze start.

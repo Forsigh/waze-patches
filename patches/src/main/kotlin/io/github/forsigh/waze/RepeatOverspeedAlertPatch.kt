@@ -54,7 +54,10 @@ val repeatOverspeedAlertPatch: Patch = bytecodePatch(
     compatibleWith(COMPATIBILITY_WAZE)
     category("Driving & Voice")
 
+    dependsOn(forsighSettingsPatch)
+
     execute {
+        markPresent("repeat-overspeed-alert")
         val flow = SpeedAlertFlowFingerprint.method
         val player = mutableClassDefBy(ALERT_PLAYER)
         if (player.methods.any { it.name == OBSERVE_HELPER }) {
@@ -76,6 +79,11 @@ val repeatOverspeedAlertPatch: Patch = bytecodePatch(
         observe.addInstructions(
             0,
             """
+            const-string v0, "repeat_overspeed_alert_on"
+            const/4 v1, 0x1
+            invoke-static {v0, v1}, Lio/github/forsigh/waze/extension/audioapps/settings/ForsighSettings;->flag(Ljava/lang/String;Z)Z
+            move-result v0
+            if-eqz v0, :over
             iget-boolean v0, p1, $DRIVE_STATE->i:Z
             if-nez v0, :over
             iget-object v0, p0, $ALERT_PLAYER->h:$ALERT_STATE

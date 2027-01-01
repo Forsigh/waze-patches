@@ -10,7 +10,7 @@ Or add it by hand: open Morphe Manager, go to patch sources, tap **+**, pick **R
 
 `https://github.com/Forsigh/waze-patches`
 
-`0.30.82` is the current stable build. `0.30.83-dev.2` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager.
+`0.30.82` is the current stable build. `0.30.83-dev.3` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager.
 
 ## 📲 Install the patched Waze
 
@@ -23,7 +23,7 @@ Or add it by hand: open Morphe Manager, go to patch sources, tap **+**, pick **R
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.83-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.83-dev.2)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;51 patches total
+> **[v0.30.83-dev.3](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.83-dev.3)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;51 patches total
 <details open>
 <summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;51 patches</summary>
 <br>

@@ -71,6 +71,9 @@ public final class ForsighSettings {
     /** {@code hide_recents}: true keeps past destinations out of the recent lists. */
     public static final String KEY_HIDE_RECENTS = "hide_recents";
 
+    /** {@code repeat_overspeed_alert_on}: true lets the repeat-overspeed hook re-arm the beep. */
+    public static final String KEY_REPEAT_OVERSPEED = "repeat_overspeed_alert_on";
+
     /**
      * Google Maps traffic overlay. The key is the config override's own switch, so turning it off
      * also lets Waze's stock traffic layer back in; the overlay listens to this same preference.

@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.30.83-dev.2",
+  "version": "0.30.83-dev.3",
   "patches": [
     {
       "name": "Accept AARE as car host",
@@ -1463,7 +1463,9 @@
       "description": "Beeps again when you slow under the alert threshold and go back over it on the same speed limit.",
       "default": false,
       "category": "Driving & Voice",
-      "dependencies": [],
+      "dependencies": [
+        "BytecodePatch"
+      ],
       "compatiblePackages": [
         {
           "packageName": "com.waze",

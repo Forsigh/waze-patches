@@ -246,6 +246,11 @@ public final class ForsighSettingsActivity extends Activity {
                     Tr.t("Live average speed, limit and progress inside average-speed zones, phone and Android Auto."),
                     "avg_zone_bar_on", false, false));
         }
+        if (presentIds().contains("repeat-overspeed-alert")) {
+            addRow("driving", switchRow(Tr.t("Repeat overspeed alert"),
+                    Tr.t("Beeps again when you slow under the alert threshold and go back over it on the same speed limit."),
+                    ForsighSettings.KEY_REPEAT_OVERSPEED, true, false));
+        }
 
         // The driving assistant has its own screen (declared by its patch): one clean door here.
         if (presentIds().contains("driving-assistant")) {
@@ -512,7 +517,7 @@ public final class ForsighSettingsActivity extends Activity {
                 || "extra-map-info-tolls".equals(id)) return "map";
         if ("brief-voice-guidance".equals(id) || "lane-guidance".equals(id)
                 || "live-drive-sharing".equals(id) || "speed-limits".equals(id)
-                || "full-reporting-menu".equals(id)) return "driving";
+                || "full-reporting-menu".equals(id) || "repeat-overspeed-alert".equals(id)) return "driving";
         if ("accept-aare-as-car-host".equals(id) || "car-alerts-as-notifications".equals(id)
                 || "car-map-zoom".equals(id) || "car-trip-screen-text".equals(id)
                 || "instrument-cluster-support".equals(id) || "smoother-android-auto-map".equals(id)
@@ -816,6 +821,7 @@ public final class ForsighSettingsActivity extends Activity {
      */
     private static final String[][] CATALOGUE = {
             new String[]{"accept-aare-as-car-host", "Accept AARE as car host"},
+            new String[]{"aa-limit-sign-size", "Android Auto limit sign size"},
             new String[]{"alert-distances", "Alert distances"},
             new String[]{"allow-high-refresh-rate", "Allow high refresh rate"},
             new String[]{"auto-zoom", "Auto zoom"},
@@ -846,6 +852,7 @@ public final class ForsighSettingsActivity extends Activity {
             new String[]{"remove-ads", "Remove ads"},
             new String[]{"remove-telemetry", "Remove telemetry"},
             new String[]{"rename-app", "Rename app"},
+            new String[]{"repeat-overspeed-alert", "Repeat overspeed alert"},
             new String[]{"show-fps-counter", "Show FPS counter"},
             new String[]{"skip-sign-in", "Skip sign-in"},
             new String[]{"smoother-android-auto-map", "Smoother Android Auto map"},
@@ -867,6 +874,7 @@ public final class ForsighSettingsActivity extends Activity {
 
     static {
         WHAT.put("accept-aare-as-car-host", "Lets AARE and other non-Google car hosts show Waze's car screen.");
+        WHAT.put("aa-limit-sign-size", "Makes the speed-limit sign bigger on the Android Auto speedometer. Size is chosen when patching.");
         WHAT.put("alert-distances", "Alerts sound at the distances chosen when this APK was patched.");
         WHAT.put("auto-zoom", "Uses the auto-zoom mode below instead of the one Waze picks.");
         WHAT.put("brief-voice-guidance", "Shorter spoken directions.");
@@ -906,6 +914,7 @@ public final class ForsighSettingsActivity extends Activity {
         WHAT.put("new-alert-icons", "Waze's newer alert icons.");
         WHAT.put("picture-in-picture", "Waze floats in a small window when you leave it.");
         WHAT.put("remove-telemetry", "Crash reports, analytics and performance data stay on the phone.");
+        WHAT.put("repeat-overspeed-alert", "Beeps again when you slow under the alert threshold and go back over it on the same speed limit. Switch in Driving.");
         WHAT.put("rename-app", "Launcher name chosen when patching.");
         WHAT.put("skip-sign-in", "Starts as a guest, straight to the map.");
         WHAT.put("ui-themes", "Interface colours chosen when patching, for light and dark mode.");
@@ -956,7 +965,8 @@ public final class ForsighSettingsActivity extends Activity {
                     continue;
                 }
                 // Switched on the panel itself (Driving section), not on the read-only screen.
-                if ("hide-recent-destinations".equals(id) || "resume-drive-prompt".equals(id)) {
+                if ("hide-recent-destinations".equals(id) || "resume-drive-prompt".equals(id)
+                        || "repeat-overspeed-alert".equals(id)) {
                     continue;
                 }
                 runtimeTitles.add(title);
