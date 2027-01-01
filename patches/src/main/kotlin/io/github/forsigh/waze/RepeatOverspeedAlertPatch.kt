@@ -15,41 +15,14 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
 
+private const val ALERT_PLAYER = "Lcom/waze/ca/d;"
+private const val ALERT_STATE = "Lcom/waze/ca/c;"
+private const val LAST_ALERT = "Lcom/waze/ca/b;"
+private const val DRIVE_STATE = "Lcom/waze/ca/i;"
+private const val FLOW_STATE = "Lcom/waze/ca/s;"
 private const val OBSERVE_HELPER = "uaRepeatOverspeedObserve"
 
-/**
- * The speedometer alert player and its state flow are obfuscated differently in the two builds:
- * 5.30 has ca/{d,c,b,i} behind flow ca/r with state holder ca/s; 5.29 has bz/{d,c,b,i} behind
- * flow bz/s with state holder bz/t. The code shapes are identical.
- */
-private data class AlertTarget(
-    val flowClass: String,
-    val holderClass: String,
-    val playerClass: String,
-    val alertStateClass: String,
-    val lastAlertClass: String,
-    val driveStateClass: String,
-)
-
-private val TARGET_530 = AlertTarget(
-    flowClass = "Lcom/waze/ca/r;",
-    holderClass = "Lcom/waze/ca/s;",
-    playerClass = "Lcom/waze/ca/d;",
-    alertStateClass = "Lcom/waze/ca/c;",
-    lastAlertClass = "Lcom/waze/ca/b;",
-    driveStateClass = "Lcom/waze/ca/i;",
-)
-
-private val TARGET_529 = AlertTarget(
-    flowClass = "Lcom/waze/bz/s;",
-    holderClass = "Lcom/waze/bz/t;",
-    playerClass = "Lcom/waze/bz/d;",
-    alertStateClass = "Lcom/waze/bz/c;",
-    lastAlertClass = "Lcom/waze/bz/b;",
-    driveStateClass = "Lcom/waze/bz/i;",
-)
-
-private object SpeedAlertFlow530Fingerprint : Fingerprint(
+private object SpeedAlertFlowFingerprint : Fingerprint(
     definingClass = "Lcom/waze/ca/r;",
     name = "emit",
     returnType = "Ljava/lang/Object;",
@@ -57,30 +30,21 @@ private object SpeedAlertFlow530Fingerprint : Fingerprint(
     filters = listOf(string("updating state: ")),
 )
 
-private object SpeedAlertFlow529Fingerprint : Fingerprint(
-    definingClass = "Lcom/waze/bz/s;",
-    name = "emit",
-    returnType = "Ljava/lang/Object;",
-    parameters = listOf("Ljava/lang/Object;", "Lg/d/e;"),
-    filters = listOf(string("updating state: ")),
-)
-
 /**
- * Repeat overspeed alert (opt-in).
+ * Repeat overspeed alert (opt-in, Waze 5.30 only).
  *
- * Waze's own speed-limit sound lives in `com.waze.ca.d` (5.30) / `com.waze.bz.d` (5.29), the
- * "Speedometer audio alert player". Its state keeps the current limit and `LastAlert(limit,
- * timestamp)`. `c()` plays a beep when there is no previous alert, or when 180 s (same limit) /
- * 30 s (new limit) have passed. Slowing back under the threshold never clears `LastAlert`, so a
- * later exceed on the same limit stays silent for the whole three-minute window; the reporter
- * sees one beep per road.
+ * Waze's own speed-limit sound lives in `com.waze.ca.d` (the "Speedometer audio alert player").
+ * Its state keeps the current limit and `LastAlert(limit, timestamp)`. `c()` plays a beep when
+ * there is no previous alert, or when 180 s (same limit) / 30 s (new limit) have passed. Slowing
+ * back under the threshold never clears `LastAlert`, so a later exceed on the same limit stays
+ * silent for the whole three-minute window; the reporter sees one beep per road.
  *
- * The flow update receives the full drive state, including `i`, Waze's overSpeedWithOffset flag.
- * We add [OBSERVE_HELPER] to the alert player and call it on every update before the existing
- * alert decision. While the flag is false it clears only `LastAlert` and keeps the current
- * limit. The next crossing then takes the "no previous alert" path in `c()` and beeps
- * immediately. While over the threshold it does nothing, so the stock three-minute repeat
- * cadence stays untouched.
+ * The flow update `com.waze.ca.r.emit` receives the full `com.waze.ca.i` state, including `i`,
+ * Waze's overSpeedWithOffset flag. We add [OBSERVE_HELPER] to the alert player and call it on
+ * every update before the existing alert decision. While the flag is false it clears only
+ * `LastAlert` and keeps the current limit. The next crossing then takes the "no previous alert"
+ * path in `c()` and beeps immediately. While over the threshold it does nothing, so the stock
+ * three-minute repeat cadence stays untouched.
  */
 val repeatOverspeedAlertPatch: Patch = bytecodePatch(
     name = "Repeat overspeed alert",
@@ -91,30 +55,17 @@ val repeatOverspeedAlertPatch: Patch = bytecodePatch(
     category("Driving & Voice")
 
     execute {
-        val target: AlertTarget
-        val flow: MutableMethod
-        when {
-            SpeedAlertFlow530Fingerprint.methodOrNull != null -> {
-                target = TARGET_530
-                flow = SpeedAlertFlow530Fingerprint.method
-            }
-            SpeedAlertFlow529Fingerprint.methodOrNull != null -> {
-                target = TARGET_529
-                flow = SpeedAlertFlow529Fingerprint.method
-            }
-            else -> throw PatchException("repeatOverspeedAlertPatch: speed-limit alert flow not found")
-        }
-
-        val player = mutableClassDefBy(target.playerClass)
+        val flow = SpeedAlertFlowFingerprint.method
+        val player = mutableClassDefBy(ALERT_PLAYER)
         if (player.methods.any { it.name == OBSERVE_HELPER }) {
             throw PatchException("repeatOverspeedAlertPatch: $OBSERVE_HELPER already exists")
         }
 
         val observe = MutableMethod(
             ImmutableMethod(
-                target.playerClass,
+                ALERT_PLAYER,
                 OBSERVE_HELPER,
-                listOf(ImmutableMethodParameter(target.driveStateClass, null, null)),
+                listOf(ImmutableMethodParameter(DRIVE_STATE, null, null)),
                 "V",
                 AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
                 emptySet(),
@@ -125,15 +76,15 @@ val repeatOverspeedAlertPatch: Patch = bytecodePatch(
         observe.addInstructions(
             0,
             """
-            iget-boolean v0, p1, ${target.driveStateClass}->i:Z
+            iget-boolean v0, p1, $DRIVE_STATE->i:Z
             if-nez v0, :over
-            iget-object v0, p0, ${target.playerClass}->h:${target.alertStateClass}
+            iget-object v0, p0, $ALERT_PLAYER->h:$ALERT_STATE
             const/4 p1, 0x0
             const/4 v1, 0x0
             const/4 v2, 0x1
-            invoke-static {v0, p1, v1, v2}, ${target.alertStateClass}->c(${target.alertStateClass}Ljava/lang/Integer;${target.lastAlertClass}I)${target.alertStateClass}
+            invoke-static {v0, p1, v1, v2}, $ALERT_STATE->c(${ALERT_STATE}Ljava/lang/Integer;${LAST_ALERT}I)$ALERT_STATE
             move-result-object v0
-            iput-object v0, p0, ${target.playerClass}->h:${target.alertStateClass}
+            iput-object v0, p0, $ALERT_PLAYER->h:$ALERT_STATE
             :over
             return-void
             """.trimIndent(),
@@ -145,8 +96,8 @@ val repeatOverspeedAlertPatch: Patch = bytecodePatch(
 
         val updateAt = flow.implementation?.instructions?.indexOfFirst { instruction ->
             val call = methodCallAt(instruction)
-            call != null && call.definingClass == target.holderClass && call.name == "f" &&
-                call.parameterTypes == listOf(target.holderClass, "I") && call.returnType == "V"
+            call != null && call.definingClass == FLOW_STATE && call.name == "f" &&
+                call.parameterTypes == listOf(FLOW_STATE, "I") && call.returnType == "V"
         } ?: -1
         if (updateAt < 0) {
             throw PatchException("repeatOverspeedAlertPatch: speed-limit flow update not found")
@@ -154,9 +105,9 @@ val repeatOverspeedAlertPatch: Patch = bytecodePatch(
         flow.addInstructions(
             updateAt + 1,
             """
-            invoke-static {v2}, ${target.holderClass}->d(${target.holderClass})${target.playerClass}
+            invoke-static {v2}, $FLOW_STATE->d($FLOW_STATE)$ALERT_PLAYER
             move-result-object v4
-            invoke-virtual {v4, v3}, ${target.playerClass}->$OBSERVE_HELPER(${target.driveStateClass})V
+            invoke-virtual {v4, v3}, $ALERT_PLAYER->$OBSERVE_HELPER($DRIVE_STATE)V
             """.trimIndent(),
         )
     }

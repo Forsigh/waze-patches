@@ -1,5 +1,7 @@
 package io.github.forsigh.waze
 
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
+
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.PatchException
@@ -11,7 +13,6 @@ import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_529
 
 private const val MAP_ICONS = "Lio/github/forsigh/waze/extension/audioapps/radars/MapIcons;"
 private const val DRIVER_LAYER = "Lio/github/forsigh/waze/extension/audioapps/radars/DriverLayer;"
@@ -32,7 +33,7 @@ internal val mapOverlayPatch = bytecodePatch(
     description = "Shared map marker hooks for speed cameras and stop signs.",
     default = true,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE_529)
+    compatibleWith(COMPATIBILITY_WAZE)
     dependsOn(forsighSettingsPatch)
 
     execute {

@@ -1,12 +1,13 @@
 package io.github.forsigh.waze
 
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
+
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_529
 
 /**
  * Radarbot's fixed speed cameras, drawn by the extension in `extensions/waze/audio-apps`.
@@ -26,7 +27,7 @@ val radarbotPatch = bytecodePatch(
     description = "Shows fixed speed cameras from Radarbot, on the phone and Android Auto.",
     default = true,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE_529)
+    compatibleWith(COMPATIBILITY_WAZE)
     category("Map & Alerts")
 
     // The extension dex, the panel and the switch all come from the settings patch.

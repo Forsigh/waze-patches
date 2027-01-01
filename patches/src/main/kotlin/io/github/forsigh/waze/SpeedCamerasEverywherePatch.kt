@@ -41,7 +41,7 @@ val speedCamerasEverywherePatch = bytecodePatch(
     category("Map & Alerts")
 
     // radarbotPatch brings forsighSettingsPatch, mapOverlayPatch and the car-card / route hooks; all
-    // declare compatibility with both 5.29.5.0 and 5.30.0.0 (COMPATIBILITY_WAZE_529 covers both).
+    // target Waze 5.30.0.0 only (COMPATIBILITY_WAZE).
     dependsOn(configOverridesPatch, radarbotPatch)
 
     execute {

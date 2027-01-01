@@ -1,7 +1,28 @@
-## [0.30.80-dev.7](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.7) (2027-01-01)
+## [0.30.83-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.83-dev.1) (2027-01-01)
 
 - **Waze: Android Auto limit sign size.** New `Android Auto limit sign size` row makes the speed-limit sign bigger on the Android Auto speedometer without changing the phone cluster (issue #74).
 - **Waze: Average speed zones and Reduced speed ahead alert distances.** `Alert distances` now has both options, so you can set how early Waze warns for an average speed zone and for a speed-limit drop (issue #81).
+- **Waze: Repeat overspeed alert.** New opt-in row beeps again after you slow under the alert threshold and go back over the same speed limit, instead of staying silent for the rest of that limit (issue #80).
+
+## [0.30.82](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.82) (2026-12-24)
+
+- **Waze: lower the music by the alert's own type (PR #71 by Raitofod).** Fixes #69. The option read a sound's type from a JNI call current Waze voices never make, so every prompt counted as Directions and lowered the music with Speed cameras. Each sound now takes its type from the alert or road segment Waze presents just before asking for its voice, else from its sound queue item; each audible sound gets its own audio-focus request or releases focus when its type is switched off, and muted sounds make none. With the option off, sound behaves as before.
+- **Waze: camera beeps under the limit and camera alert volume (PR #72 by Raitofod).** Fixes #68. New rows under Driving assistant > Speed cameras: "Always sound near cameras" (off by default: three double beeps 500 m before a camera, also below its limit; a camera first seen within 500 m gets the series instead of the single beep) and "Camera alert volume" (100, 75, 50 or 25 %, camera and section beeps only, with preview). Hidden when Camera beeps is off; options off at 100 % leave the beeps unchanged; strings translated in the 34 panel languages. PR #71 and #72 both edit Sound.java and merge cleanly.
+- **Waze: compact Android Auto average-speed card, one distance on the alert (PR #73 by Raitofod).** Refs #62. On car screens the average-speed bar is now a two-row card (average, limit, distance left, progress) placed with Android Auto's reported stable area and shifted off the speedometer, scaled by the car map zoom (104-128 dp wide instead of 180-340 dp). The alert card's own distance is left out when Waze's card already states one within 100 m.
+- **Waze: average speed stays right after another app was in front (PR #76 by Raitofod).** Fixes #75. Without guidance Waze stops its GPS in the background, repeats the last distance and then catches up in one jump on return; the mod took that jump for a reference change and left distance out while time kept counting. While the distance stalls, and for 5 s after it moves again, the bar keeps the average measured before; a jump is compared with how far the car may have gone since the distance was last right, not since the last update; a measure to another end (route started, stopped or recalculated) counts neither distance nor time; late or early steps no longer distort time; a stop still lowers the average while Waze's speedometer reads below 5 km/h.
+
+## [0.30.81](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.81) (2026-12-24)
+
+- **Waze: patch progress lines show as normal info lines again.** Patch messages now go through the patcher logger instead of raw stdout, so Morphe Manager shows them as white `[INFO]` lines instead of yellow `[WARN] [STDIO]` warnings.
+
+## [0.30.80](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80) (2026-12-23)
+
+- **Waze stable 0.30.80 for Waze 5.30.0.0 only.** Promotes the 0.30.80-dev series (including PR #65 and PR #67's device-verified fixes) to stable. Waze 5.30.0.0 is now the single unflagged target and Waze 5.29.5.0 is no longer supported.
+- **Waze: Average speed zone bar fixes (PR #67 by Raitofod).** Average speed is measured from distance and time in the zone, survives route changes, and refreshes on Android Auto even without the phone screen open; car bar keeps Waze's margin and follows panel language and gives way to section control cards.
+- **Waze: switches restore server values and respect your alerts (PR #67).** Turning a row off restores Waze's prior value instead of its built-in default; Speed cameras everywhere writes 2 keys instead of 12 and no longer re-enables disabled camera alerts or changes speedometer design; Speed cameras can stop the feed; Google Maps traffic keeps stock traffic available offline.
+- **Waze: stop-sign downloads and translations fixed (PR #67).** Fixed the SQLite PRAGMA crash before download, replaced unresponsive Overpass mirrors, faster failure fallback, localized place hints and 19 panel texts in 34 languages.
+- **Waze: No Google Assistant, No AI reporting, Average speed zone bar and Speed cameras everywhere.** New rows with switches in Forsigh Patches (Privacy, Driving and Alerts sections).
+- **Waze: fuel planner, E85, background alerts and convoy changes (PR #65 by Raitofod).** One-tap map fuel planner with E85, background camera alerts during navigation, 30-minute Keep Waze alive phone default, 60-bit PBKDF2 convoy codes with directional member arrows (incompatible with older convoy codes), and refuel-within-30-min counts as break.
 
 ## [0.30.80-dev.6](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.80-dev.6) (2026-12-22)
 

@@ -5,7 +5,7 @@ import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.patch.stringOption
-import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE_530
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
@@ -135,7 +135,7 @@ val androidAutoLimitSignPatch: Patch = bytecodePatch(
     description = "Makes the speed-limit sign bigger on the Android Auto speedometer without changing the phone cluster.",
     default = false,
 ) {
-    compatibleWith(COMPATIBILITY_WAZE_530)
+    compatibleWith(COMPATIBILITY_WAZE)
     category("UI Customization")
     dependsOn(carLimitSignResourcePatch)
 

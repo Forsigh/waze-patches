@@ -1,5 +1,7 @@
 package io.github.forsigh.waze
 
+import io.github.forsigh.waze.WazeConstants.COMPATIBILITY_WAZE
+
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.BytecodePatchContext
@@ -51,7 +53,7 @@ val googleTrafficPatch = bytecodePatch(
     description = "Shows Google Maps live traffic on Waze's map (Waze 5.30, experimental).",
     default = false,
 ) {
-    compatibleWith(WazeConstants.COMPATIBILITY_WAZE_530)
+    compatibleWith(COMPATIBILITY_WAZE)
     category("Experimental")
 
     dependsOn(configOverridesPatch)
