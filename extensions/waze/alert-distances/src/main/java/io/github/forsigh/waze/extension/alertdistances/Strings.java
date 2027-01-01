@@ -383,7 +383,7 @@ final class Strings {
                 "nb", "Fartskameraer, alle typer", "ro", "Camere, toate tipurile", "sk", "Radary, všetky typy",
                 "sl", "Radarji, vse vrste");
 
-        s("key_zones", "Enforcement zones",
+        s("key_zones", "Average speed zones",
                 "fr", "Zones de contrôle", "de", "Kontrollzonen", "es", "Zonas de control",
                 "it", "Zone di controllo", "pt", "Zonas de fiscalização", "nl", "Controlezones",
                 "pl", "Strefy kontroli", "ru", "Зоны контроля", "uk", "Зони контролю",
@@ -394,6 +394,8 @@ final class Strings {
                 "bg", "Зони за контрол", "cs", "Zóny kontroly", "da", "Kontrolzoner", "el", "Ζώνες ελέγχου",
                 "hr", "Zone nadzora", "lt", "Kontrolės zonos", "nb", "Kontrollsoner", "ro", "Zone de control",
                 "sk", "Zóny kontroly", "sl", "Območja nadzora");
+
+        s("key_speed_decrease", "Reduced speed ahead");
 
         s("waze_value", "Waze's value",
                 "fr", "Valeur de Waze", "de", "Wert von Waze", "es", "Valor de Waze", "it", "Valore di Waze",

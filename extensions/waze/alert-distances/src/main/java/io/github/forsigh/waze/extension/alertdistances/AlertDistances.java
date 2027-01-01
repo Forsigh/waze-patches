@@ -44,6 +44,7 @@ public final class AlertDistances {
             "CONFIG_VALUE_ALERTS_DISTANCE_BETWEEN_ALERTS",
             "CONFIG_VALUE_ALERTS_ALERTER_ALERT_DISTANCE",
             "CONFIG_VALUE_INSIGHTS_INFRA_SEGMENT_APPROACHING_DISTANCE_METERS",
+            "CONFIG_VALUE_ALERTS_SPEED_LIMIT_DECREASE_ALERT_DISTANCE_METERS",
     };
 
 
@@ -56,14 +57,17 @@ public final class AlertDistances {
      */
     static final int ZONES = 10;
 
+    /** How far ahead Waze warns that the speed limit drops. */
+    static final int SPEED_DECREASE = 11;
+
     /**
      * Distances per level, in meters. Standard is Waze's usual numbers, shown in the sheet but never
      * written: Waze's real values come from its server. No level shrinks a distance.
      */
     static final long[][] TABLES = {
-            {600, 600, 600, 600, 500, 1000, 2000, 400, 300, 0, 0},
-            {900, 900, 1200, 1200, 750, 1500, 3000, 700, 300, 0, 1000},
-            {1200, 1200, 2000, 3000, 1000, 2000, 4000, 1000, 300, 0, 1500},
+            {600, 600, 600, 600, 500, 1000, 2000, 400, 300, 0, 0, 0},
+            {900, 900, 1200, 1200, 750, 1500, 3000, 700, 300, 0, 1000, 1500},
+            {1200, 1200, 2000, 3000, 1000, 2000, 4000, 1000, 300, 0, 1500, 2500},
     };
 
     /** Waze's time-based trigger window: on, an alert shows only ~22 s ahead, so wide distances never do. */

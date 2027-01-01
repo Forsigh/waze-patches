@@ -91,7 +91,8 @@ val policeAlertDistancePatch = bytecodePatch(
     val blocked by intOption(key = "blocked", default = 0, title = "Blocked lanes", description = "0 = keep the preset, Standard 400 m.")
     val between by intOption(key = "between", default = 0, title = "Gap between alerts", description = "0 = keep the preset, Standard 300 m.")
     val cameras by intOption(key = "cameras", default = 0, title = "Speed cameras - all types", description = "0 = keep the preset. In most countries Waze uses this one distance for every camera type; set it if camera alerts do not move.")
-    val zones by intOption(key = "zones", default = 0, title = "Enforcement zones", description = "5.29 only. 0 = keep the preset. Where Waze announces a zone instead of a camera (France and similar countries), how far ahead the zone is announced. Waze's own is about 600 m.")
+    val zones by intOption(key = "zones", default = 0, title = "Average speed zones", description = "0 = keep the preset, Waze 600 m. How far ahead Waze announces an average speed zone.")
+    val speedDecrease by intOption(key = "speedDecrease", default = 0, title = "Reduced speed ahead", description = "0 = keep the preset, Waze 1000 m. How far ahead Waze warns that the speed limit drops.")
 
     execute {
         markPresent("alert-distances")
@@ -100,7 +101,7 @@ val policeAlertDistancePatch = bytecodePatch(
             "policeAlertDistancePatch: unknown level '$chosen' - pick Standard, Moderate or Heavier",
         )
         // Same order as AlertDistances.KEYS. 0 keeps the level's value.
-        val wanted = listOf(police, hazard, accident, traffic, streets, highways, freeways, blocked, between, cameras, zones)
+        val wanted = listOf(police, hazard, accident, traffic, streets, highways, freeways, blocked, between, cameras, zones, speedDecrease)
             .map { (it ?: 0).coerceAtLeast(0) }
         if (!hasPartnerModel529()) {
             applyFixedDistances(chosen, wanted, bumps ?: false)

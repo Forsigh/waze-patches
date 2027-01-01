@@ -290,6 +290,8 @@ final class Texts {
             case 7: return t("key_blocked");
             case 8: return t("key_between");
             case 9: return t("key_cameras");
+            case 10: return t("key_zones");
+            case 11: return t("key_speed_decrease");
             default: return t("key_zones");
         }
     }

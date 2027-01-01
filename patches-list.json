@@ -189,8 +189,17 @@
         },
         {
           "key": "zones",
-          "title": "Enforcement zones",
-          "description": "5.29 only. 0 = keep the preset. Where Waze announces a zone instead of a camera (France and similar countries), how far ahead the zone is announced. Waze's own is about 600 m.",
+          "title": "Average speed zones",
+          "description": "0 = keep the preset, Waze 600 m. How far ahead Waze announces an average speed zone.",
+          "required": false,
+          "type": "int (Kotlin reflection is not available)",
+          "default": 0,
+          "values": null
+        },
+        {
+          "key": "speedDecrease",
+          "title": "Reduced speed ahead",
+          "description": "0 = keep the preset, Waze 1000 m. How far ahead Waze warns that the speed limit drops.",
           "required": false,
           "type": "int (Kotlin reflection is not available)",
           "default": 0,

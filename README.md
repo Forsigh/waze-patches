@@ -42,7 +42,7 @@ Waze 5.29.5.0 is the stable target. Waze 5.30.0.0 is experimental and sits behin
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|
 | **Accept AARE as car host** | Allows non-Google car hosts like AARE to show Waze's car screen. |  |
-| **Alert distances** | Choose how early alerts sound. Also has a speed-bump switch. | • Alert distance level<br>• Speed bump (ramp) warnings<br>• Police<br>• Hazards<br>• Crashes<br>• Traffic jams<br>• Speed cams - streets<br>• Speed cams - highways<br>• Speed cams - freeways<br>• Blocked lanes<br>• Gap between alerts<br>• Speed cameras - all types<br>• Enforcement zones |
+| **Alert distances** | Choose how early alerts sound. Also has a speed-bump switch. | • Alert distance level<br>• Speed bump (ramp) warnings<br>• Police<br>• Hazards<br>• Crashes<br>• Traffic jams<br>• Speed cams - streets<br>• Speed cams - highways<br>• Speed cams - freeways<br>• Blocked lanes<br>• Gap between alerts<br>• Speed cameras - all types<br>• Average speed zones<br>• Reduced speed ahead |
 | **Allow high refresh rate** | Runs above 60 Hz, up to your screen's limit. | • Target refresh rate (Hz) |
 | **🧪 Android Auto limit sign size** | Makes the speed-limit sign bigger on the Android Auto speedometer without changing the phone cluster. | • AA limit sign size |
 | **Any audio app as a Waze audio partner** | Add almost any music app to Waze's audio player from inside Waze. |  |
