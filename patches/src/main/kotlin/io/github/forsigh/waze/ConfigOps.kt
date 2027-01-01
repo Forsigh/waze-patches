@@ -257,6 +257,7 @@ internal val ROW_IDS = mapOf(
     "emt" to "extra-map-info-tolls",
     "enf" to "enable-police-enforcement-alerts",
     "fps" to "show-fps-counter",
+    "rfm" to "full-reporting-menu",
     "ka" to "keep-waze-alive",
     "lan" to "lane-guidance",
     "lds" to "live-drive-sharing",
@@ -289,6 +290,7 @@ internal val ROW_TITLES = mapOf(
     "emt" to "Toll prices on route",
     "enf" to "Police & enforcement alerts",
     "fps" to "Show FPS counter",
+    "rfm" to "Full reporting menu",
     "ka" to "Keep Waze alive",
     "slm" to "Speed limits",
     "spd" to "Speedometer & limit sign",
@@ -340,6 +342,7 @@ internal val RESTART_ROWS = setOf(
     "live-drive-sharing",
     "no-google-assistant",
     "no-ai-reporting",
+    "full-reporting-menu",
     "speed-cameras-everywhere",
 )
 

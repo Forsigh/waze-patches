@@ -88,6 +88,10 @@ public final class ConfigGate {
             return null;
         }
         String chosen = ForsighSettings.value(key);
+        if (chosen != null && !chosen.equals(LOGGED.put(key, chosen))) {
+            // Same rare proof line as stringOrNull: the panel value reached the getter Waze calls.
+            Log.i(TAG, "value " + key + " = " + chosen);
+        }
         try {
             return Long.valueOf(chosen == null ? row[1] : chosen);
         } catch (Throwable ignored) {

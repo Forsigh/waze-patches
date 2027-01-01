@@ -10,7 +10,7 @@ Or add it by hand: open Morphe Manager, go to patch sources, tap **+**, pick **R
 
 `https://github.com/Forsigh/waze-patches`
 
-`0.30.82` is the current stable build. `0.30.83-dev.1` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager.
+`0.30.82` is the current stable build. `0.30.83-dev.2` is the current pre-release on the `dev` branch; it only shows up if you turn on *Pre-release patches* in Morphe Manager.
 
 ## 📲 Install the patched Waze
 
@@ -23,9 +23,9 @@ Or add it by hand: open Morphe Manager, go to patch sources, tap **+**, pick **R
 ## 🩹 Patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v0.30.83-dev.1](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.83-dev.1)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;50 patches total
+> **[v0.30.83-dev.2](https://github.com/Forsigh/waze-patches/releases/tag/v0.30.83-dev.2)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;51 patches total
 <details open>
-<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;50 patches</summary>
+<summary>📦 Waze&nbsp;&nbsp;•&nbsp;&nbsp;51 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -53,6 +53,7 @@ Or add it by hand: open Morphe Manager, go to patch sources, tap **+**, pick **R
 | **Enable police & enforcement alerts** | Turns police and enforcement alerts on. |  |
 | **Extra map info** | Adds switches for the compass and for toll prices on routes. | • Always show compass<br>• Toll price on route |
 | **Forsigh Waze Settings** | Adds the Forsigh Patches menu to Waze's own Settings. |  |
+| **Full reporting menu** | Shows every reporting category instead of Waze's simplified Traffic/Police/Hazard menu. Choose the reporting proficiency Waze sees: Unknown (0), Advanced (30) or Expert (40). | • Reporting proficiency |
 | **Google Maps traffic** | Shows Google Maps live traffic on Waze's map (Waze 5.30, experimental). |  |
 | **Hide car info button** | Hides the blue Car info button on the car map. |  |
 | **Hide recent destinations** | Adds a switch to hide recent destinations. Waze still stores them. |  |

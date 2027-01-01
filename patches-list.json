@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.30.83-dev.1",
+  "version": "0.30.83-dev.2",
   "patches": [
     {
       "name": "Accept AARE as car host",
@@ -844,6 +844,50 @@
         }
       ],
       "options": []
+    },
+    {
+      "name": "Full reporting menu",
+      "description": "Shows every reporting category instead of Waze's simplified Traffic/Police/Hazard menu. Choose the reporting proficiency Waze sees: Unknown (0), Advanced (30) or Expert (40).",
+      "default": false,
+      "category": "Driving & Voice",
+      "dependencies": [
+        "BytecodePatch",
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.waze",
+          "name": "Waze",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#33CCFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "5.30.0.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "proficiency",
+          "title": "Reporting proficiency",
+          "description": "The proficiency value Waze reads. All three open the full reporting menu.",
+          "required": false,
+          "type": "java.lang.String (Kotlin reflection is not available)",
+          "default": "unknown",
+          "values": {
+            "Unknown (0)": "unknown",
+            "Advanced (30)": "advanced",
+            "Expert (40)": "expert"
+          }
+        }
+      ]
     },
     {
       "name": "Google Maps traffic",

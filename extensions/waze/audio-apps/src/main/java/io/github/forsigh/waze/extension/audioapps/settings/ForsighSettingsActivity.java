@@ -511,7 +511,8 @@ public final class ForsighSettingsActivity extends Activity {
         if ("auto-zoom".equals(id) || "extra-map-info".equals(id)
                 || "extra-map-info-tolls".equals(id)) return "map";
         if ("brief-voice-guidance".equals(id) || "lane-guidance".equals(id)
-                || "live-drive-sharing".equals(id) || "speed-limits".equals(id)) return "driving";
+                || "live-drive-sharing".equals(id) || "speed-limits".equals(id)
+                || "full-reporting-menu".equals(id)) return "driving";
         if ("accept-aare-as-car-host".equals(id) || "car-alerts-as-notifications".equals(id)
                 || "car-map-zoom".equals(id) || "car-trip-screen-text".equals(id)
                 || "instrument-cluster-support".equals(id) || "smoother-android-auto-map".equals(id)
@@ -829,6 +830,7 @@ public final class ForsighSettingsActivity extends Activity {
             new String[]{"enable-police-enforcement-alerts", "Enable police & enforcement alerts"},
             new String[]{"extra-map-info", "Extra map info"},
             new String[]{"extra-map-info-tolls", "Toll prices on route"},
+            new String[]{"full-reporting-menu", "Full reporting menu"},
             new String[]{"hide-car-info", "Hide car info button"},
             new String[]{"hide-recent-destinations", "Hide recent destinations"},
             new String[]{"instrument-cluster-support", "Instrument cluster support"},
@@ -876,6 +878,7 @@ public final class ForsighSettingsActivity extends Activity {
         WHAT.put("enable-police-enforcement-alerts", "Police and enforcement alerts, even where Waze hides them.");
         WHAT.put("extra-map-info", "Keeps the compass on the phone map. Off: Waze's own behaviour.");
         WHAT.put("extra-map-info-tolls", "Shows the toll price on each route. Off: hidden.");
+        WHAT.put("full-reporting-menu", "Shows every reporting category instead of the simplified menu.");
         WHAT.put("instrument-cluster-support", "Map, next turn, arrival time and alerts on the car's cluster screen.");
         WHAT.put("keep-waze-alive", "Waze keeps running in the background instead of closing.");
         WHAT.put("lane-guidance", "Shows which lane to take, keep-straight hints included.");
@@ -1183,6 +1186,10 @@ public final class ForsighSettingsActivity extends Activity {
                 minutesLabels, minutesValues));
         CHOICES.put("CONFIG_VALUE_AAP_SHUTDOWN_DELAY_ON_MAIN_SERVICE_DESTROY_MS",
                 new Choice("Android Auto reconnect time", minutesLabels, minutesValues));
+        CHOICES.put("CONFIG_VALUE_REPORTING_FTE_REPORTER_EFFECTIVE_PROFICIENCY",
+                new Choice("Reporting proficiency",
+                        new String[]{"As patched", "Unknown (0)", "Advanced (30)", "Expert (40)"},
+                        new String[]{null, "0", "30", "40"}));
     }
 
     private static String[] translated(String[] english) {
